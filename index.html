@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Golf</title>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <!-- yardage card -->
+    <div id="card" class="paper">
+      <div id="hole-badge"><span class="cap">Hole</span><span id="h-hole" class="num">1</span></div>
+      <div id="card-body">
+        <div class="row"><span id="h-dist" class="num big">150</span><span class="unit">m to pin</span></div>
+        <div class="row small-caps"><span>Par <b id="h-par">3</b></span><span class="dot">·</span><span>Stroke <b id="h-stroke">1</b></span></div>
+        <div id="h-lie" class="chip">Tee</div>
+      </div>
+    </div>
+
+    <!-- wind dial -->
+    <div id="wind" class="paper">
+      <svg viewBox="0 0 60 60" aria-hidden="true">
+        <circle cx="30" cy="30" r="26" class="dial" />
+        <g id="wind-needle"><path d="M30 8 L37 30 L30 25 L23 30 Z" /></g>
+      </svg>
+      <div><span id="wind-speed" class="num">0</span><span class="unit">km/h</span></div>
+    </div>
+
+    <!-- minimap -->
+    <div id="map" class="paper"><canvas id="minimap"></canvas></div>
+
+    <!-- club -->
+    <div id="club" class="paper">
+      <button id="club-prev" class="ghost" aria-label="Previous club">&#x2039;</button>
+      <div><div id="club-name">7 Iron</div><div id="club-carry" class="unit">140 m</div></div>
+      <button id="club-next" class="ghost" aria-label="Next club">&#x203A;</button>
+    </div>
+
+    <!-- swing: power readout, accuracy dot strip, steps, hold button -->
+    <div id="swing-panel">
+      <div id="swing-card" class="paper">
+        <div id="readout"><span id="p-value" class="num">100</span><span class="unit">% power</span><span id="p-dist" class="num"></span></div>
+        <div id="strip" aria-hidden="true"><div id="strip-dots"></div><div id="strip-marker"></div></div>
+        <ol id="steps">
+          <li><i>1</i>Hold · power</li>
+          <li><i>2</i>Tap · accuracy</li>
+        </ol>
+        <div id="prompt">Hold to swing</div>
+      </div>
+      <button id="swing-btn" aria-label="Swing"><span id="swing-label">Hold</span></button>
+    </div>
+
+    <!-- touch: aim -->
+    <div id="touch">
+      <button id="aim-left" class="ghost round" aria-label="Aim left">&#x21BA;</button>
+      <button id="aim-right" class="ghost round" aria-label="Aim right">&#x21BB;</button>
+    </div>
+
+    <div id="keys" class="unit">Hold Space to power, release, tap Space for accuracy &nbsp;·&nbsp; ← → or drag to aim &nbsp;·&nbsp; ↑ ↓ club</div>
+  </div>
+
+  <div id="banner" class="hidden"></div>
+
+  <div id="title" class="overlay">
+    <div class="paper sheet">
+      <div class="cap">The Practice Hole</div>
+      <h1>Golf</h1>
+      <div class="rule"></div>
+      <div class="facts"><span><b class="num">1</b>Hole</span><span><b class="num">3</b>Par</span><span><b class="num">150</b>Metres</span></div>
+      <button id="play" class="primary">Tee off</button>
+    </div>
+  </div>
+
+  <div id="scorecard" class="overlay hidden">
+    <div class="paper sheet">
+      <div class="cap">Scorecard</div>
+      <table>
+        <tr><th>Hole</th><td>1</td><th>Out</th></tr>
+        <tr><th>Par</th><td id="sc-par">3</td><td id="sc-par-t">3</td></tr>
+        <tr><th>Score</th><td id="sc-score" class="circle">-</td><td id="sc-score-t">-</td></tr>
+      </table>
+      <p id="sc-result"></p>
+      <button id="replay" class="primary">Play again</button>
+    </div>
+  </div>
+
+  <div id="rotate" class="overlay hidden"><div class="paper sheet"><p>Turn your phone sideways to play</p></div></div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

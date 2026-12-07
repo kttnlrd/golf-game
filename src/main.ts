@@ -1,0 +1,548 @@
+// Boot, renderer, scene and the game loop: title, flyover, address, downswing, flight,
+// settle, holed, card. The rules are in game/; the world's parts in world/, the camera in
+// camera/, the golfer and input in player/, the HUD and minimap in ui/.
+import './ui/styles.css';
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { CameraRig } from './camera/cameraRig';
+import { CONFIG } from './config';
+import { BallSim, BALL_RADIUS, CUP_RADIUS, type BallEvent, type BallEventData } from './game/ball';
+import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams } from './game/clubs';
+import { buildCourse } from './game/course';
+import { HOLE_1 } from './game/hole1';
+import { bearing, yawDir } from './game/math';
+import { SwingMeter, type SwingResult } from './game/meter';
+import { createPreview, resamplePath, type ShotPreview } from './game/preview';
+import { mulberry32 } from './game/rng';
+import { resultName, strikeFeel } from './game/scoring';
+import type { Surface, XYZ, XZ } from './game/types';
+import { createGolfer } from './player/golfer';
+import { bindInput } from './player/input';
+import { bakeSurfaces } from './render/bake';
+import { createHud } from './ui/hud';
+import { createMinimap } from './ui/minimap';
+import { createFlag } from './world/flag';
+import { createGrass } from './world/grass';
+import { createBallSprite, createDots, createLandingRing } from './world/markers';
+import { createTerrain } from './world/terrain';
+import { createTrees } from './world/trees';
+import { createWater } from './world/water';
+
+const R = CONFIG.render;
+const CAM = CONFIG.camera;
+const FLOW = CONFIG.flow;
+const POSE = CONFIG.swingPose;
+const PV = CONFIG.preview;
+
+// ---- Renderer, scene, sky and light -----------------------------------------------------
+const canvas = document.getElementById(`game`) as HTMLCanvasElement,
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true }),
+  maxPixelRatio = Math.min(window.devicePixelRatio, R.maxPixelRatio);
+renderer.setPixelRatio(maxPixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = 2; // PCFSoftShadowMap
+renderer.toneMapping = 4; // ACESFilmicToneMapping
+renderer.toneMappingExposure = R.exposure;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(R.fogColor, R.fogNear, R.fogFar);
+const camera = new THREE.PerspectiveCamera(CAM.fov, 1, CAM.near, CAM.far),
+  sky = new Sky();
+sky.scale.setScalar(R.skyScale);
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(R.sunElevationDeg), THREE.MathUtils.degToRad(R.sunAzimuthDeg));
+sky.material.uniforms.sunPosition.value.copy(sunDir);
+sky.material.uniforms.turbidity.value = R.turbidity;
+sky.material.uniforms.rayleigh.value = R.rayleigh;
+scene.add(sky);
+scene.add(new THREE.HemisphereLight(`#dff2ff`, `#4b6b3a`, R.hemiIntensity));
+const sun = new THREE.DirectionalLight(`#fff4e0`, R.sunIntensity);
+sun.castShadow = true;
+sun.shadow.mapSize.set(R.shadowMapSize, R.shadowMapSize);
+Object.assign(sun.shadow.camera, {
+  left: -R.shadowBox,
+  right: R.shadowBox,
+  top: R.shadowBox,
+  bottom: -R.shadowBox,
+  near: 1,
+  far: R.shadowFar,
+});
+sun.shadow.bias = R.shadowBias;
+scene.add(sun, sun.target);
+
+// ---- The course and its world -----------------------------------------------------------
+const course = buildCourse(HOLE_1),
+  hole = course.hole,
+  bake = bakeSurfaces(course, { sunDir }),
+  terrain = createTerrain(course, bake);
+scene.add(terrain);
+const trees = createTrees(course, renderer);
+scene.add(trees.group);
+const water = createWater(course, bake, sunDir);
+scene.add(water.mesh);
+const grass = createGrass(course, bake, renderer);
+scene.add(grass.group);
+const flag = createFlag(course);
+scene.add(flag.group);
+const ballSprite = createBallSprite(sunDir);
+scene.add(ballSprite);
+
+// the tracer behind the ball in flight
+const tracerGeo = new THREE.BufferGeometry();
+tracerGeo.setAttribute(`position`, new THREE.BufferAttribute(new Float32Array(R.tracerPoints * 3), 3));
+tracerGeo.setDrawRange(0, 0);
+const tracer = new THREE.Line(tracerGeo, new THREE.LineBasicMaterial({ color: `#ffffff`, transparent: true, opacity: 0.7 }));
+tracer.frustumCulled = false;
+scene.add(tracer);
+let tracerCount = 0;
+
+// the preview: carry dots, ghost dots (full power), dispersion dots, landing ring
+const carryDots = createDots(120, { size: 0.42, opacity: 0.95 }),
+  ghostDots = createDots(120, { size: 0.3, opacity: 0.35 }),
+  spreadDots = createDots(60, { color: `#ffd6be`, size: 0.32, opacity: 0.85 }),
+  ring = createLandingRing();
+for (const o of [carryDots.object, ghostDots.object, spreadDots.object, ring.mesh]) scene.add(o);
+const golfer = createGolfer();
+scene.add(golfer.root);
+
+const rig = new CameraRig(camera, course),
+  meter = new SwingMeter(),
+  hud = createHud(),
+  minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement);
+let shotHistory: XZ[] = [],
+  flightDots: XZ[] = [];
+
+// ---- Game state -------------------------------------------------------------------------
+type GameState = 'title' | 'flyover' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'card';
+const game: {
+  state: GameState;
+  stroke: number;
+  yaw: number;
+  clubIndex: number;
+  lie: Surface;
+  wind: XZ;
+  timer: number;
+  pending: { power: number; accuracy: number } | null;
+  feel: { word: string; cls: string } | null;
+  holding: boolean;
+  top?: number;
+} = {
+  state: `title`,
+  stroke: 1,
+  yaw: 0,
+  clubIndex: 0,
+  lie: `tee`,
+  wind: { x: 0, z: 0 },
+  timer: 0,
+  pending: null,
+  feel: null,
+  holding: false,
+};
+let ball!: BallSim, preview!: ShotPreview;
+
+/** A new wind each round: 0 to max km/h, any direction, stored in m/s. */
+function rollWind(): void {
+  const rand = mulberry32(Date.now() & 65535),
+    kmh = rand() * CONFIG.wind.maxKmh,
+    dir = rand() * Math.PI * 2;
+  game.wind = { x: (Math.sin(dir) * kmh) / 3.6, z: (-Math.cos(dir) * kmh) / 3.6 };
+}
+
+/** Tee off (and Play again): a fresh ball, wind and card, then the flyover. */
+function startRound(): void {
+  rollWind();
+  ball = new BallSim({
+    heightAt: course.heightAt,
+    surfaceAt: course.surfaceAt,
+    cup: { x: hole.pin.x, z: hole.pin.z, radius: CUP_RADIUS },
+    wind: game.wind,
+    obstacles: course.trees,
+  });
+  ball.wind = game.wind;
+  ball.onEvent = onBallEvent;
+  ball.place(hole.tee.x, hole.tee.z);
+  preview = createPreview(course, game.wind);
+  game.stroke = 1;
+  game.lie = `tee`;
+  shotHistory = [];
+  flightDots = [];
+  hud.scorecard(false);
+  hud.title(false);
+  hud.show(true);
+  game.state = `flyover`;
+  rig.startFlyover(hole.tee, hole.pin);
+  prepareShot(true);
+  rig.mode = `flyover`;
+}
+
+const ballPos = (): XYZ => ball.position,
+  distToPin = () => Math.hypot(hole.pin.x - ballPos().x, hole.pin.z - ballPos().z),
+  club = () => CLUBS[game.clubIndex],
+  putting = () => club().id === `putter`;
+
+/** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
+function prepareShot(snap = false): void {
+  game.yaw = bearing(ballPos(), hole.pin);
+  game.clubIndex = autoClubIndex(game.lie, distToPin());
+  meter.reset();
+  game.feel = null;
+  golfer.setSwing(0);
+  placeGolfer();
+  pressFeet();
+  hud.setClub(club());
+  updateInfo();
+  invalidatePreview();
+  if (game.state !== `flyover`) {
+    game.state = `address`;
+    rig.setAddress(ballPos(), game.yaw, putting(), snap);
+  }
+}
+
+function placeGolfer(): void {
+  const p = ballPos();
+  golfer.placeAt(p, game.yaw, course.heightAt(p.x, p.z));
+  golfer.setPutting(putting());
+}
+
+function updateInfo(): void {
+  hud.setInfo({ hole: hole.number, par: hole.par, stroke: game.stroke, dist: distToPin(), lie: game.lie });
+}
+
+function changeClub(step: number): void {
+  if (game.state === `address` && meter.state === `idle`) {
+    game.clubIndex = (game.clubIndex + step + CLUBS.length) % CLUBS.length;
+    hud.setClub(club());
+    golfer.setPutting(putting());
+    rig.setAddress(ballPos(), game.yaw, putting());
+    invalidatePreview();
+  }
+}
+
+/** Space/button/view down: skips the flyover, starts the meter, or taps accuracy. */
+function press(): void {
+  if (game.state === `flyover`) {
+    rig.t = rig.duration;
+    return;
+  }
+  if (game.state !== `address`) return;
+  game.holding = meter.state === `idle`;
+  const result = meter.press();
+  if (result) swing(result);
+}
+
+function release(): void {
+  game.holding = false;
+  if (game.state === `address`) {
+    meter.release();
+    if (meter.state === `accuracy`) invalidatePreview(true);
+  }
+}
+
+/** The meter finished: the downswing starts. */
+function swing(result: SwingResult): void {
+  const accuracy = accuracyFromMarker(result.marker, club().id, game.lie);
+  game.pending = { power: result.power, accuracy };
+  game.feel = strikeFeel(result.grade, accuracy);
+  game.state = `downswing`;
+  game.timer = 0;
+  game.top = golfer.swing;
+}
+
+/** Impact: the ball is launched. */
+function strike(): void {
+  const { power, accuracy } = game.pending!,
+    shot = shotParams({ clubId: club().id, power, accuracy, lie: game.lie, aimYaw: game.yaw });
+  shotHistory.push({ x: ballPos().x, z: ballPos().z });
+  ball.launch(shot);
+  grass.clearPermanent();
+  grass.press(ballPos().x, ballPos().z, 0.5, 1.2, 0.6);
+  lastPress = null;
+  tracerCount = 0;
+  flightDots = [];
+  game.state = `flight`;
+  rig.setFlight(ball.position);
+}
+
+// ---- The shot preview (carry dots, ghost, dispersion) -----------------------------------
+const pv: {
+  key: string;
+  spreadKey: string;
+  spreadAt: number;
+  path: XYZ[];
+  ghost: XYZ[];
+  spread: XYZ[];
+  land: XZ | null;
+  carry: number | null;
+} = { key: ``, spreadKey: ``, spreadAt: 0, path: [], ghost: [], spread: [], land: null, carry: null };
+
+function invalidatePreview(spreadToo = false): void {
+  pv.key = ``;
+  if (spreadToo) pv.spreadAt = 0;
+}
+
+/** Runs the preview again when the ball, aim, club, power or wind changed. */
+function updatePreview(time: number): void {
+  if (game.state !== `address`) return;
+  const from = ballPos(),
+    c = club(),
+    putt = putting(),
+    power = meter.state === `idle` ? 1 : meter.power,
+    key = `${from.x.toFixed(2)},${from.z.toFixed(2)},${game.yaw.toFixed(4)},${c.id},${power.toFixed(3)},${game.wind.x.toFixed(2)},${game.wind.z.toFixed(2)}`;
+  if (key !== pv.key) {
+    pv.key = key;
+    const run = preview.run(from, c.id, power, 0, game.lie, game.yaw),
+      maxLength = putt ? Math.max(PV.puttMinLength, Math.hypot(run.rest.x - from.x, run.rest.z - from.z) * PV.puttLengthFactor) : Infinity;
+    pv.path = resamplePath(run.path, putt ? PV.puttDotSpacing : PV.dotSpacing, course.heightAt, maxLength);
+    pv.land = putt ? null : run.land;
+    pv.carry = putt ? power * CONFIG.shot.putterMaxDistance : Math.hypot(run.land.x - from.x, run.land.z - from.z);
+    pv.ghost =
+      meter.state === `idle`
+        ? []
+        : meter.state === `power` && !putt
+          ? resamplePath(preview.run(from, c.id, 1, 0, game.lie, game.yaw).path, PV.dotSpacing, course.heightAt).slice(pv.path.length)
+          : [];
+  }
+  const spreadKey = `${pv.key}|${meter.state === `power` ? `p` : `s`}`;
+  if (!putting() && meter.state !== `power` && spreadKey !== pv.spreadKey && time - pv.spreadAt > PV.spreadRefresh) {
+    pv.spreadKey = spreadKey;
+    pv.spreadAt = time;
+    const acc = accuracySpread(c.id, game.lie),
+      lands = [-acc.miss, -acc.good, 0, acc.good, acc.miss].map(a => preview.run(from, c.id, power, a, game.lie, game.yaw).land);
+    pv.spread = [];
+    for (let i = 0; i < lands.length - 1; i++) {
+      const a = lands[i],
+        b = lands[i + 1],
+        n = Math.max(PV.spreadMinDots, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / PV.spreadDotSpacing));
+      for (let k = 0; k < n; k++) {
+        const x = a.x + ((b.x - a.x) * k) / n,
+          z = a.z + ((b.z - a.z) * k) / n;
+        pv.spread.push({ x, y: course.heightAt(x, z), z });
+      }
+    }
+  } else if (putting() || meter.state === `power`) pv.spread = [];
+}
+
+function drawPreview(time: number): void {
+  const show = game.state === `address`;
+  carryDots.object.visible = ghostDots.object.visible = spreadDots.object.visible = show;
+  ring.mesh.visible = show && !!pv.land;
+  if (show) {
+    carryDots.set(pv.path);
+    ghostDots.set(pv.ghost);
+    spreadDots.set(pv.spread);
+    if (pv.land) {
+      const s = Math.max(1.2, Math.hypot(pv.land.x - ballPos().x, pv.land.z - ballPos().z) / 45);
+      ring.mesh.position.set(pv.land.x, course.heightAt(pv.land.x, pv.land.z) + 0.1, pv.land.z);
+      ring.mesh.scale.setScalar(s);
+    }
+    ring.update(time);
+  }
+}
+
+// ---- Ball events, grass presses, the end of a shot --------------------------------------
+let lastPress: XZ | null = null;
+
+function onBallEvent(type: BallEvent, data: BallEventData): void {
+  if (type === `holed`) hud.banner(`In the hole!`, 1.5);
+  if (type === `lipout`) hud.banner(`Lip out!`, 1.2);
+  if (data) {
+    if (type === `land` || type === `bounce`) {
+      grass.press(data.x, data.z, 0.7, 1, 1);
+      lastPress = { x: data.x, z: data.z };
+    }
+    if (type === `stop`) grass.press(data.x, data.z, 0.4, 1, Infinity);
+  }
+}
+
+/** The golfer's feet and the ball press the grass flat while addressing. */
+function pressFeet(): void {
+  grass.clearPermanent();
+  const p = ballPos(),
+    d = yawDir(game.yaw),
+    sx = -d.z,
+    sz = d.x;
+  for (const along of [-0.17, 0.17]) grass.press(p.x - sx * 0.72 + d.x * along, p.z - sz * 0.72 + d.z * along, 0.22, 0.8, Infinity);
+  grass.press(p.x, p.z, 0.4, 1, Infinity);
+}
+
+/** The ball settled: holed (result, then the card), or penalties and the next shot. */
+function endShot(): void {
+  const phase = ball.phase;
+  if (phase === `holed`) {
+    game.state = `holed`;
+    const result = resultName(game.stroke, hole.par);
+    hud.banner(result, 2.5);
+    setTimeout(() => {
+      game.state = `card`;
+      hud.scorecard(true, { par: hole.par, score: game.stroke, result });
+    }, FLOW.scorecardDelayMs);
+  } else {
+    if (phase === `water`) {
+      hud.banner(`Water! +1 penalty`, 2);
+      game.stroke += 2;
+      const drop = dropFromWater(ball.waterEntry || ball.lastSafe);
+      ball.place(drop.x, drop.z);
+    } else if (phase === `ob`) {
+      hud.banner(`Out of bounds! +1`, 2);
+      game.stroke += 2;
+      ball.place(ball.lastSafe.x, ball.lastSafe.z);
+    } else game.stroke += 1;
+    game.lie = course.surfaceAt(ballPos().x, ballPos().z);
+    prepareShot();
+  }
+}
+
+/** The drop: back from where the ball went in, on the line to the tee, to dry land. */
+function dropFromWater(entry: XZ): XZ {
+  const d = yawDir(bearing(entry, hole.tee));
+  for (let m = 1; m < FLOW.dropSearchMetres; m++) {
+    const x = entry.x + d.x * m,
+      z = entry.z + d.z * m,
+      s = course.surfaceAt(x, z);
+    if (s !== `water` && s !== `ob`) return { x, z };
+  }
+  return ball.lastSafe;
+}
+
+// ---- Input ------------------------------------------------------------------------------
+const input = bindInput(canvas, hud, {
+  press,
+  release,
+  changeClub,
+  start: startRound,
+  canDragAim: () => game.state === `address` && meter.state === `idle`,
+  aimBy: r => {
+    game.yaw += r;
+  },
+});
+
+function resize(): void {
+  const w = window.innerWidth,
+    h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  for (const d of [carryDots, ghostDots, spreadDots]) d.setViewport(h);
+  const portraitPhone = h > w && matchMedia(`(pointer: coarse)`).matches;
+  document.getElementById(`rotate`)!.classList.toggle(`hidden`, !portraitPhone);
+}
+window.addEventListener(`resize`, resize);
+resize();
+
+/** Adaptive resolution: drops the pixel ratio when frames are slow, raises it when fast. */
+const perf = { acc: 0, n: 0, ratio: maxPixelRatio };
+function adaptResolution(dt: number): void {
+  perf.acc += dt;
+  perf.n++;
+  if (perf.acc < 1) return;
+  const mean = perf.acc / perf.n;
+  perf.acc = 0;
+  perf.n = 0;
+  let ratio = perf.ratio;
+  if (mean > 1 / R.slowFps) ratio = Math.max(maxPixelRatio * R.minPixelRatioScale, ratio - R.pixelRatioDown);
+  else if (mean < 1 / R.fastFps) ratio = Math.min(maxPixelRatio, ratio + R.pixelRatioUp);
+  if (Math.abs(ratio - perf.ratio) > 0.01) {
+    perf.ratio = ratio;
+    renderer.setPixelRatio(ratio);
+    resize();
+  }
+}
+
+// ---- The loop ---------------------------------------------------------------------------
+const clock = new THREE.Clock(),
+  cameraPos = new THREE.Vector3();
+let time = 0;
+
+function frame(): void {
+  const dt = Math.min(clock.getDelta(), FLOW.maxFrameDt);
+  time += dt;
+  adaptResolution(dt);
+  if (ball) {
+    if (game.state === `flyover` && rig.flyoverDone) {
+      game.state = `address`;
+      rig.setAddress(ballPos(), game.yaw, putting(), true);
+    }
+    if (game.state === `address`) {
+      const turn = (input.keys.ArrowLeft ? -1 : 0) + +!!input.keys.ArrowRight + input.aimHold;
+      if (turn && meter.state === `idle`) game.yaw += turn * dt * (putting() ? FLOW.puttAimRate : FLOW.aimRate);
+      const result = meter.update(dt);
+      if (result) swing(result);
+      if (meter.state === `power`) golfer.setSwing(meter.power * POSE.backswingPerPower * (putting() ? POSE.puttBackswingScale : 1));
+      placeGolfer();
+      rig.yaw = game.yaw;
+      updatePreview(time);
+    }
+    if (game.state === `downswing`) {
+      game.timer += dt;
+      const f = Math.min(1, game.timer / FLOW.downswingTime);
+      golfer.setSwing(game.top! * (1 - f * f));
+      if (f >= 1) strike();
+    }
+    if (game.state === `flight` || game.state === `settle`) {
+      if (golfer.swing > POSE.followThrough)
+        golfer.setSwing(Math.max(POSE.followThrough * (putting() ? POSE.puttFollowThroughScale : 1), golfer.swing - dt * POSE.followThroughRate));
+      ball.step(dt);
+      const p = ball.position;
+      if (ball.phase === `roll` && (!lastPress || Math.hypot(p.x - lastPress.x, p.z - lastPress.z) > 0.3)) {
+        grass.press(p.x, p.z, 0.3, 0.8, 0.9);
+        lastPress = { x: p.x, z: p.z };
+      }
+      if (tracerCount < R.tracerPoints && ball.phase === `flight`) {
+        (tracerGeo.attributes.position.array as Float32Array).set([p.x, p.y, p.z], tracerCount * 3);
+        tracerCount++;
+        tracerGeo.setDrawRange(0, tracerCount);
+        tracerGeo.attributes.position.needsUpdate = true;
+      }
+      const last = flightDots[flightDots.length - 1];
+      if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) flightDots.push({ x: p.x, z: p.z });
+      if ([`rest`, `holed`, `water`, `ob`].includes(ball.phase) && game.state === `flight`) {
+        game.state = `settle`;
+        game.timer = 0;
+        rig.setHold();
+      }
+      if (game.state === `settle`) {
+        game.timer += dt;
+        if (game.timer > FLOW.settleTime) {
+          tracerGeo.setDrawRange(0, 0);
+          endShot();
+        }
+      }
+      updateInfo();
+    }
+    const p = ball.position,
+      camDist = camera.position.distanceTo(new THREE.Vector3(p.x, p.y, p.z));
+    ballSprite.position.set(p.x, p.y, p.z);
+    ballSprite.visible = ball.phase !== `holed` && ball.phase !== `water`;
+    ballSprite.scale.setScalar((BALL_RADIUS / 0.4) * Math.max(1.6, camDist / 7));
+    drawPreview(time);
+    const aiming = game.state === `address`;
+    minimap.draw({
+      ball: p,
+      history: shotHistory,
+      flight: game.state === `flight` || game.state === `settle` ? flightDots : null,
+      path: aiming ? pv.path : null,
+      ghost: aiming ? pv.ghost : null,
+      spread: aiming ? pv.spread : null,
+      land: aiming ? pv.land : null,
+    });
+    rig.ball = p;
+    rig.update(dt, ball.velocity);
+    hud.setSwing(meter, { carry: aiming ? pv.carry : null, feel: game.feel, putting: putting(), holding: game.holding });
+    const windFrom = Math.atan2(game.wind.x, -game.wind.z);
+    hud.setWind(windFrom - game.yaw, Math.hypot(game.wind.x, game.wind.z) * 3.6);
+    sun.position.set(p.x + sunDir.x * R.sunDistance, p.y + sunDir.y * R.sunDistance, p.z + sunDir.z * R.sunDistance);
+    sun.target.position.set(p.x, p.y, p.z);
+  } else {
+    // the title: a slow orbit of the hole
+    const a = time * CAM.titleOrbitSpeed;
+    camera.position.set(hole.pin.x + Math.sin(a) * CAM.titleOrbitRadius, CAM.titleOrbitHeight, CAM.titleOrbitCentreZ + Math.cos(a) * CAM.titleOrbitRadius);
+    camera.lookAt(hole.pin.x, 0, CAM.titleOrbitCentreZ);
+  }
+  cameraPos.copy(camera.position);
+  flag.update(time, game.wind, cameraPos);
+  grass.update(time, game.wind, camera);
+  trees.update(time, game.wind, camera);
+  water.update(time, game.wind);
+  terrain.userData.update(time);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
