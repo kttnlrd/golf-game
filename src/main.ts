@@ -20,15 +20,15 @@ import { resultName, strikeFeel } from './game/scoring';
 import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
 import { bindInput } from './player/input';
-import { bakeSurfaces } from './render/bake';
+import { bakeSteps } from './render/bake';
 import { createHud } from './ui/hud';
-import { createMinimap } from './ui/minimap';
-import { createFlag } from './world/flag';
-import { createGrass } from './world/grass';
+import { createMinimap, type Minimap } from './ui/minimap';
+import { createFlag, type Flag } from './world/flag';
+import { createGrass, type Grass } from './world/grass';
 import { createBallSprite, createDots, createLandingRing } from './world/markers';
 import { createTerrain } from './world/terrain';
-import { createTrees } from './world/trees';
-import { createWater } from './world/water';
+import { createTrees, type Trees } from './world/trees';
+import { createWater, type Water } from './world/water';
 
 const R = CONFIG.render;
 const CAM = CONFIG.camera;
@@ -70,19 +70,11 @@ sun.shadow.bias = R.shadowBias;
 scene.add(sun, sun.target);
 
 // ---- The course and its world -----------------------------------------------------------
+// The course itself is quick to build; the bake, terrain, trees and the rest are built by
+// load() (at the end of this file) over several frames, behind the title's loading bar.
 const course = buildCourse(HOLE_1),
-  hole = course.hole,
-  bake = bakeSurfaces(course, { sunDir }),
-  terrain = createTerrain(course, bake);
-scene.add(terrain);
-const trees = createTrees(course, renderer);
-scene.add(trees.group);
-const water = createWater(course, bake, sunDir);
-scene.add(water.mesh);
-const grass = createGrass(course, bake, renderer);
-scene.add(grass.group);
-const flag = createFlag(course);
-scene.add(flag.group);
+  hole = course.hole;
+let terrain!: THREE.Group, trees!: Trees, water!: Water, grass!: Grass, flag!: Flag, minimap!: Minimap;
 const ballSprite = createBallSprite(sunDir);
 scene.add(ballSprite);
 
@@ -106,8 +98,7 @@ scene.add(golfer.root);
 
 const rig = new CameraRig(camera, course),
   meter = new SwingMeter(),
-  hud = createHud(),
-  minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement);
+  hud = createHud();
 let shotHistory: XZ[] = [],
   flightDots: XZ[] = [];
 
@@ -368,7 +359,13 @@ const input = bindInput(canvas, hud, {
   press,
   release,
   changeClub,
-  start: startRound,
+  start: () => {
+    if (loading.ready) startRound();
+    else {
+      loading.startWanted = true;
+      hud.loading(loading.progress, true);
+    }
+  },
   canDragAim: () => game.state === `address` && meter.state === `idle`,
   aimBy: r => {
     game.yaw += r;
@@ -507,4 +504,68 @@ function frame(): void {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+// ---- Loading ----------------------------------------------------------------------------
+// The world's setup (about 0.4 s of work: the bake's 440k height and surface samples, the
+// terrain from those same samples, the trees' billboards, the shaders) runs in slices of
+// render.loadSliceMs between frames, so the page stays responsive and the title shows a
+// loading bar. Tee off pressed before it is done starts the round as soon as it is.
+const loading = { ready: false, startWanted: false, progress: 0 };
+const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+/** Runs a generator of work, giving the browser a frame whenever a slice's time is used up. */
+async function runSlices<T>(steps: Generator<number, T>, from: number, to: number): Promise<T> {
+  let t0 = performance.now();
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    progress(from + (to - from) * r.value);
+    if (performance.now() - t0 > R.loadSliceMs) {
+      await nextFrame();
+      t0 = performance.now();
+    }
+  }
+}
+
+function progress(p: number): void {
+  loading.progress = p;
+  hud.loading(p, loading.startWanted);
+}
+
+async function load(): Promise<void> {
+  const started = performance.now();
+  progress(0);
+  await nextFrame();
+  const bake = await runSlices(bakeSteps(course, { sunDir }), 0, 0.6);
+  terrain = createTerrain(course, bake);
+  scene.add(terrain);
+  minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement, bake.grid);
+  progress(0.7);
+  await nextFrame();
+  trees = createTrees(course, renderer);
+  scene.add(trees.group);
+  water = createWater(course, bake, sunDir);
+  scene.add(water.mesh);
+  grass = createGrass(course, bake, renderer);
+  scene.add(grass.group);
+  flag = createFlag(course);
+  scene.add(flag.group);
+  progress(0.85);
+  await nextFrame();
+  // compile every shader now, one object at a time with a frame between (off the main thread
+  // where the browser can), not all on the first frame
+  const until = performance.now() + R.compileTimeoutMs;
+  for (const object of [...scene.children]) {
+    if (performance.now() > until) break;
+    await Promise.race([renderer.compileAsync(object, camera, scene), new Promise(resolve => setTimeout(resolve, R.compileTimeoutMs))]);
+    await nextFrame();
+  }
+  loading.ready = true;
+  progress(1);
+  document.body.dataset.ready = `1`;
+  document.body.dataset.loadMs = String(Math.round(performance.now() - started));
+  hud.loading(1, false);
+  requestAnimationFrame(frame);
+  if (loading.startWanted) startRound();
+}
+load();

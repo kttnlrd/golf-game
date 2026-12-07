@@ -7,6 +7,11 @@ import type { Surface } from '../game/types';
 
 const $ = (id: string) => document.getElementById(id)!;
 
+/** Writes an element's text only when it changed (no layout work for the same text). */
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
+
 const LIE_NAMES: Record<Surface, string> = {
   tee: `Tee`,
   fairway: `Fairway`,
@@ -35,6 +40,8 @@ export interface Hud {
   banner(text: string, seconds?: number): void;
   scorecard(on: boolean, card?: { par?: number; score?: number; result?: string }): void;
   title(on: boolean): void;
+  /** The title's loading bar: progress 0 to 1 (hidden at 1); waiting: Tee off was pressed. */
+  loading(progress: number, waiting: boolean): void;
   on(id: string, fn: (e: PointerEvent) => void): void;
 }
 
@@ -134,6 +141,13 @@ export function createHud(): Hud {
     },
     title(on) {
       $(`title`).classList.toggle(`hidden`, !on);
+    },
+    loading(progress, waiting) {
+      const done = progress >= 1;
+      $(`loading`).classList.toggle(`hidden`, done);
+      $(`load-bar`).style.width = `${Math.round(progress * 100)}%`;
+      setText($(`load-text`), waiting ? `Teeing off when the course is ready` : `Loading the course`);
+      setText($(`play`), waiting && !done ? `Loading…` : `Tee off`);
     },
     on(id, fn) {
       $(id).addEventListener(`pointerdown`, e => {

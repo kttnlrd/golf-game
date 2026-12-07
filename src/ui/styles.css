@@ -492,6 +492,24 @@ button.round {
   font-size: 26px;
   font-weight: 400;
 }
+#loading {
+  margin: -8px auto 14px;
+  width: 180px;
+}
+#loading .bar {
+  background: var(--paper-2);
+  border-radius: 999px;
+  height: 4px;
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+#loading .bar i {
+  background: var(--ink);
+  display: block;
+  height: 100%;
+  width: 0;
+  transition: width 0.15s;
+}
 #scorecard table {
   border-collapse: collapse;
   font-family: var(--serif);

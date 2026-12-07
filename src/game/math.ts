@@ -24,6 +24,23 @@ export function ellipseDist(e: Ellipse, x: number, z: number): number {
 }
 
 /**
+ * ellipseDist for one ellipse with its rotation worked out once: the same numbers, for a
+ * function called hundreds of thousands of times (the height function at startup).
+ */
+export function ellipseDistFn(e: Ellipse): (x: number, z: number) => number {
+  const c = Math.cos(-(e.rot || 0)),
+    s = Math.sin(-(e.rot || 0)),
+    { x: ex, z: ez, rx, rz } = e;
+  return (x, z) => {
+    const dx = x - ex,
+      dz = z - ez,
+      u = dx * c - dz * s,
+      v = dx * s + dz * c;
+    return Math.hypot(u / rx, v / rz);
+  };
+}
+
+/**
  * How far (x, z) lies outside an ellipse, in metres, measured out from its edge on the line
  * from its centre; 0 on or inside it.
  */

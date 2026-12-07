@@ -196,7 +196,9 @@
     "sunDistance": 120,
     "tracerPoints": 400,
     "bakeResolution": 0.5,
-    "terrainStep": 1
+    "terrainStep": 1,
+    "loadSliceMs": 12,
+    "compileTimeoutMs": 4000
   },
   "terrain": {
     "noiseAmp": 2.2,

@@ -2,7 +2,7 @@
 // lookup, and the tree layout. Look and physics both read these. No browser in here.
 import { createNoise2D } from 'simplex-noise';
 import { CONFIG } from '../config';
-import { ellipseDist, lerp, polylineDist, smoothstep } from './math';
+import { ellipseDist, ellipseDistFn, lerp, polylineDist, smoothstep } from './math';
 import { mulberry32 } from './rng';
 import type { Course, Hole, Surface, Tree } from './types';
 
@@ -24,7 +24,11 @@ export function buildCourse(hole: Hole): Course {
     teeHeight = baseHeight(teeBox.x, teeBox.z) + T.teeRaise,
     green = hole.green,
     greenHeight = baseHeight(green.x, green.z) + T.greenRaise,
-    waterY = baseHeight(hole.water.x, hole.water.z) - T.waterDrop;
+    waterY = baseHeight(hole.water.x, hole.water.z) - T.waterDrop,
+    // the ellipses' rotations worked out once (the same numbers as ellipseDist)
+    greenDist = ellipseDistFn(green),
+    bunkerDists = hole.bunkers.map(ellipseDistFn),
+    waterDist = ellipseDistFn(hole.water);
 
   function heightAt(x: number, z: number): number {
     let h = baseHeight(x, z);
@@ -33,14 +37,14 @@ export function buildCourse(hole: Hole): Course {
       Math.max(Math.abs(z - teeBox.z) - teeBox.d / 2, 0),
     );
     h = lerp(h, teeHeight, 1 - smoothstep(0, T.teeBlend, teeD));
-    const greenD = ellipseDist(green, x, z),
+    const greenD = greenDist(x, z),
       greenPlane = greenHeight - T.greenSlopeZ * (z - green.z) + T.greenSlopeX * (x - green.x);
     h = lerp(h, greenPlane, 1 - smoothstep(T.greenBlendStart, T.greenBlendEnd, greenD));
-    for (const b of hole.bunkers) {
-      const d = ellipseDist(b, x, z);
+    for (const bunkerDist of bunkerDists) {
+      const d = bunkerDist(x, z);
       h -= T.bunkerDepth * (1 - smoothstep(T.bunkerBlendStart, T.bunkerBlendEnd, d));
     }
-    const waterD = ellipseDist(hole.water, x, z),
+    const waterD = waterDist(x, z),
       bank = waterY + T.bankHeight + T.bankRise * smoothstep(T.bankStart, T.bankEnd, waterD),
       k = (h - bank) / T.bankSoftness;
     if (k < T.bankCutoff) h = bank + T.bankSoftness * Math.log1p(Math.exp(k));
@@ -54,15 +58,15 @@ export function buildCourse(hole: Hole): Course {
 
   /** Over the pond: near it, and the ground is under the water surface. */
   function waterAt(x: number, z: number): boolean {
-    return ellipseDist(hole.water, x, z) < T.waterSurfaceReach && heightAt(x, z) < waterY + T.waterSurfaceMargin;
+    return waterDist(x, z) < T.waterSurfaceReach && heightAt(x, z) < waterY + T.waterSurfaceMargin;
   }
 
   function surfaceAt(x: number, z: number): Surface {
     const b = hole.bounds;
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) return 'ob';
     if (waterAt(x, z)) return 'water';
-    if (ellipseDist(green, x, z) < 1) return 'green';
-    for (const bunker of hole.bunkers) if (ellipseDist(bunker, x, z) < 1) return 'bunker';
+    if (greenDist(x, z) < 1) return 'green';
+    for (const bunkerDist of bunkerDists) if (bunkerDist(x, z) < 1) return 'bunker';
     return Math.abs(x - teeBox.x) <= teeBox.w / 2 && Math.abs(z - teeBox.z) <= teeBox.d / 2
       ? 'tee'
       : polylineDist(hole.fairway.points, x, z) < fairwayHalfWidth(x, z)

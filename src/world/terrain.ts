@@ -2,7 +2,7 @@
 // and the out-of-bounds stakes.
 import * as THREE from 'three';
 import type { Course } from '../game/types';
-import { BAKE_GLSL, bakeUniforms, type Bake } from '../render/bake';
+import { BAKE_GLSL, bakeUniforms, gridHeight, type Bake } from '../render/bake';
 import { CLOUD_LIGHT_GLSL, GROUND_COLOR_GLSL, NOISE_GLSL } from '../render/glsl';
 
 export function createTerrain(course: Course, bake: Bake, { step = 1 }: { step?: number } = {}): THREE.Group {
@@ -16,13 +16,18 @@ export function createTerrain(course: Course, bake: Bake, { step = 1 }: { step?:
   const pos = geo.attributes.position,
     nor = geo.attributes.normal,
     e = 0.5;
+  // heights from the bake's samples where the vertex (or its normal's neighbour) is one; the
+  // same numbers the height function gives there, without computing them twice
+  const g = bake.grid,
+    h = (x: number, z: number) => gridHeight(g, course, x, z),
+    n = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       z = pos.getZ(i);
-    pos.setY(i, course.heightAt(x, z));
-    const dx = course.heightAt(x + e, z) - course.heightAt(x - e, z),
-      dz = course.heightAt(x, z + e) - course.heightAt(x, z - e),
-      n = new THREE.Vector3(-dx, 2 * e, -dz).normalize();
+    pos.setY(i, h(x, z));
+    const dx = h(x + e, z) - h(x - e, z),
+      dz = h(x, z + e) - h(x, z - e);
+    n.set(-dx, 2 * e, -dz).normalize();
     nor.setXYZ(i, n.x, n.y, n.z);
   }
   geo.computeBoundingSphere();

@@ -1,6 +1,7 @@
 // The minimap: the hole drawn once from the surface lookup (and trees) into a backing
 // canvas, then each frame the flag, past shots, the flight, preview dots and the ball.
 import type { Course, XZ } from '../game/types';
+import { gridSurface, type BakeGrid } from '../render/bake';
 
 const COLORS: Record<string, string> = {
   rough: `#3f6b2a`,
@@ -22,7 +23,11 @@ export interface MinimapFrame {
   land: XZ | null;
 }
 
-export function createMinimap(course: Course, canvas: HTMLCanvasElement): { draw(frame: MinimapFrame): void } {
+export interface Minimap {
+  draw(frame: MinimapFrame): void;
+}
+
+export function createMinimap(course: Course, canvas: HTMLCanvasElement, grid?: BakeGrid): Minimap {
   const b = course.hole.bounds,
     w = b.maxX - b.minX + 12,
     h = b.maxZ - b.minZ + 12,
@@ -41,7 +46,7 @@ export function createMinimap(course: Course, canvas: HTMLCanvasElement): { draw
   bctx.fillRect(0, 0, base.width, base.height);
   for (let z = b.minZ - 6; z < b.maxZ + 6; z += 1)
     for (let x = b.minX - 6; x < b.maxX + 6; x += 1) {
-      const s = course.surfaceAt(x + 0.5, z + 0.5);
+      const s = grid ? gridSurface(grid, course, x + 0.5, z + 0.5) : course.surfaceAt(x + 0.5, z + 0.5);
       if (s !== `ob`) {
         bctx.fillStyle = COLORS[s];
         bctx.fillRect(mx(x), my(z), cell + 0.5, cell + 0.5);
