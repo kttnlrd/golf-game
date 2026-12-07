@@ -260,6 +260,9 @@ export function runScenarios(api: PhysicsApi) {
       wind: { x: 1.2, z: -0.8 },
       obstacles: course.trees,
       random: api.rng(42),
+      // the water surface (the rebuild splashes there; the original build ignores these)
+      waterY: course.waterY,
+      waterAt: course.waterAt,
     });
     shots.push({ clubId, yaw, ...playShot(api, sim, api.shotParams({ clubId, power, lie: 'tee', aimYaw: yaw }), api.hole.tee) });
   }

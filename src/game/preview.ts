@@ -24,6 +24,8 @@ export function createPreview(course: Course, wind: XZ): ShotPreview {
       surfaceAt: course.surfaceAt,
       cup: { x: pin.x, z: pin.z, radius: CUP_RADIUS },
       wind,
+      waterY: course.waterY,
+      waterAt: course.waterAt,
     });
   sim.wind = wind;
   let landed: XYZ | null = null;

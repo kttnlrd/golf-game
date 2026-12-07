@@ -79,9 +79,18 @@ export function shotParams({ clubId, power = 1, accuracy = 0, lie = 'fairway', a
   };
 }
 
-/** The club the game picks: the putter on the green, else the shortest that reaches. */
-export function autoClubIndex(lie: Surface, distance: number): number {
-  if (lie === 'green') return CLUBS.findIndex(c => c.id === 'putter');
+const PUTTER = CLUBS.findIndex(c => c.id === 'putter');
+/** Lies the putter is picked from when the ball is just off the green (fringe or fairway). */
+const PUTT_FROM: ReadonlySet<Surface> = new Set<Surface>(['fairway', 'tee', 'rough']);
+
+/**
+ * The club the game picks: the putter on the green, and just off it (within
+ * flow.autoPutterFringe metres of the green's edge, from the fairway or fringe); else the
+ * shortest club that reaches. offGreen is metres outside the green's edge (Infinity: unknown).
+ */
+export function autoClubIndex(lie: Surface, distance: number, offGreen = Infinity): number {
+  if (lie === 'green') return PUTTER;
+  if (PUTT_FROM.has(lie) && offGreen <= CONFIG.flow.autoPutterFringe) return PUTTER;
   const full = CLUBS.filter(c => c.carry > 0);
   let pick = full[0];
   for (const c of full) if (c.carry >= distance * CONFIG.flow.autoClubCarryFactor) pick = c;
@@ -113,4 +122,17 @@ export function accuracyFromMarker(marker: number, clubId: string, lie: string):
 /** The accuracy a good and a missed tap give, for the dispersion preview. */
 export function accuracySpread(clubId: string, lie: string): { good: number; miss: number } {
   return { good: accuracyFromMarker(ACC.good, clubId, lie), miss: accuracyFromMarker(1, clubId, lie) };
+}
+
+/** The clubs that may be played from a lie: on the green the putter only (scope 3.1). */
+export function allowedClubs(lie: Surface): number[] {
+  return lie === 'green' ? [PUTTER] : CLUBS.map((_, i) => i);
+}
+
+/** The next club up (step -1) or down (step 1) the bag among those allowed from the lie. */
+export function stepClub(index: number, step: number, lie: Surface): number {
+  const allowed = allowedClubs(lie),
+    at = allowed.indexOf(index);
+  if (at < 0) return allowed[0];
+  return allowed[(at + step + allowed.length) % allowed.length];
 }

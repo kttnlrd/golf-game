@@ -134,7 +134,15 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `flow.dragThresholdPx`: pixels before a press becomes a drag.
 - `flow.holdDelayMs`: hold time before a press starts the swing.
 - `flow.maxFrameDt`: the largest frame delta.
-- `flow.dropSearchMetres`: how far back towards the tee to look for dry land after water.
+- `flow.autoPutterFringe`: off the green by this many metres or less (measured out from the green's edge, on the line from its centre), on the fairway, tee or fringe, the auto club is the putter.
+
+## drop
+After water (scope 3.2), the ball is dropped near where it last crossed into the hazard (`src/game/rules.ts`).
+- `drop.minRadius`: the first ring searched round the crossing point, in metres.
+- `drop.maxRadius`: the last ring; beyond it the ball goes back to where the shot was played.
+- `drop.radiusStep`: metres between rings.
+- `drop.angleSteps`: points tried on each ring.
+- `drop.minAboveWater`: a drop spot's ground must be at least this far (m) above the water surface, and outside the pond's outline.
 
 ## swingPose
 - `swingPose.backswingPerPower`: club rotation per unit of power.

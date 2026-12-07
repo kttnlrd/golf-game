@@ -109,7 +109,14 @@
     "dragThresholdPx": 6,
     "holdDelayMs": 180,
     "maxFrameDt": 0.1,
-    "dropSearchMetres": 80
+    "autoPutterFringe": 2.5
+  },
+  "drop": {
+    "minRadius": 1,
+    "maxRadius": 25,
+    "radiusStep": 0.5,
+    "angleSteps": 36,
+    "minAboveWater": 0.15
   },
   "swingPose": {
     "backswingPerPower": 2.3,

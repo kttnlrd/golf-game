@@ -56,6 +56,9 @@ export interface Course {
   hole: Hole;
   heightAt: HeightFn;
   surfaceAt: SurfaceFn;
+  /** Whether (x, z) is over the pond: the ground there is under the water surface. */
+  waterAt: (x: number, z: number) => boolean;
+  /** The water surface's height. */
   waterY: number;
   corridorDist: (x: number, z: number) => number;
   trees: Tree[];

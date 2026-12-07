@@ -52,10 +52,15 @@ export function buildCourse(hole: Hole): Course {
     return hole.fairway.halfWidth + T.fairwayWobble * noiseB(x * T.fairwayWobbleFreq + T.fairwayWobbleOffset, z * T.fairwayWobbleFreq);
   }
 
+  /** Over the pond: near it, and the ground is under the water surface. */
+  function waterAt(x: number, z: number): boolean {
+    return ellipseDist(hole.water, x, z) < T.waterSurfaceReach && heightAt(x, z) < waterY + T.waterSurfaceMargin;
+  }
+
   function surfaceAt(x: number, z: number): Surface {
     const b = hole.bounds;
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) return 'ob';
-    if (ellipseDist(hole.water, x, z) < T.waterSurfaceReach && heightAt(x, z) < waterY + T.waterSurfaceMargin) return 'water';
+    if (waterAt(x, z)) return 'water';
     if (ellipseDist(green, x, z) < 1) return 'green';
     for (const bunker of hole.bunkers) if (ellipseDist(bunker, x, z) < 1) return 'bunker';
     return Math.abs(x - teeBox.x) <= teeBox.w / 2 && Math.abs(z - teeBox.z) <= teeBox.d / 2
@@ -102,5 +107,5 @@ export function buildCourse(hole: Hole): Course {
     }
   }
 
-  return { hole, heightAt, surfaceAt, waterY, corridorDist, trees, seed: hole.seed };
+  return { hole, heightAt, surfaceAt, waterAt, waterY, corridorDist, trees, seed: hole.seed };
 }

@@ -7,13 +7,14 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { CameraRig } from './camera/cameraRig';
 import { CONFIG } from './config';
 import { BallSim, BALL_RADIUS, CUP_RADIUS, type BallEvent, type BallEventData } from './game/ball';
-import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams } from './game/clubs';
+import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub } from './game/clubs';
 import { buildCourse } from './game/course';
 import { HOLE_1 } from './game/hole1';
-import { bearing, yawDir } from './game/math';
+import { bearing, ellipseEdgeDistance, yawDir } from './game/math';
 import { SwingMeter, type SwingResult } from './game/meter';
 import { createPreview, resamplePath, type ShotPreview } from './game/preview';
 import { mulberry32 } from './game/rng';
+import { waterDrop } from './game/rules';
 import { resultName, strikeFeel } from './game/scoring';
 import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
@@ -155,6 +156,8 @@ function startRound(): void {
     cup: { x: hole.pin.x, z: hole.pin.z, radius: CUP_RADIUS },
     wind: game.wind,
     obstacles: course.trees,
+    waterY: course.waterY,
+    waterAt: course.waterAt,
   });
   ball.wind = game.wind;
   ball.onEvent = onBallEvent;
@@ -181,7 +184,7 @@ const ballPos = (): XYZ => ball.position,
 /** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
 function prepareShot(snap = false): void {
   game.yaw = bearing(ballPos(), hole.pin);
-  game.clubIndex = autoClubIndex(game.lie, distToPin());
+  game.clubIndex = autoClubIndex(game.lie, distToPin(), ellipseEdgeDistance(hole.green, ballPos().x, ballPos().z));
   meter.reset();
   game.feel = null;
   golfer.setSwing(0);
@@ -208,7 +211,9 @@ function updateInfo(): void {
 
 function changeClub(step: number): void {
   if (game.state === `address` && meter.state === `idle`) {
-    game.clubIndex = (game.clubIndex + step + CLUBS.length) % CLUBS.length;
+    const next = stepClub(game.clubIndex, step, game.lie);
+    if (next === game.clubIndex) return;
+    game.clubIndex = next;
     hud.setClub(club());
     golfer.setPutting(putting());
     rig.setAddress(ballPos(), game.yaw, putting());
@@ -378,7 +383,7 @@ function endShot(): void {
     if (phase === `water`) {
       hud.banner(`Water! +1 penalty`, 2);
       game.stroke += 2;
-      const drop = dropFromWater(ball.waterEntry || ball.lastSafe);
+      const drop = waterDrop(course, ball.waterCrossing() || ball.lastSafe, ball.lastSafe);
       ball.place(drop.x, drop.z);
     } else if (phase === `ob`) {
       hud.banner(`Out of bounds! +1`, 2);
@@ -388,18 +393,6 @@ function endShot(): void {
     game.lie = course.surfaceAt(ballPos().x, ballPos().z);
     prepareShot();
   }
-}
-
-/** The drop: back from where the ball went in, on the line to the tee, to dry land. */
-function dropFromWater(entry: XZ): XZ {
-  const d = yawDir(bearing(entry, hole.tee));
-  for (let m = 1; m < FLOW.dropSearchMetres; m++) {
-    const x = entry.x + d.x * m,
-      z = entry.z + d.z * m,
-      s = course.surfaceAt(x, z);
-    if (s !== `water` && s !== `ob`) return { x, z };
-  }
-  return ball.lastSafe;
 }
 
 // ---- Input ------------------------------------------------------------------------------

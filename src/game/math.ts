@@ -23,6 +23,15 @@ export function ellipseDist(e: Ellipse, x: number, z: number): number {
   return Math.hypot(u / e.rx, v / e.rz);
 }
 
+/**
+ * How far (x, z) lies outside an ellipse, in metres, measured out from its edge on the line
+ * from its centre; 0 on or inside it.
+ */
+export function ellipseEdgeDistance(e: Ellipse, x: number, z: number): number {
+  const d = ellipseDist(e, x, z);
+  return d <= 1 ? 0 : (Math.hypot(x - e.x, z - e.z) / d) * (d - 1);
+}
+
 /** Shortest distance from (x, z) to a polyline. */
 export function polylineDist(points: XZ[], x: number, z: number): number {
   let best = Infinity;

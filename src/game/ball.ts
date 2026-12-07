@@ -422,7 +422,16 @@ export interface BallSimOptions {
   wind?: Partial<XZ>;
   obstacles?: Tree[];
   random?: () => number;
+  /** The water surface's height; with waterAt, a ball splashes where it meets the surface. */
+  waterY?: number;
+  /** Whether (x, z) is over the pond (the ground there is under the water surface). */
+  waterAt?: (x: number, z: number) => boolean;
 }
+
+/** How many substeps of the ball's ground track are kept, to find where it crossed into water. */
+const TRACK = 4096;
+/** Substeps between samples when walking the track back to the water's edge. */
+const TRACK_STRIDE = 4;
 
 const MOVING: BallPhase[] = ['flight', 'bounce', 'roll'];
 
@@ -436,7 +445,10 @@ export class BallSim {
   spin: XYZ = { x: 0, y: 0, z: 0 };
   phase: BallPhase = 'rest';
   lastSafe: XZ = { x: 0, z: 0 };
+  /** Where the ball went into the water (the splash), or null. */
   waterEntry: XZ | null = null;
+  waterY = -Infinity;
+  waterAt: ((x: number, z: number) => boolean) | null = null;
   onEvent: ((type: BallEvent, data: BallEventData) => void) | undefined = undefined;
   obstacles: Tree[] = [];
   random: () => number;
@@ -447,13 +459,21 @@ export class BallSim {
   private _n: XYZ = { x: 0, y: 1, z: 0 };
   private _canopyHit = new Set<Tree>();
   private _trees!: TreeGrid;
+  /** Ring buffer of the ground track (x, z per substep) since the launch. */
+  private _track = new Float64Array(TRACK * 2);
+  private _trackN = 0;
+  private _crossing: XZ | null = null;
 
-  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random }: BallSimOptions = {}) {
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt }: BallSimOptions = {}) {
     this.heightAt = heightAt || (() => 0);
     this.surfaceAt = surfaceAt || (() => 'fairway');
     this.cup = cup ? { x: cup.x, z: cup.z, radius: cup.radius ?? CUP_RADIUS } : null;
     this.wind = { x: wind?.x ?? 0, z: wind?.z ?? 0 };
     this.random = random || Math.random;
+    if (waterY !== undefined && waterAt) {
+      this.waterY = waterY;
+      this.waterAt = waterAt;
+    }
     this.setObstacles(obstacles || []);
     this.place(0, 0);
   }
@@ -481,6 +501,9 @@ export class BallSim {
     p.y = Math.max(p.y, this.heightAt(p.x, p.z) + BALL_RADIUS);
     this.lastSafe = { x: p.x, z: p.z };
     this.waterEntry = null;
+    this._crossing = null;
+    this._trackN = 0;
+    this._record();
     this._acc = 0;
     this._shotTime = 0;
     this._landed = false;
@@ -528,10 +551,64 @@ export class BallSim {
         this._shotTime += SUBSTEP;
         if (this.phase === 'roll') this._rollSubstep(SUBSTEP);
         else this._airSubstep(SUBSTEP);
+        this._record();
         if (this._moving() && this._shotTime > SIM.maxShotTime) this._finish('rest', 'stop');
       }
       if (!this._moving()) this._acc = 0;
     }
+  }
+
+  /** Adds the ball's ground position to the track. */
+  _record(): void {
+    const i = (this._trackN % TRACK) * 2;
+    this._track[i] = this.position.x;
+    this._track[i + 1] = this.position.z;
+    this._trackN++;
+  }
+
+  /** The water shot ends here: the splash point, then the sim stops. */
+  _enterWater(): void {
+    const p = this.position;
+    this.waterEntry = { x: p.x, z: p.z };
+    this._crossing = null;
+    this._record();
+    this._finish('water', 'water');
+  }
+
+  /**
+   * Where the ball last crossed into the water hazard on its ground track (the reference point
+   * for the drop): the track is walked back from the splash to the last point not over water,
+   * then the edge is found between the two by halving. Null when the ball is not in water.
+   */
+  waterCrossing(): XZ | null {
+    if (this.phase !== 'water' || !this.waterEntry) return null;
+    if (this._crossing) return this._crossing;
+    const n = Math.min(this._trackN, TRACK),
+      t = this._track,
+      at = (back: number): XZ => {
+        const i = ((this._trackN - 1 - back) % TRACK) * 2;
+        return { x: t[i], z: t[i + 1] };
+      },
+      wet = (q: XZ) => this.surfaceAt(q.x, q.z) === 'water';
+    let inside = at(0),
+      outside: XZ | null = null;
+    for (let back = TRACK_STRIDE; back < n + TRACK_STRIDE; back += TRACK_STRIDE) {
+      const q = at(Math.min(back, n - 1));
+      if (!wet(q)) {
+        outside = q;
+        break;
+      }
+      inside = q;
+      if (back >= n - 1) break;
+    }
+    if (!outside) return (this._crossing = { x: this.lastSafe.x, z: this.lastSafe.z });
+    let dry: XZ = outside;
+    for (let k = 0; k < 12; k++) {
+      const mid: XZ = { x: (inside.x + dry.x) / 2, z: (inside.z + dry.z) / 2 };
+      if (wet(mid)) inside = mid;
+      else dry = mid;
+    }
+    return (this._crossing = dry);
   }
 
   _moving(): boolean {
@@ -569,9 +646,16 @@ export class BallSim {
     const p = this.position;
     this._zero(this.velocity);
     this._zero(this.spin);
-    this.phase = phase;
     const data: BallEventData = { x: p.x, y: p.y, z: p.z };
-    if (phase === 'rest') data.surface = this.surfaceAt(p.x, p.z);
+    if (phase === 'rest') {
+      data.surface = this.surfaceAt(p.x, p.z);
+      // out of bounds is decided where the ball comes to rest, not where it first lands
+      if (data.surface === 'ob') {
+        phase = 'ob';
+        event = 'ob';
+      }
+    }
+    this.phase = phase;
     this._emit(event, data);
   }
 
@@ -596,14 +680,11 @@ export class BallSim {
     return hit;
   }
 
+  /** Water ends the shot where the ball goes in. Out of bounds does not: see _finish. */
   _hazard(surface: Surface): boolean {
-    const p = this.position;
-    if (surface === 'water') {
-      this.waterEntry = { x: p.x, z: p.z };
-      this._finish('water', 'water');
-      return true;
-    }
-    return surface === 'ob' && (this._finish('ob', 'ob'), true);
+    if (surface !== 'water') return false;
+    this._enterWater();
+    return true;
   }
 
   _airSubstep(dt: number): void {
@@ -615,6 +696,20 @@ export class BallSim {
       above0 = y0 - BALL_RADIUS - this.heightAt(x0, z0);
     flightStep(p, v, this.spin, this.wind, dt);
     this._treeCollide(x0, y0, z0, true);
+    if (p.y - BALL_RADIUS < this.waterY && this.waterAt) {
+      // below the water surface: a splash where the path met it, if that is over the pond
+      const d0 = y0 - BALL_RADIUS - this.waterY,
+        f = d0 > 0 ? d0 / (y0 - p.y) : 1,
+        wx = x0 + (p.x - x0) * f,
+        wz = z0 + (p.z - z0) * f;
+      if (this.waterAt(wx, wz)) {
+        p.x = wx;
+        p.z = wz;
+        p.y = this.waterY;
+        this._enterWater();
+        return;
+      }
+    }
     const above = p.y - BALL_RADIUS - this.heightAt(p.x, p.z);
     if (above >= 0) return;
     // back to where the path met the ground
