@@ -61,10 +61,3 @@ export interface Course {
   trees: Tree[];
   seed: number;
 }
-
-/**
- * Objects the code builds field by field and passes around loosely (typing still to do;
- * the grow record lists each use).
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Loose = any;
