@@ -1,0 +1,32 @@
+browser	/c/Program Files/Google/Chrome/Application/chrome.exe
+time	2026-12-08 07:04:22
+render	cheap
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+console	742	THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+hookless	the game has window.game; its own loop is stepped
+ua	HeadlessChrome/158.0.0.0
+scene	0	hookless
+state	0	hookless	{}
+console	742	THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+state	60	hookless	{}
+pressure	none	the game set no number state.margin in play
+steptime	60	3.055	167.200
+frametime	none	no frame was drawn in play
+done	60	hookless	stop	1.0	90744
+console	0	[.WebGL-0x54ac0061f600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x54ac0061f600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x54ac0061f600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x54ac0061f600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+measured	1280x720
+text	hookless	html	576,236,704,250	13.5	5.06	inside	The Practice Hole
+text	hookless	html	576,254,704,340	93.0	10.71	inside	Golf
+text	hookless	html	573,369,586,404	93.0	10.71	inside	1
+text	hookless	html	564,406,595,420	13.5	5.06	inside	Hole
+text	hookless	html	626,369,639,404	13.5	10.71	inside	3
+text	hookless	html	621,406,644,420	13.5	5.06	inside	Par
+text	hookless	html	674,369,713,404	13.5	10.71	inside	150
+text	hookless	html	670,406,716,420	13.5	5.06	inside	Metres
+text	hookless	html	612,450,668,473	25.5	10.71	inside	Tee off
+screen	60	hookless	6a6886f7	drawn
+uncaught	0
+shot	/c/Users/HarrisonDell/code/golf-game/prototypes/golf/evidence/baseline/first.png	777182

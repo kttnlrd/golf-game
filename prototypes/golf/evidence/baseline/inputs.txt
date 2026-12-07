@@ -1,0 +1,2 @@
+start	click:text=Tee_off
+play	ArrowLeft:0.3 Space:1.2 ArrowUp Space:0.8 ArrowRight:0.3 Space:1

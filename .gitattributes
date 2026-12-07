@@ -27,3 +27,5 @@
 # .gitattributes governs the INDEX. It does not retro-fix a working tree that
 # predates the rule -- run `git add --renormalize .` for that.
 .claude/**/*.md text eol=lf
+# golf, brought in by the door: kept byte for byte
+/prototypes/golf/** -text -eol
