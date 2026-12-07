@@ -160,9 +160,14 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `preview.puttDotSpacing`: metres between putt preview dots.
 - `preview.puttMinLength`: shortest putt preview line.
 - `preview.puttLengthFactor`: putt preview length per metre of putt.
-- `preview.spreadRefresh`: seconds between spread recomputes.
+- `preview.spreadRefresh`: seconds the aim must stay still before the dispersion arc is simulated again (until then the last arc is turned round the ball to the new aim).
 - `preview.spreadDotSpacing`: metres between spread dots.
 - `preview.spreadMinDots`: fewest spread dots.
+- `preview.powerStep`: the preview simulates power in steps of this (1%), so a power already seen (the meter rises and falls) is never simulated again.
+- `preview.aimStep`: aim (radians) is simulated in steps of this (0.06°, about 15 cm at 150 m).
+- `preview.accuracyStep`: accuracy is simulated in steps of this.
+- `preview.maxSimsPerFrame`: the most preview runs in one frame; over budget, the last result stays on screen for a frame.
+- `preview.cacheSize`: preview runs kept per ball position and club before the cache is cleared.
 
 ## camera
 - `camera.fov`, `camera.near`, `camera.far`: perspective camera.

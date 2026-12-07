@@ -12,7 +12,8 @@ import { buildCourse } from './game/course';
 import { HOLE_1 } from './game/hole1';
 import { bearing, ellipseEdgeDistance, yawDir } from './game/math';
 import { SwingMeter, type SwingResult } from './game/meter';
-import { createPreview, resamplePath, type ShotPreview } from './game/preview';
+import { createPreview } from './game/preview';
+import { PreviewController } from './game/previewController';
 import { mulberry32 } from './game/rng';
 import { waterDrop } from './game/rules';
 import { resultName, strikeFeel } from './game/scoring';
@@ -33,7 +34,6 @@ const R = CONFIG.render;
 const CAM = CONFIG.camera;
 const FLOW = CONFIG.flow;
 const POSE = CONFIG.swingPose;
-const PV = CONFIG.preview;
 
 // ---- Renderer, scene, sky and light -----------------------------------------------------
 const canvas = document.getElementById(`game`) as HTMLCanvasElement,
@@ -137,7 +137,7 @@ const game: {
   feel: null,
   holding: false,
 };
-let ball!: BallSim, preview!: ShotPreview;
+let ball!: BallSim, previewCtl!: PreviewController;
 
 /** A new wind each round: 0 to max km/h, any direction, stored in m/s. */
 function rollWind(): void {
@@ -162,7 +162,8 @@ function startRound(): void {
   ball.wind = game.wind;
   ball.onEvent = onBallEvent;
   ball.place(hole.tee.x, hole.tee.z);
-  preview = createPreview(course, game.wind);
+  previewCtl = new PreviewController(createPreview(course, game.wind), course.heightAt, accuracySpread);
+  drawnPreview = -1;
   game.stroke = 1;
   game.lie = `tee`;
   shotHistory = [];
@@ -237,7 +238,7 @@ function release(): void {
   game.holding = false;
   if (game.state === `address`) {
     meter.release();
-    if (meter.state === `accuracy`) invalidatePreview(true);
+
   }
 }
 
@@ -267,76 +268,43 @@ function strike(): void {
 }
 
 // ---- The shot preview (carry dots, ghost, dispersion) -----------------------------------
-const pv: {
-  key: string;
-  spreadKey: string;
-  spreadAt: number;
-  path: XYZ[];
-  ghost: XYZ[];
-  spread: XYZ[];
-  land: XZ | null;
-  carry: number | null;
-} = { key: ``, spreadKey: ``, spreadAt: 0, path: [], ghost: [], spread: [], land: null, carry: null };
+// PreviewController caches the runs and caps the work per frame; the dots and the ring are
+// uploaded only when what it shows changed.
+let drawnPreview = -1;
 
-function invalidatePreview(spreadToo = false): void {
-  pv.key = ``;
-  if (spreadToo) pv.spreadAt = 0;
+function invalidatePreview(): void {
+  previewCtl.invalidate();
 }
 
-/** Runs the preview again when the ball, aim, club, power or wind changed. */
 function updatePreview(time: number): void {
   if (game.state !== `address`) return;
-  const from = ballPos(),
-    c = club(),
-    putt = putting(),
-    power = meter.state === `idle` ? 1 : meter.power,
-    key = `${from.x.toFixed(2)},${from.z.toFixed(2)},${game.yaw.toFixed(4)},${c.id},${power.toFixed(3)},${game.wind.x.toFixed(2)},${game.wind.z.toFixed(2)}`;
-  if (key !== pv.key) {
-    pv.key = key;
-    const run = preview.run(from, c.id, power, 0, game.lie, game.yaw),
-      maxLength = putt ? Math.max(PV.puttMinLength, Math.hypot(run.rest.x - from.x, run.rest.z - from.z) * PV.puttLengthFactor) : Infinity;
-    pv.path = resamplePath(run.path, putt ? PV.puttDotSpacing : PV.dotSpacing, course.heightAt, maxLength);
-    pv.land = putt ? null : run.land;
-    pv.carry = putt ? power * CONFIG.shot.putterMaxDistance : Math.hypot(run.land.x - from.x, run.land.z - from.z);
-    pv.ghost =
-      meter.state === `idle`
-        ? []
-        : meter.state === `power` && !putt
-          ? resamplePath(preview.run(from, c.id, 1, 0, game.lie, game.yaw).path, PV.dotSpacing, course.heightAt).slice(pv.path.length)
-          : [];
-  }
-  const spreadKey = `${pv.key}|${meter.state === `power` ? `p` : `s`}`;
-  if (!putting() && meter.state !== `power` && spreadKey !== pv.spreadKey && time - pv.spreadAt > PV.spreadRefresh) {
-    pv.spreadKey = spreadKey;
-    pv.spreadAt = time;
-    const acc = accuracySpread(c.id, game.lie),
-      lands = [-acc.miss, -acc.good, 0, acc.good, acc.miss].map(a => preview.run(from, c.id, power, a, game.lie, game.yaw).land);
-    pv.spread = [];
-    for (let i = 0; i < lands.length - 1; i++) {
-      const a = lands[i],
-        b = lands[i + 1],
-        n = Math.max(PV.spreadMinDots, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / PV.spreadDotSpacing));
-      for (let k = 0; k < n; k++) {
-        const x = a.x + ((b.x - a.x) * k) / n,
-          z = a.z + ((b.z - a.z) * k) / n;
-        pv.spread.push({ x, y: course.heightAt(x, z), z });
-      }
-    }
-  } else if (putting() || meter.state === `power`) pv.spread = [];
+  previewCtl.update({
+    from: ballPos(),
+    clubId: club().id,
+    lie: game.lie,
+    yaw: game.yaw,
+    meterState: meter.state,
+    power: meter.state === `idle` ? 1 : meter.power,
+    time,
+  });
 }
 
 function drawPreview(time: number): void {
-  const show = game.state === `address`;
+  const show = game.state === `address`,
+    pv = previewCtl.view;
   carryDots.object.visible = ghostDots.object.visible = spreadDots.object.visible = show;
   ring.mesh.visible = show && !!pv.land;
   if (show) {
-    carryDots.set(pv.path);
-    ghostDots.set(pv.ghost);
-    spreadDots.set(pv.spread);
-    if (pv.land) {
-      const s = Math.max(1.2, Math.hypot(pv.land.x - ballPos().x, pv.land.z - ballPos().z) / 45);
-      ring.mesh.position.set(pv.land.x, course.heightAt(pv.land.x, pv.land.z) + 0.1, pv.land.z);
-      ring.mesh.scale.setScalar(s);
+    if (drawnPreview !== previewCtl.version) {
+      drawnPreview = previewCtl.version;
+      carryDots.set(pv.path);
+      ghostDots.set(pv.ghost);
+      spreadDots.set(pv.spread);
+      if (pv.land) {
+        const s = Math.max(1.2, Math.hypot(pv.land.x - ballPos().x, pv.land.z - ballPos().z) / 45);
+        ring.mesh.position.set(pv.land.x, course.heightAt(pv.land.x, pv.land.z) + 0.1, pv.land.z);
+        ring.mesh.scale.setScalar(s);
+      }
     }
     ring.update(time);
   }
@@ -506,7 +474,8 @@ function frame(): void {
     ballSprite.visible = ball.phase !== `holed` && ball.phase !== `water`;
     ballSprite.scale.setScalar((BALL_RADIUS / 0.4) * Math.max(1.6, camDist / 7));
     drawPreview(time);
-    const aiming = game.state === `address`;
+    const aiming = game.state === `address`,
+      pv = previewCtl.view;
     minimap.draw({
       ball: p,
       history: shotHistory,

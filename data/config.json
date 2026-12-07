@@ -136,7 +136,12 @@
     "puttLengthFactor": 0.4,
     "spreadRefresh": 0.15,
     "spreadDotSpacing": 2.5,
-    "spreadMinDots": 2
+    "spreadMinDots": 2,
+    "powerStep": 0.01,
+    "aimStep": 0.001,
+    "accuracyStep": 0.001,
+    "maxSimsPerFrame": 1,
+    "cacheSize": 512
   },
   "camera": {
     "fov": 55,
