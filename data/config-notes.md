@@ -1,0 +1,213 @@
+# config.json notes
+
+Every value was lifted unchanged from the original minified build (`prototypes/golf/index.html`, tag `baseline/golf`). Units are SI (metres, seconds, kg, m/s) unless stated otherwise. Changing a value here changes the game; `tests/unit/golden.test.ts` will catch any change to the rules.
+
+## ball
+- `ball.radius`: ball radius in metres (42.67 mm diameter).
+- `ball.mass`: ball mass in kg.
+- `ball.gravity`: gravity in m/s².
+
+## cup
+- `cup.radius`: hole radius in metres (108 mm cup).
+- `cup.captureSpeed`: the highest speed (m/s) at which a ball over the centre of the cup drops. It falls linearly to 0 at the rim.
+
+## sim
+- `sim.substepsPerSecond`: fixed physics rate (1/240 s substep).
+- `sim.maxStepDt`: the largest frame delta handed to the sim in one call.
+- `sim.maxShotTime`: a shot is ended after this many seconds.
+- `sim.normalSampleStep`: the finite-difference step (m) for terrain normals.
+- `sim.minLaunchAngle`: a launch angle (rad) below this is played as a putt along the ground's slope, with no spin.
+- `sim.spinDecay`: spin decay rate in flight; spin is multiplied by exp(-spinDecay · speed · dt).
+
+## air
+- `air.pressureHpa`: air pressure for the density formula.
+- `air.temperatureC`: air temperature for density and viscosity.
+- `air.humidity`: relative humidity (0-1) for density.
+
+## aero
+- `aero.cdBase`: drag coefficient above the drag crisis.
+- `aero.cdDragCrisis`: extra drag below the crisis Reynolds number.
+- `aero.cdCrisisSharpness`: how sharply drag drops through the crisis.
+- `aero.cdCrisisReynolds`: the Reynolds number of the drag crisis.
+- `aero.cdSpin`: drag added by spin ratio.
+- `aero.cdSpinShape`: the exponent shaping the spin drag curve.
+- `aero.clKnee`: the spin ratio where lift switches from quadratic to linear.
+- `aero.clLinear`: lift curve linear term below the knee.
+- `aero.clQuadratic`: lift curve quadratic term below the knee.
+- `aero.clAtKnee`: lift coefficient at the knee.
+- `aero.clSlope`: lift slope above the knee.
+
+## bounce
+- `bounce.restitutionMaxSpeed`: impact speed (m/s) at which the restitution curve is clamped.
+- `bounce.restitutionFloor`: the lowest restitution.
+- `bounce.restitutionC0`: restitution curve constant term.
+- `bounce.restitutionC1`: restitution curve linear term (per m/s).
+- `bounce.restitutionC2`: restitution curve quadratic term.
+- `bounce.tiltDeg`: base crater tilt of the bounce plane, in degrees.
+- `bounce.tiltRefSpeed`: the impact speed the tilt is scaled against.
+- `bounce.tiltRefAngleDeg`: the impact angle the tilt is scaled against.
+- `bounce.firmRestitution`: restitution of a fully firm surface.
+- `bounce.maxRestitution`: restitution cap.
+- `bounce.maxTiltDeg`: crater tilt cap, in degrees.
+- `bounce.craterSpeed`: impacts below this speed get no crater tilt.
+- `bounce.defaultRollBounceHeight`: the bounce height below which the ball rolls, when the surface sets none.
+
+## stimpmeter
+- `stimpmeter.releaseSpeed`: stimpmeter ball release speed (m/s); with `surfaces.green.stimp` it sets the green's roll deceleration (1.83² / (2 · stimp · 0.3048)).
+- `stimpmeter.footMetres`: metres per foot.
+
+## surfaces
+Each of `green`, `fairway`, `tee`, `rough`, `bunker` has:
+- `firmness`: how firm the ground is for bounces (0 soft, 1 firm).
+- `eScale`: scale on restitution.
+- `tiltScale`: scale on crater tilt.
+- `mu`: friction on bounce.
+- `rollDecel`: rolling deceleration (m/s²). The green sets `stimp` (feet) instead.
+- `rollBounceHeight`: the bounce height below which the ball starts rolling.
+- `tangentKeep` (rough, bunker): the share of tangential speed kept on landing.
+
+## trees
+- `trees.trunkRestitution`: bounce off a trunk.
+- `trees.trunkTangentKeep`: tangential speed kept off a trunk.
+- `trees.trunkSpinKeep`: spin kept off a trunk.
+- `trees.canopyMinLoss`: lowest speed loss through a canopy.
+- `trees.canopyMaxLoss`: highest speed loss through a canopy.
+- `trees.canopyLossJitter`: random spread on canopy loss (uses Math.random).
+- `trees.canopyDeflectDeg`: largest random deflection through a canopy.
+- `trees.canopyLiftKeep`: share of upward speed kept through a canopy.
+- `trees.canopySpinKeep`: spin kept through a canopy.
+- `trees.gridCell`: tree lookup grid cell size (m).
+- `trees.gridMargin`: cells searched round the ball.
+
+## clubs
+One entry per club, in bag order:
+- `id`, `name`: club id and label.
+- `carry`: nominal carry (m), used to pick a club and shown in the HUD.
+- `ballSpeed`: full-power ball speed (m/s).
+- `launchDeg`: launch angle (degrees).
+- `backspinRpm`: backspin (rpm).
+- `tour`: the PGA Tour reference `[ball speed mph, launch deg, spin rpm]` the club was tuned from (not read by the game).
+
+## mphToMs
+- `mphToMs`: miles per hour to m/s.
+
+## shot
+- `shot.maxPower`: the power ceiling (110 %).
+- `shot.overswingMiss`: miss added per unit of power over 100 %.
+- `shot.powerExponent`: exponent on power for ball speed.
+- `shot.sideSpinDegPerMiss`: spin axis tilt per unit of miss (degrees).
+- `shot.maxSideSpinDeg`: spin axis tilt cap.
+- `shot.yawDegPerMiss`: start-line push/pull per unit of miss.
+- `shot.putterYawDegPerMiss`: putter start-line error per unit of miss.
+- `shot.putterMaxDistance`: putt distance (m) at 100 % power.
+
+## lies
+For each surface, `speed` and `spin` multiply the ball speed and spin of a shot played from it.
+
+## accuracy
+- `accuracy.perfect`: marker distance graded Perfect.
+- `accuracy.good`: marker distance graded Good.
+- `accuracy.goodMaxMiss`: the most miss a Good strike gives.
+- `accuracy.missRange`: miss growth past Good.
+- `accuracy.maxMiss`: miss cap.
+- `accuracy.clubFactor`: per-club scale on the miss.
+- `accuracy.lieFactor`: per-lie scale on the miss.
+
+## meter
+- `meter.maxPower`: the meter's top (110 %).
+- `meter.powerRate`: power fill per second.
+- `meter.accuracySweep`: accuracy marker sweep per second.
+- `meter.minPower`: a swing below this is cancelled.
+- `meter.dots`: number of dots on the meter.
+
+## wind
+- `wind.maxKmh`: the strongest random wind.
+
+## flow
+- `flow.autoClubCarryFactor`: the auto club is the shortest club whose carry is at least the distance times this.
+- `flow.downswingTime`: seconds from release to impact.
+- `flow.settleTime`: seconds the ball rests before the next shot.
+- `flow.scorecardDelayMs`: delay before the scorecard after holing out.
+- `flow.aimRate`: aim speed with the arrow keys (rad/s).
+- `flow.puttAimRate`: putting aim speed.
+- `flow.dragAimRate`: aim per pixel of drag.
+- `flow.dragThresholdPx`: pixels before a press becomes a drag.
+- `flow.holdDelayMs`: hold time before a press starts the swing.
+- `flow.maxFrameDt`: the largest frame delta.
+- `flow.dropSearchMetres`: how far back towards the tee to look for dry land after water.
+
+## swingPose
+- `swingPose.backswingPerPower`: club rotation per unit of power.
+- `swingPose.puttBackswingScale`: backswing scale for putts.
+- `swingPose.followThrough`: follow-through rotation.
+- `swingPose.puttFollowThroughScale`: follow-through scale for putts.
+- `swingPose.followThroughRate`: follow-through speed.
+
+## preview
+- `preview.stepDt`: preview simulation step.
+- `preview.puttStepDt`: preview step for putts.
+- `preview.maxTime`: preview length (s).
+- `preview.minPower`: lowest power previewed.
+- `preview.dotSpacing`: metres between preview dots.
+- `preview.puttDotSpacing`: metres between putt preview dots.
+- `preview.puttMinLength`: shortest putt preview line.
+- `preview.puttLengthFactor`: putt preview length per metre of putt.
+- `preview.spreadRefresh`: seconds between spread recomputes.
+- `preview.spreadDotSpacing`: metres between spread dots.
+- `preview.spreadMinDots`: fewest spread dots.
+
+## camera
+- `camera.fov`, `camera.near`, `camera.far`: perspective camera.
+- `camera.flyoverTime`: hole flyover length (s).
+- `camera.flyoverStartUp`, `camera.flyoverEndUp`, `camera.flyoverBack`: flyover heights and offset.
+- `camera.damping`: general follow damping.
+- `camera.addressBack`, `camera.addressUp`, `camera.addressLookAhead`, `camera.addressLookUp`: address view.
+- `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view.
+- `camera.chaseBack`, `camera.chaseBackPerSpeed`, `camera.chaseBackExtraMax`, `camera.chaseUp`, `camera.chaseDamping`, `camera.chaseMinSpeed`: ball chase view.
+- `camera.groundClearance`: least height above the terrain.
+- `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`, `camera.titleOrbitCentreZ`: title screen orbit.
+
+## render
+- `render.maxPixelRatio`: device pixel ratio cap.
+- `render.minPixelRatioScale`: the lowest adaptive resolution scale.
+- `render.slowFps`, `render.fastFps`: frame rates that step resolution down or up.
+- `render.pixelRatioDown`, `render.pixelRatioUp`: step sizes for adaptive resolution.
+- `render.exposure`: tone mapping exposure.
+- `render.fogColor`, `render.fogNear`, `render.fogFar`: fog.
+- `render.sunElevationDeg`, `render.sunAzimuthDeg`: sun position.
+- `render.turbidity`, `render.rayleigh`, `render.skyScale`: sky shader.
+- `render.hemiIntensity`, `render.sunIntensity`: lights.
+- `render.shadowMapSize`, `render.shadowBox`, `render.shadowFar`, `render.shadowBias`, `render.sunDistance`: sun shadow.
+- `render.tracerPoints`: ball tracer length.
+- `render.bakeResolution`: metres per texel of the baked surface map.
+- `render.terrainStep`: terrain mesh spacing (m).
+
+## terrain
+- `terrain.noiseAmp`, `terrain.noiseFreq`: broad terrain noise.
+- `terrain.detailAmp`, `terrain.detailFreq`: fine terrain noise.
+- `terrain.hillStart`, `terrain.hillEnd`, `terrain.hillBase`, `terrain.hillVary`, `terrain.hillFreq`, `terrain.hillOffset`: hills off the fairway.
+- `terrain.teeRaise`, `terrain.teeBlend`: tee box height and blend.
+- `terrain.greenRaise`, `terrain.greenSlopeZ`, `terrain.greenSlopeX`, `terrain.greenBlendStart`, `terrain.greenBlendEnd`: green height, slope and blend.
+- `terrain.bunkerDepth`, `terrain.bunkerBlendStart`, `terrain.bunkerBlendEnd`: bunker depth and blend.
+- `terrain.waterDrop`: water surface below the ground.
+- `terrain.bankHeight`, `terrain.bankRise`, `terrain.bankStart`, `terrain.bankEnd`, `terrain.bankSoftness`, `terrain.bankCutoff`: water banks.
+- `terrain.bedDepth`, `terrain.bedStart`, `terrain.bedEnd`: water bed.
+- `terrain.waterSurfaceReach`, `terrain.waterSurfaceMargin`: where the water mesh is drawn.
+- `terrain.fairwayWobble`, `terrain.fairwayWobbleFreq`, `terrain.fairwayWobbleOffset`: fairway edge wobble.
+
+## forest
+- `forest.count`, `forest.attempts`, `forest.seedOffset`: number of trees, placement tries, rng seed offset.
+- `forest.spreadX`, `forest.spreadZ`, `forest.extraX`, `forest.extraZ`: placement area.
+- `forest.fairwayClearance`, `forest.greenClearance`, `forest.waterClearance`, `forest.teeClearance`: keep-out distances.
+- `forest.thinRightX`, `forest.thinBehindPin`, `forest.thinChance`: thinning zones.
+- `forest.minScale`, `forest.scaleRange`: tree size.
+- `forest.pineChance`: share of pines.
+- `forest.trunkRadius`, `forest.trunkHeight`: trunk collider.
+- `forest.pineCanopyY`, `forest.pineCanopyRadius`, `forest.roundCanopyY`, `forest.roundCanopyRadius`: canopy colliders.
+- `forest.meshSeedOffset`: rng seed offset for the tree meshes.
+- `forest.nearDistance`: within this, trees draw as meshes rather than billboards.
+
+## grass
+- `grass.low`, `grass.high`: blade layers for low and high quality; each has `n` (grid size), `spacing`, `bladeH`, `bladeW`.
+- `grass.pressSlots`: footprints remembered for flattening grass.
+- `grass.centreAhead`: how far ahead of the camera the grass patch is centred.
