@@ -1,0 +1,719 @@
+// The ball simulator: flight (drag, Magnus lift, wind), Penner-style bounce, rolling, trees
+// and a 108 mm cup with capture speed and lip-outs. Fixed 1/240 s substeps, trapezoid
+// position update. Pure: no browser, no three.js, so Vitest runs it in Node.
+import { CONFIG, DEG } from '../config';
+import type { HeightFn, Surface, SurfaceFn, Tree, XYZ, XZ } from './types';
+
+const SIM = CONFIG.sim;
+const AERO = CONFIG.aero;
+const BOUNCE = CONFIG.bounce;
+
+export const BALL_RADIUS = CONFIG.ball.radius;
+const BALL_DIAMETER = 2 * BALL_RADIUS;
+const BALL_MASS = CONFIG.ball.mass;
+const BALL_AREA = Math.PI * BALL_RADIUS * BALL_RADIUS;
+export const GRAVITY = CONFIG.ball.gravity;
+export const CUP_RADIUS = CONFIG.cup.radius;
+const SUBSTEP = 1 / SIM.substepsPerSecond;
+const RPM = (2 * Math.PI) / 60;
+
+// ---- Air --------------------------------------------------------------------------------
+
+/** Dynamic viscosity of air (Sutherland), Pa s. */
+function airViscosity(tempC: number): number {
+  const t = tempC + 273.15;
+  return (1458e-9 * t ** 1.5) / (t + 110.4);
+}
+
+/** Density of moist air, kg/m^3. */
+function airDensity(pressureHpa: number, tempC: number, humidity: number): number {
+  const t = tempC + 273.15,
+    vapour = humidity * (6.112 * Math.exp((17.67 * tempC) / (tempC + 243.5))),
+    dry = (pressureHpa - vapour) * 100,
+    wet = vapour * 100;
+  return dry / (287.058 * t) + wet / (461.495 * t);
+}
+
+export const AIR_DENSITY = airDensity(CONFIG.air.pressureHpa, CONFIG.air.temperatureC, CONFIG.air.humidity);
+const KINEMATIC_VISCOSITY = airViscosity(CONFIG.air.temperatureC) / AIR_DENSITY;
+
+/** Lift coefficient from spin ratio S = r w / v. */
+export function liftCoefficient(s: number): number {
+  const knee = AERO.clKnee;
+  return s <= knee ? AERO.clLinear * s - AERO.clQuadratic * s * s : AERO.clAtKnee + AERO.clSlope * (s - knee);
+}
+
+/** Drag coefficient from Reynolds number and spin ratio (drag crisis plus spin drag). */
+export function dragCoefficient(re: number, s: number): number {
+  return (
+    AERO.cdBase +
+    AERO.cdDragCrisis / (1 + Math.exp(AERO.cdCrisisSharpness * (re - AERO.cdCrisisReynolds))) +
+    AERO.cdSpin * (1 - Math.exp(-AERO.cdSpinShape * s * s))
+  );
+}
+
+/** One flight substep: forces at the start, velocity Euler, position trapezoid. */
+function flightStep(pos: XYZ, vel: XYZ, spin: XYZ, wind: XZ, dt: number): void {
+  const ax0 = vel.x - wind.x,
+    ay0 = vel.y,
+    az0 = vel.z - wind.z,
+    speed = Math.hypot(ax0, ay0, az0);
+  let ax = 0,
+    ay = -GRAVITY,
+    az = 0;
+  if (speed > 1e-6) {
+    const ux = ax0 / speed,
+      uy = ay0 / speed,
+      uz = az0 / speed,
+      w = Math.hypot(spin.x, spin.y, spin.z),
+      re = (speed * BALL_DIAMETER) / KINEMATIC_VISCOSITY,
+      s = (w * BALL_RADIUS) / speed,
+      q = (0.5 * AIR_DENSITY * BALL_AREA * speed * speed) / BALL_MASS,
+      cd = dragCoefficient(re, s);
+    ax -= q * cd * ux;
+    ay -= q * cd * uy;
+    az -= q * cd * uz;
+    if (w > 1e-6) {
+      const cx = spin.y * uz - spin.z * uy,
+        cy = spin.z * ux - spin.x * uz,
+        cz = spin.x * uy - spin.y * ux,
+        c = Math.hypot(cx, cy, cz);
+      if (c > 1e-9) {
+        const k = (q * liftCoefficient(s)) / c;
+        ax += k * cx;
+        ay += k * cy;
+        az += k * cz;
+      }
+      const decay = Math.exp(-SIM.spinDecay * speed * dt);
+      spin.x *= decay;
+      spin.y *= decay;
+      spin.z *= decay;
+    }
+  }
+  const vx = vel.x + ax * dt,
+    vy = vel.y + ay * dt,
+    vz = vel.z + az * dt;
+  pos.x += 0.5 * (vel.x + vx) * dt;
+  pos.y += 0.5 * (vel.y + vy) * dt;
+  pos.z += 0.5 * (vel.z + vz) * dt;
+  vel.x = vx;
+  vel.y = vy;
+  vel.z = vz;
+}
+
+// ---- Surfaces ---------------------------------------------------------------------------
+
+export interface SurfacePhysics {
+  firmness: number;
+  eScale: number;
+  tiltScale: number;
+  mu: number;
+  rollDecel: number;
+  rollBounceHeight?: number;
+  tangentKeep?: number;
+}
+
+const STIMP = CONFIG.stimpmeter;
+/** Rolling deceleration of a green from its Stimpmeter reading (feet). */
+const stimpDecel = (stimp: number): number => (STIMP.releaseSpeed * STIMP.releaseSpeed) / (2 * stimp * STIMP.footMetres);
+
+const S = CONFIG.surfaces;
+export const SURFACES: Record<'green' | 'fairway' | 'tee' | 'rough' | 'bunker', SurfacePhysics> = {
+  green: { ...pick(S.green), rollDecel: stimpDecel(S.green.stimp) },
+  fairway: { ...pick(S.fairway), rollDecel: S.fairway.rollDecel },
+  tee: { ...pick(S.tee), rollDecel: S.tee.rollDecel },
+  rough: { ...pick(S.rough), rollDecel: S.rough.rollDecel, tangentKeep: S.rough.tangentKeep },
+  bunker: { ...pick(S.bunker), rollDecel: S.bunker.rollDecel, tangentKeep: S.bunker.tangentKeep },
+};
+function pick(s: { firmness: number; eScale: number; tiltScale: number; mu: number; rollBounceHeight: number }) {
+  return { firmness: s.firmness, eScale: s.eScale, tiltScale: s.tiltScale, mu: s.mu, rollBounceHeight: s.rollBounceHeight };
+}
+
+/** The physics of a surface; anything without its own (water, ob) behaves as fairway. */
+export const surfacePhysics = (s: string): SurfacePhysics =>
+  (SURFACES as Record<string, SurfacePhysics | undefined>)[s] || SURFACES.fairway;
+
+/** Normal coefficient of restitution by impact speed (Penner). */
+function restitution(vn: number): number {
+  const v = Math.abs(vn);
+  return v >= BOUNCE.restitutionMaxSpeed
+    ? BOUNCE.restitutionFloor
+    : BOUNCE.restitutionC0 - BOUNCE.restitutionC1 * v + BOUNCE.restitutionC2 * v * v;
+}
+
+/** The normal speed below which a bounce becomes a roll. */
+const rollThreshold = (s: SurfacePhysics): number =>
+  Math.sqrt(2 * GRAVITY * (s.rollBounceHeight ?? BOUNCE.defaultRollBounceHeight));
+
+/**
+ * A bounce off the ground: the contact normal tilted by the crater the ball digs (Penner),
+ * restitution, then friction that either slides or grips (rolls) the ball. Changes vel and
+ * spin; returns the normal speed out, and whether the ball gripped.
+ */
+function bounce(vel: XYZ, spin: XYZ, n: XYZ, surf: SurfacePhysics): { vn: number; checked: boolean } {
+  const r = BALL_RADIUS,
+    firm = Math.min(1, Math.max(0, surf.firmness ?? 0)),
+    speed = Math.hypot(vel.x, vel.y, vel.z);
+  let vn = vel.x * n.x + vel.y * n.y + vel.z * n.z,
+    tx = vel.x - vn * n.x,
+    ty = vel.y - vn * n.y,
+    tz = vel.z - vn * n.z;
+  const tl = Math.hypot(tx, ty, tz);
+  let nx = n.x,
+    ny = n.y,
+    nz = n.z;
+  if (tl > 1e-6) {
+    const angle = Math.atan2(tl, -vn);
+    let tilt =
+      BOUNCE.tiltDeg * DEG * (speed / BOUNCE.tiltRefSpeed) * (angle / (BOUNCE.tiltRefAngleDeg * DEG)) * surf.tiltScale * (1 - firm);
+    const maxTilt = BOUNCE.maxTiltDeg * DEG;
+    if (tilt > maxTilt) tilt = maxTilt;
+    if (BOUNCE.craterSpeed > 0) tilt *= Math.min(1, -vn / BOUNCE.craterSpeed);
+    const c = Math.cos(tilt),
+      s = Math.sin(tilt);
+    nx = n.x * c - (tx / tl) * s;
+    ny = n.y * c - (ty / tl) * s;
+    nz = n.z * c - (tz / tl) * s;
+    vn = vel.x * nx + vel.y * ny + vel.z * nz;
+    tx = vel.x - vn * nx;
+    ty = vel.y - vn * ny;
+    tz = vel.z - vn * nz;
+  }
+  if (vn > 0) vn = 0;
+  const vin = -vn,
+    e = Math.min(BOUNCE.maxRestitution, (restitution(vin) * (1 - firm) + BOUNCE.firmRestitution * firm) * surf.eScale),
+    // slip velocity of the contact point
+    sx = tx - r * (spin.y * nz - spin.z * ny),
+    sy = ty - r * (spin.z * nx - spin.x * nz),
+    sz = tz - r * (spin.x * ny - spin.y * nx),
+    slip = Math.hypot(sx, sy, sz),
+    muCrit = vin > 1e-9 ? (2 * slip) / (7 * (1 + e) * vin) : Infinity;
+  let jx: number, jy: number, jz: number, checked: boolean;
+  if (slip < 1e-9) {
+    jx = jy = jz = 0;
+    checked = true;
+  } else if (surf.mu < muCrit) {
+    const k = (surf.mu * (1 + e) * vin) / slip;
+    jx = -k * sx;
+    jy = -k * sy;
+    jz = -k * sz;
+    checked = false;
+  } else {
+    jx = (-2 / 7) * sx;
+    jy = (-2 / 7) * sy;
+    jz = (-2 / 7) * sz;
+    checked = true;
+  }
+  const w = -5 / (2 * r);
+  spin.x += w * (ny * jz - nz * jy);
+  spin.y += w * (nz * jx - nx * jz);
+  spin.z += w * (nx * jy - ny * jx);
+  vel.x = tx + jx + e * vin * nx;
+  vel.y = ty + jy + e * vin * ny;
+  vel.z = tz + jz + e * vin * nz;
+  const keep = surf.tangentKeep ?? 1;
+  if (keep < 1) {
+    const d = vel.x * nx + vel.y * ny + vel.z * nz;
+    vel.x = d * nx + (vel.x - d * nx) * keep;
+    vel.y = d * ny + (vel.y - d * ny) * keep;
+    vel.z = d * nz + (vel.z - d * nz) * keep;
+  }
+  let out = vel.x * n.x + vel.y * n.y + vel.z * n.z;
+  if (out < 0) {
+    vel.x -= out * n.x;
+    vel.y -= out * n.y;
+    vel.z -= out * n.z;
+    out = 0;
+  }
+  return { vn: out, checked };
+}
+
+/** Bounce turned roll: the normal speed dropped, the ball set rolling without slipping. */
+function startRoll(vel: XYZ, spin: XYZ, n: XYZ): void {
+  const r = BALL_RADIUS,
+    vn = vel.x * n.x + vel.y * n.y + vel.z * n.z,
+    tx = vel.x - vn * n.x,
+    ty = vel.y - vn * n.y,
+    tz = vel.z - vn * n.z,
+    sx = tx - r * (spin.y * n.z - spin.z * n.y),
+    sy = ty - r * (spin.z * n.x - spin.x * n.z),
+    sz = tz - r * (spin.x * n.y - spin.y * n.x);
+  vel.x = tx - (2 / 7) * sx;
+  vel.y = ty - (2 / 7) * sy;
+  vel.z = tz - (2 / 7) * sz;
+  spin.x = spin.y = spin.z = 0;
+}
+
+/**
+ * One rolling substep: gravity along the slope (5/7 for a rolling sphere) and rolling
+ * resistance. Returns true when the ball stops and the slope cannot restart it.
+ */
+function rollStep(vel: XYZ, n: XYZ, surf: SurfacePhysics, dt: number): boolean {
+  const gn = -GRAVITY * n.y,
+    k = 5 / 7,
+    ax = k * (0 - gn * n.x),
+    ay = k * (-GRAVITY - gn * n.y),
+    az = k * (0 - gn * n.z),
+    decel = surf.rollDecel * n.y,
+    vx = vel.x + ax * dt,
+    vy = vel.y + ay * dt,
+    vz = vel.z + az * dt,
+    v = Math.hypot(vx, vy, vz),
+    loss = decel * dt;
+  if (v <= loss) {
+    vel.x = vel.y = vel.z = 0;
+    return Math.hypot(ax, ay, az) <= decel;
+  }
+  const f = 1 - loss / v;
+  vel.x = vx * f;
+  vel.y = vy * f;
+  vel.z = vz * f;
+  return false;
+}
+
+/** The ground speed below which a ball crossing the cup at offset d from its centre drops. */
+export function captureSpeed(d: number, radius = CUP_RADIUS): number {
+  const f = d / radius;
+  return f >= 1 ? 0 : CONFIG.cup.captureSpeed * Math.sqrt(1 - f * f) * (radius / CUP_RADIUS);
+}
+
+// ---- Trees ------------------------------------------------------------------------------
+
+const TREE = CONFIG.trees;
+const CELL = TREE.gridCell;
+const MARGIN = TREE.gridMargin;
+
+/** A coarse grid of the trees, so each substep tests only the few nearby. */
+class TreeGrid {
+  cells = new Map<number, Tree[]>();
+  count: number;
+  constructor(trees: Tree[] = []) {
+    this.count = trees.length;
+    for (const t of trees) {
+      const reach = Math.max(t.trunkRadius ?? 0, t.canopy?.radius ?? 0) + BALL_RADIUS + MARGIN,
+        x0 = Math.floor((t.x - reach) / CELL),
+        x1 = Math.floor((t.x + reach) / CELL),
+        z0 = Math.floor((t.z - reach) / CELL),
+        z1 = Math.floor((t.z + reach) / CELL);
+      for (let i = x0; i <= x1; i++)
+        for (let j = z0; j <= z1; j++) {
+          const key = i * 100003 + j;
+          let list = this.cells.get(key);
+          if (!list) this.cells.set(key, (list = []));
+          list.push(t);
+        }
+    }
+  }
+  near(x: number, z: number): Tree[] | undefined {
+    if (this.count !== 0) return this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+  }
+}
+
+/** Swept ball against a trunk cylinder; on a hit, bounces vel and spin and moves pos out. */
+function hitTrunk(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ, vel: XYZ, spin: XYZ): boolean {
+  const reach = (tree.trunkRadius ?? 0) + BALL_RADIUS;
+  if (!(reach > BALL_RADIUS)) return false;
+  const ox = x0 - tree.x,
+    oz = z0 - tree.z,
+    dx = pos.x - x0,
+    dz = pos.z - z0,
+    c = ox * ox + oz * oz - reach * reach;
+  let t = 0;
+  if (c > 0) {
+    const a = dx * dx + dz * dz,
+      b = ox * dx + oz * dz;
+    if (a < 1e-12 || b >= 0) return false;
+    const disc = b * b - a * c;
+    if (disc < 0 || ((t = (-b - Math.sqrt(disc)) / a), t > 1)) return false;
+  }
+  const y = y0 + (pos.y - y0) * t;
+  if (y > tree.y + (tree.trunkHeight ?? 0) + BALL_RADIUS || y < tree.y - BALL_RADIUS) return false;
+  let nx = ox + dx * t,
+    nz = oz + dz * t;
+  const nl = Math.hypot(nx, nz);
+  if (nl < 1e-9) {
+    const h = Math.hypot(vel.x, vel.z) || 1;
+    nx = -vel.x / h;
+    nz = -vel.z / h;
+  } else {
+    nx /= nl;
+    nz /= nl;
+  }
+  const vn = vel.x * nx + vel.z * nz;
+  if (vn >= 0) return false;
+  const keep = TREE.trunkTangentKeep,
+    out = -TREE.trunkRestitution * vn;
+  vel.x = (vel.x - vn * nx) * keep + out * nx;
+  vel.z = (vel.z - vn * nz) * keep + out * nz;
+  vel.y *= keep;
+  spin.x *= TREE.trunkSpinKeep;
+  spin.y *= TREE.trunkSpinKeep;
+  spin.z *= TREE.trunkSpinKeep;
+  pos.x = tree.x + nx * (reach + 1e-4);
+  pos.z = tree.z + nz * (reach + 1e-4);
+  pos.y = y;
+  return true;
+}
+
+function inCanopy(tree: Tree, pos: XYZ): boolean {
+  const c = tree.canopy;
+  if (!c || !(c.radius > 0)) return false;
+  const dx = pos.x - tree.x,
+    dy = pos.y - c.y,
+    dz = pos.z - tree.z;
+  return dx * dx + dy * dy + dz * dz < c.radius * c.radius;
+}
+
+/** Through a canopy: loses speed (more through the middle), deflects at random, loses spin. */
+function throughCanopy(tree: Tree, pos: XYZ, vel: XYZ, spin: XYZ, random: () => number): void {
+  const c = tree.canopy,
+    speed = Math.hypot(vel.x, vel.y, vel.z);
+  if (speed < 1e-6) return;
+  const dx = tree.x - pos.x,
+    dy = c.y - pos.y,
+    dz = tree.z - pos.z,
+    along = (dx * vel.x + dy * vel.y + dz * vel.z) / speed,
+    miss = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along)),
+    depth = Math.max(0, 1 - miss / c.radius);
+  let loss = TREE.canopyMinLoss + (TREE.canopyMaxLoss - TREE.canopyMinLoss) * depth;
+  loss += (random() - 0.5) * TREE.canopyLossJitter;
+  loss = Math.min(TREE.canopyMaxLoss, Math.max(TREE.canopyMinLoss, loss));
+  const keep = 1 - loss,
+    maxDeflect = TREE.canopyDeflectDeg * DEG * (0.4 + 0.6 * depth),
+    yaw = (random() * 2 - 1) * maxDeflect,
+    pitch = (random() * 2 - 1) * maxDeflect * 0.5,
+    cy = Math.cos(yaw),
+    sy = Math.sin(yaw),
+    vx = (vel.x * cy - vel.z * sy) * keep,
+    vz = (vel.x * sy + vel.z * cy) * keep;
+  let vy = vel.y * keep;
+  vy += Math.hypot(vx, vz) * Math.tan(pitch) * 0.5;
+  if (vy > 0) vy *= TREE.canopyLiftKeep;
+  const v = Math.hypot(vx, vy, vz),
+    cap = speed * keep,
+    f = v > cap && v > 1e-9 ? cap / v : 1;
+  vel.x = vx * f;
+  vel.y = vy * f;
+  vel.z = vz * f;
+  spin.x *= TREE.canopySpinKeep;
+  spin.y *= TREE.canopySpinKeep;
+  spin.z *= TREE.canopySpinKeep;
+}
+
+// ---- The simulator ----------------------------------------------------------------------
+
+export type BallPhase = 'rest' | 'flight' | 'bounce' | 'roll' | 'holed' | 'water' | 'ob';
+export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob';
+/** An event's payload: where it happened, plus what the event adds (speed, surface...). */
+export type BallEventData = XYZ & { surface?: Surface; speed?: number; part?: string; obstacle?: Tree; [k: string]: unknown };
+
+export interface Launch {
+  speed: number;
+  launchAngle?: number;
+  yaw?: number;
+  backspinRpm?: number;
+  sidespinRpm?: number;
+}
+
+export interface BallSimOptions {
+  heightAt?: HeightFn;
+  surfaceAt?: SurfaceFn;
+  cup?: XZ & { radius?: number };
+  wind?: Partial<XZ>;
+  obstacles?: Tree[];
+  random?: () => number;
+}
+
+const MOVING: BallPhase[] = ['flight', 'bounce', 'roll'];
+
+export class BallSim {
+  heightAt: HeightFn;
+  surfaceAt: SurfaceFn;
+  cup: (XZ & { radius: number }) | null;
+  wind: XZ;
+  position: XYZ = { x: 0, y: 0, z: 0 };
+  velocity: XYZ = { x: 0, y: 0, z: 0 };
+  spin: XYZ = { x: 0, y: 0, z: 0 };
+  phase: BallPhase = 'rest';
+  lastSafe: XZ = { x: 0, z: 0 };
+  waterEntry: XZ | null = null;
+  onEvent: ((type: BallEvent, data: BallEventData) => void) | undefined = undefined;
+  obstacles: Tree[] = [];
+  random: () => number;
+  private _acc = 0;
+  private _shotTime = 0;
+  private _landed = false;
+  private _overCup = false;
+  private _n: XYZ = { x: 0, y: 1, z: 0 };
+  private _canopyHit = new Set<Tree>();
+  private _trees!: TreeGrid;
+
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random }: BallSimOptions = {}) {
+    this.heightAt = heightAt || (() => 0);
+    this.surfaceAt = surfaceAt || (() => 'fairway');
+    this.cup = cup ? { x: cup.x, z: cup.z, radius: cup.radius ?? CUP_RADIUS } : null;
+    this.wind = { x: wind?.x ?? 0, z: wind?.z ?? 0 };
+    this.random = random || Math.random;
+    this.setObstacles(obstacles || []);
+    this.place(0, 0);
+  }
+
+  /** Puts the ball at rest on the ground at (x, z). */
+  place(x: number, z: number): void {
+    this.position.x = x;
+    this.position.z = z;
+    this.position.y = this.heightAt(x, z) + BALL_RADIUS;
+    this._zero(this.velocity);
+    this._zero(this.spin);
+    this.phase = 'rest';
+    this.lastSafe = { x, z };
+    this._acc = 0;
+  }
+
+  setObstacles(trees: Tree[]): void {
+    this.obstacles = trees;
+    this._trees = new TreeGrid(trees);
+  }
+
+  launch(shot: Launch): void {
+    const { speed, launchAngle = 0, yaw = 0, backspinRpm = 0, sidespinRpm = 0 } = shot,
+      p = this.position;
+    p.y = Math.max(p.y, this.heightAt(p.x, p.z) + BALL_RADIUS);
+    this.lastSafe = { x: p.x, z: p.z };
+    this.waterEntry = null;
+    this._acc = 0;
+    this._shotTime = 0;
+    this._landed = false;
+    this._overCup = this._cupDistance() < (this.cup?.radius ?? 0);
+    this._canopyHit.clear();
+    const near = this._trees.near(p.x, p.z);
+    if (near) for (const t of near) if (inCanopy(t, p)) this._canopyHit.add(t);
+    const dx = Math.sin(yaw),
+      dz = -Math.cos(yaw),
+      v = this.velocity,
+      w = this.spin;
+    if (launchAngle < SIM.minLaunchAngle) {
+      // a putt: along the ground's slope, no spin
+      const n = this._normal(p.x, p.z),
+        d = dx * n.x + dz * n.z,
+        gx = dx - d * n.x,
+        gy = -d * n.y,
+        gz = dz - d * n.z,
+        g = Math.hypot(gx, gy, gz) || 1;
+      v.x = (speed * gx) / g;
+      v.y = (speed * gy) / g;
+      v.z = (speed * gz) / g;
+      this._zero(w);
+      this.phase = 'roll';
+    } else {
+      const c = Math.cos(launchAngle);
+      v.x = speed * c * dx;
+      v.y = speed * Math.sin(launchAngle);
+      v.z = speed * c * dz;
+      const back = backspinRpm * RPM,
+        side = sidespinRpm * RPM;
+      w.x = back * -dz;
+      w.y = -side;
+      w.z = back * dx;
+      this.phase = 'flight';
+    }
+    this._emit('launch', { ...shot, x: p.x, y: p.y, z: p.z });
+  }
+
+  /** Advances the ball by dt seconds of real time, in fixed substeps. */
+  step(dt: number): void {
+    if (this._moving() && dt > 0) {
+      for (this._acc += Math.min(dt, SIM.maxStepDt); this._acc >= SUBSTEP && this._moving(); ) {
+        this._acc -= SUBSTEP;
+        this._shotTime += SUBSTEP;
+        if (this.phase === 'roll') this._rollSubstep(SUBSTEP);
+        else this._airSubstep(SUBSTEP);
+        if (this._moving() && this._shotTime > SIM.maxShotTime) this._finish('rest', 'stop');
+      }
+      if (!this._moving()) this._acc = 0;
+    }
+  }
+
+  _moving(): boolean {
+    return MOVING.includes(this.phase);
+  }
+
+  _zero(v: XYZ): void {
+    v.x = 0;
+    v.y = 0;
+    v.z = 0;
+  }
+
+  _emit(type: BallEvent, data: BallEventData): void {
+    if (typeof this.onEvent == 'function') this.onEvent(type, data);
+  }
+
+  /** The ground normal at (x, z), from the height function by central differences. */
+  _normal(x: number, z: number): XYZ {
+    const h = SIM.normalSampleStep,
+      gx = (this.heightAt(x + h, z) - this.heightAt(x - h, z)) / (2 * h),
+      gz = (this.heightAt(x, z + h) - this.heightAt(x, z - h)) / (2 * h),
+      l = Math.hypot(gx, 1, gz),
+      n = this._n;
+    n.x = -gx / l;
+    n.y = 1 / l;
+    n.z = -gz / l;
+    return n;
+  }
+
+  _cupDistance(): number {
+    return this.cup ? Math.hypot(this.position.x - this.cup.x, this.position.z - this.cup.z) : Infinity;
+  }
+
+  _finish(phase: BallPhase, event: BallEvent): void {
+    const p = this.position;
+    this._zero(this.velocity);
+    this._zero(this.spin);
+    this.phase = phase;
+    const data: BallEventData = { x: p.x, y: p.y, z: p.z };
+    if (phase === 'rest') data.surface = this.surfaceAt(p.x, p.z);
+    this._emit(event, data);
+  }
+
+  _treeCollide(x0: number, y0: number, z0: number, canopies: boolean): boolean {
+    const near = this._trees.near(this.position.x, this.position.z);
+    if (!near) return false;
+    const p = this.position,
+      v = this.velocity;
+    let hit = false;
+    for (let i = 0; i < near.length; i++) {
+      const t = near[i];
+      if (hitTrunk(t, x0, y0, z0, p, v, this.spin)) {
+        hit = true;
+        this._emit('tree', { x: p.x, y: p.y, z: p.z, part: 'trunk', obstacle: t });
+      } else if (canopies && !this._canopyHit.has(t) && inCanopy(t, p)) {
+        this._canopyHit.add(t);
+        throughCanopy(t, p, v, this.spin, this.random);
+        hit = true;
+        this._emit('tree', { x: p.x, y: p.y, z: p.z, part: 'canopy', obstacle: t });
+      }
+    }
+    return hit;
+  }
+
+  _hazard(surface: Surface): boolean {
+    const p = this.position;
+    if (surface === 'water') {
+      this.waterEntry = { x: p.x, z: p.z };
+      this._finish('water', 'water');
+      return true;
+    }
+    return surface === 'ob' && (this._finish('ob', 'ob'), true);
+  }
+
+  _airSubstep(dt: number): void {
+    const p = this.position,
+      v = this.velocity,
+      x0 = p.x,
+      y0 = p.y,
+      z0 = p.z,
+      above0 = y0 - BALL_RADIUS - this.heightAt(x0, z0);
+    flightStep(p, v, this.spin, this.wind, dt);
+    this._treeCollide(x0, y0, z0, true);
+    const above = p.y - BALL_RADIUS - this.heightAt(p.x, p.z);
+    if (above >= 0) return;
+    // back to where the path met the ground
+    const f = above0 > 0 ? above0 / (above0 - above) : 0;
+    p.x = x0 + (p.x - x0) * f;
+    p.z = z0 + (p.z - z0) * f;
+    p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    const n = this._normal(p.x, p.z);
+    if (v.x * n.x + v.y * n.y + v.z * n.z >= 0) return;
+    const surface = this.surfaceAt(p.x, p.z);
+    if (this._hazard(surface)) return;
+    const speed = Math.hypot(v.x, v.y, v.z),
+      first = !this._landed;
+    this._landed = true;
+    this._emit(first ? 'land' : 'bounce', { x: p.x, y: p.y, z: p.z, speed, surface });
+    if (this.cup) {
+      const d = this._cupDistance();
+      if (d < this.cup.radius && Math.hypot(v.x, v.z) < captureSpeed(d, this.cup.radius)) {
+        this._hole();
+        return;
+      }
+    }
+    const surf = surfacePhysics(surface);
+    if (bounce(v, this.spin, n, surf).vn < rollThreshold(surf)) {
+      startRoll(v, this.spin, n);
+      this.phase = 'roll';
+      this._overCup = this._cupDistance() < (this.cup?.radius ?? 0);
+    } else this.phase = 'bounce';
+  }
+
+  _rollSubstep(dt: number): void {
+    const p = this.position,
+      v = this.velocity,
+      surface = this.surfaceAt(p.x, p.z);
+    if (this._hazard(surface)) return;
+    const n = this._normal(p.x, p.z),
+      vn = v.x * n.x + v.y * n.y + v.z * n.z;
+    v.x -= vn * n.x;
+    v.y -= vn * n.y;
+    v.z -= vn * n.z;
+    const stopped = rollStep(v, n, surfacePhysics(surface), dt),
+      x0 = p.x,
+      y0 = p.y,
+      z0 = p.z;
+    p.x += v.x * dt;
+    p.z += v.z * dt;
+    p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    if (this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    if (!(this.cup && this._cupCheck()) && stopped) {
+      if (this.cup && this._cupDistance() < this.cup.radius) this._hole();
+      else this._finish('rest', 'stop');
+    }
+  }
+
+  /** A rolling ball over the cup: drops when slow enough for its line, else lips out. */
+  _cupCheck(): boolean {
+    const cup = this.cup!,
+      p = this.position,
+      v = this.velocity,
+      dx = cup.x - p.x,
+      dz = cup.z - p.z,
+      d = Math.hypot(dx, dz);
+    if (d >= cup.radius) {
+      this._overCup = false;
+      return false;
+    }
+    if (this._overCup) return false;
+    const speed = Math.hypot(v.x, v.z),
+      side = speed > 1e-9 ? (v.x * dz - v.z * dx) / speed : 0,
+      offset = speed > 1e-9 ? Math.abs(side) : d,
+      capture = captureSpeed(offset, cup.radius);
+    if (speed < capture) {
+      this._hole();
+      return true;
+    }
+    {
+      this._overCup = true;
+      const r = capture / speed,
+        o = Math.min(1, offset / cup.radius),
+        turn = Math.sign(side) * r * o * 1.2,
+        keep = 1 - 0.6 * r,
+        c = Math.cos(turn) * keep,
+        s = Math.sin(turn) * keep,
+        vx = v.x * c - v.z * s,
+        vz = v.x * s + v.z * c;
+      v.x = vx;
+      v.z = vz;
+      v.y *= keep;
+      this._emit('lipout', { x: p.x, y: p.y, z: p.z, speed });
+    }
+    return false;
+  }
+
+  _hole(): void {
+    const p = this.position,
+      cup = this.cup!;
+    p.x = cup.x;
+    p.z = cup.z;
+    p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    this._finish('holed', 'holed');
+  }
+}
