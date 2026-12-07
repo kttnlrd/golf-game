@@ -1,0 +1,168 @@
+browser	/c/Program Files/Google/Chrome/Application/chrome.exe
+time	2026-12-08 07:57:59
+render	cheap
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+console	742	THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+hookless	the game has window.game; its own loop is stepped
+ua	HeadlessChrome/158.0.0.0
+scene	0	hookless
+state	0	hookless	{}
+console	742	THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+frame	481	8e970b67
+frame	482	6208f8b3
+frame	483	e2ddedc4
+frame	484	c5fabf5b
+frame	485	25974012
+frame	486	9a3a1df8
+frame	487	51e60f00
+frame	488	ed31fcb2
+frame	489	b2298ac6
+frame	490	b94857ca
+frame	491	5616c7c4
+frame	492	47572de2
+frame	493	e69700f0
+frame	494	2830df93
+frame	495	a7d55f4b
+frame	496	93615a1f
+frame	497	ec7ec15c
+frame	498	ef6ae28b
+frame	499	f36ab13a
+frame	500	2fd6b0ee
+frame	501	49f56cb7
+frame	502	39f99d4b
+frame	503	6e693166
+frame	504	c0e7a2ca
+frame	505	bfc87a68
+frame	506	162fd9bb
+frame	507	c83d7a67
+frame	508	c7a982a
+frame	509	381913d8
+frame	510	964695b4
+frame	511	8e12529d
+frame	512	6c628fac
+frame	513	edb09171
+frame	514	a82431b9
+frame	515	6f48bf1c
+frame	516	cee37c34
+frame	517	9f5efc0c
+frame	518	501fcb4
+frame	519	b442ea6f
+frame	520	c29d39ce
+frame	521	2cb6544c
+frame	522	1b928e24
+frame	523	e76e9f78
+frame	524	d7cf4748
+frame	525	37e93cfc
+frame	526	90667f00
+frame	527	cbb611f8
+frame	528	2439e45f
+frame	529	dae9cf91
+frame	530	204c812a
+frame	531	8b9edab5
+frame	532	9ebc20be
+frame	533	747b1f11
+frame	534	f0e342e2
+frame	535	41277411
+frame	536	af6c4a15
+frame	537	ebf703cc
+frame	538	dd88a532
+frame	539	732fc6bb
+frame	540	ccd63a19
+frame	541	a7373641
+frame	542	2f8b826d
+frame	543	bef4281e
+frame	544	e6f7fa9e
+frame	545	eb12bdf6
+frame	546	c725deab
+frame	547	afbfb720
+frame	548	ddd4b6a9
+frame	549	6b2f67fc
+frame	550	b5ba5bac
+frame	551	4b2b07db
+frame	552	a22f6f00
+frame	553	40cd0733
+frame	554	1dbb49bf
+frame	555	7c5c37a6
+frame	556	2823b57b
+frame	557	cf30874a
+frame	558	ab231a17
+frame	559	571f4ac4
+frame	560	16883d72
+frame	561	d16d160
+frame	562	76a21d08
+frame	563	5e3109be
+frame	564	e784cc2
+frame	565	9a263969
+frame	566	48dafb7a
+frame	567	fc5965fa
+frame	568	82969ed2
+frame	569	c584fe1c
+frame	570	284642c8
+frame	571	13a17ed4
+frame	572	6dab23fc
+frame	573	79d0ea1b
+frame	574	333b920e
+frame	575	8d5f96a7
+frame	576	56d59c1
+frame	577	e5d48a6a
+frame	578	977ac301
+frame	579	6f38fea9
+frame	580	f25e5356
+frame	581	a7d14d99
+frame	582	a02f4eae
+frame	583	2e517356
+frame	584	52a8c15b
+frame	585	62de3d6d
+frame	586	af1acb6b
+frame	587	9e04d76
+frame	588	5863ca6f
+frame	589	a44552d6
+frame	590	a38c6cf4
+frame	591	f9898219
+frame	592	9984931f
+frame	593	aad65d45
+frame	594	92156bfe
+frame	595	2ac90c5f
+frame	596	a9356359
+frame	597	cbafae9f
+frame	598	dbad9542
+frame	599	9d4484d8
+frame	600	cfcc9363
+state	600	hookless	{}
+pressure	none	the game set no number state.margin in play
+steptime	600	4.589	376.000
+frametime	none	no frame was drawn in play
+done	600	hookless	stop	10.0	1086675
+console	0	[.WebGL-0x29c003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x29c003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x29c003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x29c003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+measured	640x360
+text	hookless	html	25,33,51,44	24.0	9.43	inside	Hole
+text	hookless	html	34,41,43,65	24.0	10.71	inside	1
+text	hookless	html	66,14,88,44	24.0	10.71	inside	36
+text	hookless	html	94,25,148,40	30.0	5.06	inside	m to pin
+text	hookless	html	66,40,89,54	27.0	10.71	inside	Par
+text	hookless	html	89,40,95,54	27.0	10.71	inside	3
+text	hookless	html	107,40,110,54	27.0	2.76	inside	·
+text	hookless	html	122,40,163,54	27.0	10.71	inside	Stroke
+text	hookless	html	163,40,170,54	27.0	10.71	inside	1
+text	hookless	html	74,61,94,75	27.0	10.71	inside	Tee
+text	hookless	html	503,59,510,78	27.0	10.71	inside	3
+text	hookless	html	514,62,546,77	30.0	5.06	inside	km/h
+text	hookless	html	32,304,40,336	69.0	10.71	inside	‹
+text	hookless	html	59,303,99,323	42.0	10.71	inside	5 Iron
+text	hookless	html	61,323,97,338	30.0	5.06	inside	160 m
+text	hookless	html	118,304,126,336	69.0	10.71	inside	›
+text	hookless	html	348,234,370,264	69.0	10.71	inside	60
+text	hookless	html	378,245,433,260	30.0	5.06	inside	% power
+text	hookless	html	355,298,360,310	27.0	3.51	inside	1
+text	hookless	html	370,292,403,316	27.0	3.51	inside	Hold · power
+text	hookless	html	453,298,458,310	27.0	3.51	inside	2
+text	hookless	html	467,292,517,316	27.0	3.51	inside	Tap · accuracy
+text	hookless	html	348,321,403,338	36.0	4.27	inside	Miss · hook
+text	hookless	html	591,304,595,323	42.0	10.71	inside	·
+text	hookless	html	39,327,601,342	30.0	1.65	inside	Hold Space to power, release, tap Space for accuracy  ·  ← →
+screen	600	hookless	e0ebd57f	drawn
+uncaught	0
+shot	/c/Users/HarrisonDell/code/golf-game/production/qa/evidence/grow-golf/reference.png	203779
