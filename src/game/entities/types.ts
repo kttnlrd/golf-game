@@ -13,6 +13,7 @@ export type EntityParam = number | string | boolean | number[];
 
 /** What durability loss a hazard causes: the run's wear() causes (game/arcade/wear.ts). */
 import type { WearCause } from '../arcade/wear';
+import type { EnemyHost } from '../enemies/types';
 export type { WearCause };
 
 /** The ball as an entity sees it: BallSim satisfies this. A hazard may change position,
@@ -58,6 +59,9 @@ export interface EntityCtx {
   emit(e: EntityEvent): void;
   /** Every live entity of a type (a barrel's blast reaches the others). */
   others(type: EntityType): readonly LiveEntity[];
+  /** Arcade's enemies: what the session lets them see and do (the enemies branch sets it each
+   * step; absent: the enemy spawns stay still). */
+  enemies?: EnemyHost;
 }
 
 /** An entity's moment for the views: a sound and its particles. */

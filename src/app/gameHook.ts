@@ -32,8 +32,9 @@ export function snapshot(s: Session): Record<string, unknown> {
     time: r(s.time),
     // Arcade: the run (design/arcade-contracts.md RunState), null outside a run
     run: s.runSnapshot(),
-    // Arcade: the hole's entities and its silly green (entities, greenModifier, arcadeTime)
-    ...(s.hazards ? s.hazards.snapshot() : {}),
+    // Arcade: the hole's entities (the enemies' bodies among them) and its silly green
+    // (entities, greenModifier, arcadeTime); the golfer, the pressure, the fight, the cuts
+    ...(s.hazards ? { ...s.hazards.snapshot(), ...s.enemySnapshot() } : {}),
   };
 }
 
