@@ -559,7 +559,8 @@ function adaptResolution(dt: number): void {
 // be), and flow.maxFrameDt already caps the step after a hidden tab.
 const timer = new THREE.Timer(),
   cameraPos = new THREE.Vector3(),
-  ballVec = new THREE.Vector3();
+  ballVec = new THREE.Vector3(),
+  chestVec = new THREE.Vector3();
 let time = 0;
 const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
 
@@ -597,8 +598,9 @@ function frame(): void {
       if (f >= 1) strike();
     }
     if (game.state === `flight` || game.state === `settle`) {
-      if (golfer.swing > POSE.followThrough)
-        golfer.setSwing(Math.max(POSE.followThrough * (putting() ? POSE.puttFollowThroughScale : 1), golfer.swing - dt * POSE.followThroughRate));
+      // the follow-through eases out to the finish
+      const finish = POSE.followThrough * (putting() ? POSE.puttFollowThroughScale : 1);
+      if (golfer.swing > finish + 1e-3) golfer.setSwing(golfer.swing + (finish - golfer.swing) * (1 - Math.exp(-dt * POSE.followThroughRate)));
       ball.step(dt);
       const p = ball.position;
       if (ball.phase === `roll` && (!lastPress || Math.hypot(p.x - lastPress.x, p.z - lastPress.z) > 0.3)) {
@@ -656,6 +658,10 @@ function frame(): void {
     });
     rig.ball = p;
     rig.update(dt, ball.velocity);
+    // the golfer fades when the camera is close behind him (the putting view), so the line
+    // and the hole show through
+    const near = camera.position.distanceTo(golfer.chest(chestVec));
+    golfer.setOpacity(CAM.golferFadeMin + (1 - CAM.golferFadeMin) * THREE.MathUtils.smoothstep(near, CAM.golferFadeNear, CAM.golferFadeFar));
     hud.setSwing(meter, {
       carry: aiming ? pv.carry : null,
       feel: game.feel,

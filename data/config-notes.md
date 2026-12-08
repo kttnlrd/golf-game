@@ -176,12 +176,25 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `drop.angleSteps`: points tried on each ring.
 - `drop.minAboveWater`: a drop spot's ground must be at least this far (m) above the water surface, and outside the pond's outline.
 
+## golfer
+The golfer built in code (src/player/golfer.ts), posed with two-bone IK each frame (course/golf-1 item 5).
+- `golfer.shirt`, `golfer.trousers`, `golfer.cap`: colours.
+- `golfer.clubHeadY`: the club head's height at the ball (m).
+- `golfer.spine`, `golfer.upperArm`, `golfer.foreArm`, `golfer.thigh`, `golfer.shin`, `golfer.ankle`, `golfer.shoulderHalf`, `golfer.hipHalf`: body sizes (m): hips to shoulders, the arm and leg bones, ankle height, half the shoulder and hip widths.
+- `golfer.trailDrop`: the trail shoulder sits this much lower (m), as a golfer's does at address.
+- `golfer.shoulderReach`: a shoulder moves up to this far (m) toward its hand when the arm alone cannot reach the grip.
+- `golfer.armPerSwing`: the arms turn this much per radian of swing angle on a full swing (the wrists' cock and fold make up the club's angle at the top and finish).
+- `golfer.wristCock`, `golfer.wristFold`: radians the club hinges at the wrists at the top of the backswing and folds through at the finish.
+- `golfer.shoulderTurn`, `golfer.shoulderTurnThrough`, `golfer.hipTurn`, `golfer.hipTurnThrough`: turn (rad) per radian of swing back and through; `golfer.puttTurnScale` scales them on a putt.
+- `golfer.full`, `golfer.putt`: the stance for a full swing and a putt: feet line to ball, hips back of the feet, hip height, spine tilt (rad), the club's lie (rad from flat), the club's length from the hands, hands ahead of the ball toward the target, half the stance width (m).
+- `golfer.walk`: walking: hip height, bob (m), forward lean (rad), stride (each foot's reach, m), foot lift, half the feet's spacing, arm swing (m).
+
 ## swingPose
 - `swingPose.backswingPerPower`: club rotation per unit of power.
 - `swingPose.puttBackswingScale`: backswing scale for putts.
 - `swingPose.followThrough`: follow-through rotation.
 - `swingPose.puttFollowThroughScale`: follow-through scale for putts.
-- `swingPose.followThroughRate`: follow-through speed.
+- `swingPose.followThroughRate`: the follow-through eases out to the finish at this rate (1/s, exponential).
 
 ## preview
 - `preview.stepDt`: preview simulation step.
@@ -209,7 +222,8 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `camera.damping`: general follow damping.
 - `camera.addressBack`, `camera.addressUp`, `camera.addressLookAhead`, `camera.addressLookUp`: address view.
 - `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view, lower and closer than the original (2.1 m back, 0.8 m up, looking 5 m ahead; was 2.8, 1.3, 4).
-- `camera.puttSide`: the putting view sits this many metres to the right of the aim line, away from the golfer (who stands on the left), so the golfer does not hide the line.
+- `camera.puttSide`: the putting view sits this many metres to the right of the aim line, away from the golfer (who stands on the left), so the golfer does not hide the line (0.45 before course/golf-1).
+- `camera.golferFadeNear`, `camera.golferFadeFar`, `camera.golferFadeMin`: the golfer fades to `golferFadeMin` opacity as the camera comes within `golferFadeFar` to `golferFadeNear` metres of his chest (the putting view), so the line and the hole show through.
 - `camera.topDownMargin`: the top-down putting view (V or the view button) frames the ball and the hole with this many metres to spare round them.
 - `camera.topDownMinHeight`: the top-down view is never lower than this (m), so a short putt still shows the green round it.
 - `camera.topDownBack`: the top-down camera sits this share of its height behind the midpoint, so the view tilts slightly along the putt rather than straight down.
