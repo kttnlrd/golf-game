@@ -1,6 +1,7 @@
 // Boot, renderer, scene and the game loop: title, flyover, address, downswing, flight,
 // settle, holed, card. The rules are in game/; the world's parts in world/, the camera in
 // camera/, the golfer and input in player/, the HUD and minimap in ui/.
+import { createTracer } from './world/tracer';
 import { createSound } from './audio/sound';
 import './ui/styles.css';
 import * as THREE from 'three';
@@ -80,14 +81,9 @@ let terrain!: THREE.Group, trees!: Trees, water!: Water, grass!: Grass, flag!: F
 const ballSprite = createBallSprite(sunDir);
 scene.add(ballSprite);
 
-// the tracer behind the ball in flight
-const tracerGeo = new THREE.BufferGeometry();
-tracerGeo.setAttribute(`position`, new THREE.BufferAttribute(new Float32Array(R.tracerPoints * 3), 3));
-tracerGeo.setDrawRange(0, 0);
-const tracer = new THREE.Line(tracerGeo, new THREE.LineBasicMaterial({ color: `#ffffff`, transparent: true, opacity: 0.7 }));
-tracer.frustumCulled = false;
-scene.add(tracer);
-let tracerCount = 0;
+// the tracer behind the ball in flight, fading with age
+const tracer = createTracer();
+scene.add(tracer.object);
 
 // the preview: carry dots, ghost dots (full power), dispersion dots, landing ring
 const carryDots = createDots(120, { size: 0.42, opacity: 0.95 }),
@@ -256,7 +252,7 @@ function strike(): void {
   grass.clearPermanent();
   grass.press(ballPos().x, ballPos().z, 0.5, 1.2, 0.6);
   lastPress = null;
-  tracerCount = 0;
+  tracer.clear();
   flightDots = [];
   game.state = `flight`;
   rig.setFlight(ball.position);
@@ -470,15 +466,7 @@ function frame(): void {
         grass.press(p.x, p.z, 0.3, 0.8, 0.9);
         lastPress = { x: p.x, z: p.z };
       }
-      if (tracerCount < R.tracerPoints && ball.phase === `flight`) {
-        const arr = tracerGeo.attributes.position.array as Float32Array;
-        arr[tracerCount * 3] = p.x;
-        arr[tracerCount * 3 + 1] = p.y;
-        arr[tracerCount * 3 + 2] = p.z;
-        tracerCount++;
-        tracerGeo.setDrawRange(0, tracerCount);
-        tracerGeo.attributes.position.needsUpdate = true;
-      }
+      if (ball.phase === `flight`) tracer.add(p.x, p.y, p.z, time);
       const last = flightDots[flightDots.length - 1];
       if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) flightDots.push({ x: p.x, z: p.z });
       if (SHOT_OVER.has(ball.phase) && game.state === `flight`) {
@@ -489,7 +477,7 @@ function frame(): void {
       if (game.state === `settle`) {
         game.timer += dt;
         if (game.timer > FLOW.settleTime) {
-          tracerGeo.setDrawRange(0, 0);
+          tracer.clear();
           endShot();
         }
       }
@@ -531,6 +519,7 @@ function frame(): void {
   grass.update(time, game.wind, camera);
   trees.update(time, game.wind, camera);
   water.update(time, game.wind);
+  tracer.update(time);
   sound.update(game.wind);
   terrain.userData.update(time);
   renderer.render(scene, camera);

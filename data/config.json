@@ -200,6 +200,8 @@
     "shadowBias": -5e-4,
     "sunDistance": 120,
     "tracerPoints": 400,
+    "tracerFadeSeconds": 2.5,
+    "tracerOpacity": 0.7,
     "bakeResolution": 0.5,
     "terrainStep": 1,
     "loadSliceMs": 12

@@ -195,6 +195,8 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `render.hemiIntensity`, `render.sunIntensity`: lights.
 - `render.shadowMapSize`, `render.shadowBox`, `render.shadowFar`, `render.shadowBias`, `render.sunDistance`: sun shadow.
 - `render.tracerPoints`: ball tracer length.
+- `render.tracerFadeSeconds`: a tracer point fades from `tracerOpacity` at the ball to nothing over this many seconds, so the trace fades behind the ball.
+- `render.tracerOpacity`: the tracer's opacity at the ball (the original's constant 0.7).
 - `render.bakeResolution`: metres per texel of the baked surface map.
 - `render.terrainStep`: terrain mesh spacing (m).
 - `render.loadSliceMs`: at startup the world is built in slices of about this many milliseconds, a frame between each, so the page stays responsive behind the loading bar.
