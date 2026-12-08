@@ -195,5 +195,16 @@ export function buildCourse(hole: Hole): Course {
     for (const p of forest.trees ?? []) plant(rand, p.x, p.z);
   }
 
-  return { hole, heightAt, surfaceAt, waterAt, waterY, corridorDist, trees, seed: hole.seed, bunkerLips: bunkerLips(hole.bunkers) };
+  return {
+    hole,
+    heightAt,
+    surfaceAt,
+    waterAt,
+    waterY,
+    corridorDist,
+    trees,
+    seed: hole.seed,
+    bunkerLips: bunkerLips(hole.bunkers),
+    greenWeight: (x, z) => greenWeight(x, z, greenDist(x, z), waterDist(x, z)),
+  };
 }

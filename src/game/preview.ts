@@ -33,6 +33,9 @@ export interface PreviewOptions {
   /** Arcade's Laser Sight: the full shot's line drawn this many times its carry, on past the
    * landing through the bounces and roll (to rest at most). 1 (default): to the landing. */
   aimLine?: () => number;
+  /** A green whose height moves (Arcade's silly greens): the run simulates ahead from start()
+   * seconds, a substep at a time, on the height at each moment. */
+  timed?: { heightAtTime(x: number, z: number, t: number): number; start(): number };
 }
 
 export interface ShotPreview {
@@ -55,11 +58,15 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
       bunkerLips: opts.bunkerLips,
     });
   sim.wind = wind;
+  const timed = opts.timed;
+  let at = 0;
+  if (timed) sim.heightAt = (x, z) => timed.heightAtTime(x, z, at);
   let landed: XYZ | null = null;
   sim.onEvent = (type, data) => {
     if (type === 'land' && !landed) landed = { x: data.x, y: data.y, z: data.z };
   };
   function run(from: XZ, clubId: string, power: number, accuracy: number, lie: Surface, aimYaw: number): PreviewResult {
+    if (timed) at = timed.start();
     sim.place(from.x, from.z);
     landed = null;
     const putt = clubId === 'putter',
@@ -73,7 +80,13 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
     let reach = Infinity,
       walked = 0;
     for (let t = 0; t < P.maxTime; t += dt) {
-      sim.step(dt);
+      if (timed)
+        // the green's time moves with each substep, as in play
+        for (let k = Math.round(dt * CONFIG.sim.substepsPerSecond); k > 0; k--) {
+          at += 1 / CONFIG.sim.substepsPerSecond;
+          sim.step(1 / CONFIG.sim.substepsPerSecond);
+        }
+      else sim.step(dt);
       const p = sim.position,
         q = path[path.length - 1];
       path.push({ x: p.x, y: p.y, z: p.z });

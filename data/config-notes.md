@@ -436,3 +436,27 @@ Clubs, upgrades, special balls and wear (`data/arcade/items.json`, `src/game/arc
 - `arcade.items.repair`: durability a repair kit restores (40).
 - `arcade.items.carrySpeedExponent`: a carry factor c launches the ball at c^0.8 of the club's speed (measured on flat ground: +8% carry is about +8% on the driver and the 7 iron).
 - `arcade.items.prices`: pro shop prices in coins: upgrades by rarity (`common` 4, `rare` 8, `cursed` 6), `club` 7 (rare clubs x1.4), `ballCommon` 3, `ballRare` 5, `repair` 3; an item's own `price` in items.json wins.
+
+## difficulty.arcade
+- `difficulty.arcade`: Arcade's rules (`?mode=arcade`); a copy of Casual's. Hole entities and silly greens exist only in this mode.
+
+## arcade.hazards
+The Arcade hazards (`src/game/entities/`, `docs/hazards.md`). Each type's values are defaults a hole's `params` can override per entity.
+- The `entities` course rule's distance from the pin is `validate.entityPinClear` (one rule for hand-made and generated holes).
+- `arcade.hazards.barrel`: `radius`, `height` (m); `blastRadius` (m); `strength` (m/s of impulse at the barrel, falling off as `(1 - d/blastRadius)^falloffPower`); `upBias` (upward share of the throw); `jitter` (seeded spread of the direction); `golferReach`, `clubReach` (how near the golfer's body or swinging club sets it off); `chainDelay` (s before a barrel caught in a blast goes); `knockSeconds` (the golfer's stagger).
+- `arcade.hazards.trampoline`: `radius`, `height` (m); `restitution` (launch speed per unit fall speed); `minLaunch` (m/s floor of a bounce); `rollLaunch` (m/s up given to a rolling ball); `keep` (horizontal speed kept); `cooldown` (s before the mat takes the ball again).
+- `arcade.hazards.sprinkler`: `radius` (m); `strength` (m/s² push); `period`, `onTime` (s); `spin` (rad/s of the jet); `spread` (rad either side of the jet); `maxHeight` (m: a ball flying higher is not pushed).
+- `arcade.hazards.car_road`: `speed` (m/s), `cars` per road; van size `halfLength`, `halfWidth`, `height`; `accel`, `brake` (m/s²) and `stopDistance`, `clearance` (m) for braking for the golfer; `roofRestitution`, `roofKeep` (a ball landing on the roof); `sideRestitution`, `sideKeep`, `sidePop` (a ball hitting a side); `carrySpeed`, `carryMax`, `releaseUp` (riding the roof and the hop off); `edgeFade` (m over which vans fade in and out at the road's ends).
+- `arcade.hazards.gust_zone`: `radius` (m); `strength` (m/s of wind); `period`, `duration`, `warn` (s: the leaves telegraph this long before); `edge` (share of the radius over which the gust fades out).
+- `arcade.hazards.sounds`: `falloffM` (m: hazards further from the camera are quieter); the gain of each sound (`explosion`, `trampoline`, `car`, `horn`, `sprinkler`, `tick`, `gust`, `knock`); `tickSeconds` (the sprinkler's tick interval).
+
+## arcade.greens
+The silly greens (`src/game/sillyGreens.ts`, `docs/hazards.md`).
+- `arcade.greens.cupFlatStart`, `arcade.greens.cupFlatEnd`: the modifier is zero within the first distance of the cup and full beyond the second.
+- `arcade.greens.waves`: `amp` (m), `wavelength` (m), `speed` (m/s).
+- `arcade.greens.molehills`: `amp` (m), `spacing` (m grid), `radius` (m), `period` (s).
+- `arcade.greens.tilt`: `slope` (rise per metre of each new tilt), `seconds` (easing to it after a putt).
+- `arcade.greens.turntable`: `amp` (m), `ridges`, `rpm`, `innerRadius`, `outerRadius` (m).
+- `arcade.greens.ice`: `rollDecelScale`, `muScale` (multipliers on the green's rolling deceleration and friction).
+- `arcade.greens.meshStep`: the moving green mesh's vertex spacing (m); smaller is closer to the physics between vertices.
+- `arcade.greens.previewRefresh`: s between putt preview re-simulations while aiming on a moving green. The "Silly green" chip shows during the flyover and the first address of the hole.

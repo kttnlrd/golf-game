@@ -349,21 +349,24 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
     id = (type: string): string => `${type}-${(ids[type] = (ids[type] ?? 0) + 1)}`,
     inside = (x: number, z: number, inset: number): boolean => x > bounds.minX + inset && x < bounds.maxX - inset && z > bounds.minZ + inset && z < bounds.maxZ - inset;
 
-  /** A place passes: in bounds, off the tee box and the green, on an allowed surface, clear of
-   * tree trunks and of the other entities. */
+  /** A place passes: in bounds, off the tee box and the green (and the fringe a silly green
+   * moves: none of the green's weight), on an allowed surface, clear of tree trunks and of the
+   * other entities. */
   const free = (p: XZ, surfaces: string[], spacing = 4): boolean =>
     inside(p.x, p.z, 3) &&
     !(Math.abs(p.x - teeBox.x) <= teeBox.w / 2 + 4 && Math.abs(p.z - teeBox.z) <= teeBox.d / 2 + 4) &&
     Math.hypot(p.x - pin.x, p.z - pin.z) > CONFIG.validate.entityPinClear + 2 &&
     surfaces.includes(course.surfaceAt(p.x, p.z)) &&
+    !((course.greenWeight?.(p.x, p.z) ?? 0) > 0) &&
     !course.trees.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 2.5) &&
     !out.some(e => Math.hypot(e.x - p.x, e.z - p.z) < spacing);
   /** A place beside the centre line, between s[0] and s[1] along it and lat[0] to lat[1] metres
    * either side, that passes `free`; null after 40 tries. */
   const near = (s: Range, lat: Range, surfaces: string[], spacing?: number): XZ | null => {
     for (let k = 0; k < 40; k++) {
-      const p = beside(line, between(rng, s), (rng() < 0.5 ? -1 : 1) * between(rng, lat));
-      if (free(p, surfaces, spacing)) return { x: r2(p.x), z: r2(p.z) };
+      const q = beside(line, between(rng, s), (rng() < 0.5 ? -1 : 1) * between(rng, lat)),
+        p = { x: r2(q.x), z: r2(q.z) };
+      if (free(p, surfaces, spacing)) return p;
     }
     return null;
   };
@@ -373,8 +376,8 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
       const a = rng() * Math.PI * 2,
         dir = { x: Math.cos(a), z: Math.sin(a) },
         d = edgeRadius(green, dir) + between(rng, gap),
-        p = { x: green.x + dir.x * d, z: green.z + dir.z * d };
-      if (free(p, surfaces)) return { x: r2(p.x), z: r2(p.z) };
+        p = { x: r2(green.x + dir.x * d), z: r2(green.z + dir.z * d) };
+      if (free(p, surfaces)) return p;
     }
     return null;
   };

@@ -9,7 +9,8 @@ import type { SurfaceOverrides } from './ball';
 import type { LieOverrides } from './clubs';
 
 /** `arcade`: the roguelite run (design/arcade-contracts.md), chosen on the title card beside
- * Casual and Real; it plays with Casual's putting aids. */
+ * Casual and Real; Casual's putting aids (`difficulty.arcade`), plus the hole's hazards and
+ * its silly green. */
 export type Difficulty = 'casual' | 'real' | 'arcade';
 export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real', 'arcade'];
 
@@ -37,7 +38,7 @@ export interface PlayRules {
 
 /** The rules for a difficulty. */
 export function playRules(difficulty: Difficulty): PlayRules {
-  const p = D[difficulty === `arcade` ? `casual` : difficulty];
+  const p = D[difficulty];
   return {
     difficulty,
     cup: { radius: p.cupRadius, captureSpeed: p.captureSpeed ?? undefined },

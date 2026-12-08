@@ -8,7 +8,7 @@ import { holeLine } from '../game/aim';
 import { BALL_RADIUS } from '../game/ball';
 import type { FlowState } from '../game/flow';
 import type { Session } from '../game/session';
-import { createGolfer } from '../player/golfer';
+import { createGolfer, type Golfer } from '../player/golfer';
 import { createBallSprite, createDots, createLandingRing } from '../world/markers';
 import { createTracer } from '../world/tracer';
 import type { Stage } from './scene';
@@ -19,6 +19,8 @@ const CAM = CONFIG.camera;
 
 export interface PlayView {
   rig: CameraRig;
+  /** The golfer (Arcade's hazard view staggers him after a blast). */
+  golfer: Golfer;
   /** This step's view of the session (dt: the step's seconds). */
   update(dt: number): void;
 }
@@ -99,9 +101,10 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
       return;
     }
     const st = session.stance;
-    if (st.x !== placed.x || st.z !== placed.z || st.yaw !== placed.yaw) {
+    // on a moving (Arcade) green he stands on its surface now, so he is placed every step
+    if (st.x !== placed.x || st.z !== placed.z || st.yaw !== placed.yaw || session.hazards?.timedGreen) {
       Object.assign(placed, st);
-      golfer.placeAt(st, st.yaw, session.course.heightAt(st.x, st.z));
+      golfer.placeAt(st, st.yaw, session.groundAt(st.x, st.z));
     }
     golfer.setPutting(session.putting);
     if (golfer.swing !== session.swing) golfer.setSwing(session.swing);
@@ -192,5 +195,5 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     tracer.update(time);
   }
 
-  return { rig, update };
+  return { rig, update, golfer };
 }

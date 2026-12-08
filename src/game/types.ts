@@ -120,4 +120,7 @@ export interface Course {
   seed: number;
   /** The bunkers' lips, for the ball (BallSim.setBunkerLips). */
   bunkerLips?: BunkerLip[];
+  /** How much of the green's putting plane a point takes, 0 to 1 (all of it on the green,
+   * easing out over the fringe; none by a bunker or the pond): a silly green's mask. */
+  greenWeight?: (x: number, z: number) => number;
 }

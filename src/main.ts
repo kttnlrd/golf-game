@@ -15,6 +15,7 @@ import { CONFIG } from './config';
 import { HOLES } from './game/holes';
 import { dailySeed } from './game/arcade/runCourse';
 import { runHoles } from './game/arcade/run';
+import { arcadeTestCourse } from './game/holes/arcadeTest';
 import { seededStreams } from './game/rng';
 import { Session, clockRandom } from './game/session';
 import { manual, params, seeded, seedFrom } from './hook';
@@ -24,29 +25,34 @@ import { bindHud, bindSounds } from './view/hud';
 import { createPlayView } from './view/play';
 import { createStage } from './view/scene';
 import { createWorld } from './view/world';
+import { createEntityView } from './view/entities';
 
 // ---- The game ---------------------------------------------------------------------------
 // Seeded (?seed= or ?manual=1): every random draw comes from the seed, a stream per use;
 // otherwise the wind comes from the time of day and the canopy from Math.random, as always.
 const streams = seeded ? seededStreams(seedFrom(1)) : null,
-  windRng = streams?.(`wind`);
-// ?mode=arcade&gen=<seed> (or gen=daily): Arcade on the title with run <seed> (or today's
-// daily run), its first hole built behind the title; with &hole=<1-9> the run starts at that
-// hole (checks and screenshots). ?day=YYYY-MM-DD: the daily run's day (checks).
+  windRng = streams?.(`wind`),
+  entityRng = streams?.(`entities`);
+// ?mode=arcade: Arcade on the title. &gen=<seed> (or gen=daily): run <seed> (or today's daily
+// run), its first hole built behind the title; &hole=<1-9> starts the run there (checks and
+// screenshots). &hole=test<n>: the hazard test holes as a plain Arcade round (no run), &green=
+// swaps their silly green. ?day=YYYY-MM-DD: the daily run's day (checks).
 const dayParam = params.get(`day`),
   today = () => (dayParam && !Number.isNaN(Date.parse(dayParam)) ? new Date(`${dayParam}T12:00:00Z`) : new Date());
-const gen = params.get(`mode`) === `arcade` ? params.get(`gen`) : null,
+const arcadeMode = params.get(`mode`) === `arcade`,
+  testCourse = arcadeMode ? arcadeTestCourse(params.get(`hole`), params.get(`green`)) : null,
+  gen = arcadeMode && !testCourse ? params.get(`gen`) : null,
   genSeed = gen === null ? null : gen === `daily` ? dailySeed(today()) : Number(gen) >>> 0,
-  holes = genSeed === null ? HOLES : runHoles({ seed: genSeed }),
-  firstHole = Math.min(holes.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1;
+  holes = testCourse ? testCourse.holes : genSeed === null ? HOLES : runHoles({ seed: genSeed }),
+  firstHole = testCourse ? testCourse.first : Math.min(holes.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1;
 const session = new Session({
-  difficulty: gen === null ? storedDifficulty() : `arcade`,
+  difficulty: arcadeMode ? `arcade` : storedDifficulty(),
   holes,
   /** ?hole=<n> (checks and screenshots): the round starts at hole n. */
   firstHole,
   /** ?putt=<metres>: each hole starts on the green that far from the pin, short and left. */
   testPutt: Number(params.get(`putt`)) || 0,
-  random: streams && windRng ? { wind: () => windRng, ball: streams(`ball`) } : clockRandom,
+  random: streams && windRng ? { wind: () => windRng, ball: streams(`ball`), entities: () => entityRng! } : clockRandom,
   // an illegal flow transition stops the dev server; the built game reports it and goes on
   strict: import.meta.env.DEV,
 });
@@ -66,6 +72,8 @@ const stage = createStage(),
   });
 // ?gen=&hole=n: the run starts at hole n (the hole built behind the title)
 if (genSeed !== null) session.setArcade({ firstHole: firstHole + 1 });
+// the hazard test holes: an Arcade round without a run
+if (testCourse) session.setArcade({ noRun: true });
 
 // ---- The loop ---------------------------------------------------------------------------
 const loop = createLoop({
@@ -81,6 +89,7 @@ const loop = createLoop({
     }
     session.update(dt, aimTurn(input));
     play.update(dt);
+    hazards.update(dt);
     hudView.update();
     arcade.update();
     world.update(session.time, session.wind, stage.camera);
@@ -92,6 +101,8 @@ const loop = createLoop({
 });
 const world = createWorld(stage, session, hud, { nextFrame: loop.nextFrame, allAtOnce: manual, booted: () => loop.start() }),
   play = createPlayView(stage, session, world),
+  // Arcade: the hole's hazards and silly green
+  hazards = createEntityView(stage, session, world, sound, play.golfer),
   input = bindControls(stage.canvas, hud, hudView, session, sound, world);
 
 // ---- The tweak panel (dev server only; no build carries it) ------------------------------
