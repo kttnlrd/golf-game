@@ -1,5 +1,5 @@
 import { CONFIG } from '../../src/config';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import { ellipseDist } from '../../src/game/math';
 
 // Golden scenarios the fixes changed on purpose. golden/physics.json is recorded from the

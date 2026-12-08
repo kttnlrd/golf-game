@@ -17,7 +17,9 @@ const DROP_OK: ReadonlySet<Surface> = new Set<Surface>(['tee', 'fairway', 'rough
  * wins. With none in reach, the fallback (the spot the shot was played from).
  */
 export function waterDrop(course: Course, crossing: XZ, fallback: XZ): XZ {
-  const { pin, water } = course.hole,
+  const { pin } = course.hole,
+    // no pond (not reached: a ball goes in only where there is one): out from the crossing
+    water = course.hole.water ?? { x: crossing.x, z: crossing.z + 1, rx: 1, rz: 1 },
     limit = Math.hypot(crossing.x - pin.x, crossing.z - pin.z),
     // the direction from the pond's centre out through the crossing
     ox = crossing.x - water.x,
@@ -49,7 +51,7 @@ export function dropAllowed(course: Course, x: number, z: number, limit: number)
   const { pin, water } = course.hole;
   if (Math.hypot(x - pin.x, z - pin.z) < limit - 1e-9) return false;
   if (!DROP_OK.has(course.surfaceAt(x, z))) return false;
-  if (ellipseDist(water, x, z) < 1 || course.heightAt(x, z) < course.waterY + D.minAboveWater) return false;
+  if ((water && ellipseDist(water, x, z) < 1) || course.heightAt(x, z) < course.waterY + D.minAboveWater) return false;
   return true;
 }
 

@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { it } from 'vitest';
 import * as THREE from 'three';
 import { buildCourse } from '../../src/game/course';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import type { Course } from '../../src/game/types';
 import { bakeSurfaces } from '../../src/render/bake';
 import { createTerrain } from '../../src/world/terrain';

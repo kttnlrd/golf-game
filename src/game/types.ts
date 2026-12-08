@@ -35,8 +35,13 @@ export interface Hole {
    * right of the approach. 0.018 is a 1.8 % back-to-front slope. */
   greenSlope: { back: number; side: number };
   bunkers: Ellipse[];
-  water: Ellipse;
+  /** The pond, or null for a hole with no water. */
+  water: Ellipse | null;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** The woods, when not forest.* from the config: how many trees are scattered, whether
+   * the hole-1 thinning right of and behind the green applies, and clumps placed on purpose
+   * (a dogleg's corner): n trees within r metres of (x, z), kept off the fairway. */
+  forest?: { count?: number; thinRight?: boolean; clusters?: (XZ & { r: number; n: number })[] };
 }
 
 export type TreeKind = 'pine' | 'round';
@@ -61,7 +66,7 @@ export interface Course {
   surfaceAt: SurfaceFn;
   /** Whether (x, z) is over the pond: the ground there is under the water surface. */
   waterAt: (x: number, z: number) => boolean;
-  /** The water surface's height. */
+  /** The water surface's height (far below the ground on a hole with no water). */
   waterY: number;
   corridorDist: (x: number, z: number) => number;
   trees: Tree[];

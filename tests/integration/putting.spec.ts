@@ -24,6 +24,8 @@ async function toAddress(page: Page): Promise<void> {
   await page.keyboard.press('Enter');
   await expect(page.locator('#title')).toBeHidden({ timeout: 30_000 });
   await page.keyboard.press('Space');
+  // the flyover is over (a press before then only skips it)
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'address', { timeout: 30_000 });
   await expect(page.locator('#p-dist')).toHaveText(/hole \d+\.\d m/, { timeout: 30_000 });
 }
 

@@ -266,9 +266,11 @@ button.ghost:active {
   padding: 5px;
   position: absolute;
 }
+/* the height is fixed; the width follows the hole's shape (the canvas's own aspect) */
 #minimap {
   border-radius: 3px;
-  width: 88px;
+  width: auto;
+  max-width: 120px;
   height: 182px;
   display: block;
 }
@@ -664,6 +666,32 @@ button.round {
 #diff-note {
   margin: 0 0 14px;
 }
+/* the card between holes: the next hole's number and par, and a loading bar, over a plain
+   backdrop (the view is not drawn while the hole is built) */
+#hole-load {
+  background: radial-gradient(#1f4a2e, #0f2417);
+}
+#hole-load h2 {
+  font-family: var(--serif);
+  margin: 4px 0 12px;
+  font-size: 34px;
+  font-weight: 400;
+}
+#hole-load .bar {
+  background: var(--paper-2);
+  border-radius: 999px;
+  width: 180px;
+  height: 4px;
+  margin: 0 auto 8px;
+  overflow: hidden;
+}
+#hole-load .bar i {
+  background: var(--ink);
+  display: block;
+  height: 100%;
+  width: 0;
+  transition: width 0.15s;
+}
 #loading {
   margin: -8px auto 14px;
   width: 180px;
@@ -768,7 +796,8 @@ button.round {
     padding: 3px;
   }
   #minimap {
-    width: 58px;
+    width: auto;
+    max-width: 80px;
     height: 120px;
   }
   #steps li {

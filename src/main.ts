@@ -13,7 +13,8 @@ import { parseDifficulty, playRules, type Difficulty, type PlayRules } from './g
 import { pinPower, puttRange } from './game/putting';
 import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub } from './game/clubs';
 import { buildCourse } from './game/course';
-import { HOLE_1 } from './game/hole1';
+import { HOLES, holeLength } from './game/holes';
+import { aimPoint, holeLine } from './game/aim';
 import { bearing, ellipseEdgeDistance, yawDir } from './game/math';
 import { SwingMeter, type SwingResult } from './game/meter';
 import { createPreview } from './game/preview';
@@ -34,6 +35,7 @@ import { createSlopeArrows } from './world/slopeArrows';
 import { createTerrain } from './world/terrain';
 import { createTrees, type Trees } from './world/trees';
 import { createWater, type Water } from './world/water';
+import { disposeObject } from './render/dispose';
 
 const R = CONFIG.render;
 const CAM = CONFIG.camera;
@@ -76,11 +78,26 @@ sun.shadow.bias = R.shadowBias;
 scene.add(sun, sun.target);
 
 // ---- The course and its world -----------------------------------------------------------
-// The course itself is quick to build; the bake, terrain, trees and the rest are built by
-// load() (at the end of this file) over several frames, behind the title's loading bar.
-const course = buildCourse(HOLE_1),
+// Three holes (game/holes/), played in order; one is built at a time. The course itself is
+// quick to build; the bake, terrain, trees and the rest are built by load() (at the end of
+// this file) over several frames, behind the title's loading bar, and again between holes
+// behind the hole card's, the last hole's GPU resources freed first.
+const params = new URLSearchParams(location.search);
+/** ?hole=<n> (checks and screenshots): the round starts at hole n. */
+const firstHole = Math.min(HOLES.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1;
+let holeIndex = firstHole,
+  course = buildCourse(HOLES[holeIndex]),
   hole = course.hole;
-let terrain!: THREE.Group, trees!: Trees, water!: Water, grass!: Grass, flag!: Flag, minimap!: Minimap, slopeMesh!: THREE.Mesh;
+let terrain!: THREE.Group,
+  trees!: Trees,
+  water: Water | null = null,
+  grass!: Grass,
+  flag!: Flag,
+  minimap!: Minimap,
+  slopeMesh!: THREE.Mesh,
+  bake: Bake | null = null;
+/** Strokes on each hole this round (null: not played yet). */
+let scores: (number | null)[] = HOLES.map(() => null);
 const ballSprite = createBallSprite(sunDir);
 scene.add(ballSprite);
 
@@ -103,7 +120,7 @@ let shotHistory: XZ[] = [],
   flightDots: XZ[] = [];
 
 // ---- Game state -------------------------------------------------------------------------
-type GameState = 'title' | 'flyover' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'card';
+type GameState = 'title' | 'loading' | 'flyover' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'card';
 const game: {
   state: GameState;
   stroke: number;
@@ -166,12 +183,31 @@ function rollWind(): void {
 
 /** ?putt=<metres> (checks and screenshots): the round starts on the green that far from the
  * pin, short and left of it, instead of on the tee. */
-const testPutt = Math.max(0, Number(new URLSearchParams(location.search).get(`putt`)) || 0);
+const testPutt = Math.max(0, Number(params.get(`putt`)) || 0);
 
-/** Tee off (and Play again): a fresh ball, wind and card, then the flyover. */
+/** Tee off: a fresh card and the first hole (already built behind the title). */
 function startRound(): void {
-  if (game.state !== `title` && game.state !== `card`) return;
+  if (game.state !== `title`) return;
+  scores = HOLES.map(() => null);
   rules = playRules(difficulty);
+  startHole();
+}
+
+/** The scorecard's button (Enter or Space too): the next hole, or after the last, Play
+ * again from hole 1. */
+function cardNext(): void {
+  if (game.state !== `card`) return;
+  const last = holeIndex >= HOLES.length - 1;
+  if (last) {
+    scores = HOLES.map(() => null);
+    rules = playRules(difficulty);
+  }
+  hud.scorecard(false);
+  loadHole(last ? 0 : holeIndex + 1, startHole);
+}
+
+/** A hole: a fresh ball and wind, then the flyover. */
+function startHole(): void {
   rig.topDown = false;
   rollWind();
   ball = new BallSim({
@@ -187,7 +223,14 @@ function startRound(): void {
   ball.wind = game.wind;
   ball.onEvent = onBallEvent;
   ball.place(hole.tee.x, hole.tee.z);
-  if (testPutt) ball.place(hole.pin.x - testPutt * 0.6, hole.pin.z + testPutt * 0.8);
+  if (testPutt) {
+    // short of the pin along the approach and a little left of it
+    const from = hole.fairway.points[hole.fairway.points.length - 1],
+      len = Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z),
+      ux = (hole.pin.x - from.x) / len,
+      uz = (hole.pin.z - from.z) / len;
+    ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * testPutt);
+  }
   previewCtl = new PreviewController(
     createPreview(course, game.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
     course.heightAt,
@@ -201,9 +244,10 @@ function startRound(): void {
   flightDots = [];
   hud.scorecard(false);
   hud.title(false);
+  hud.holeLoading(null);
   hud.show(true);
   game.state = `flyover`;
-  rig.startFlyover(hole.tee, hole.pin);
+  rig.startFlyover(holeLine(hole));
   prepareShot(true);
   rig.mode = `flyover`;
 }
@@ -215,8 +259,9 @@ const ballPos = (): XYZ => ball.position,
 
 /** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
 function prepareShot(snap = false): void {
-  game.yaw = bearing(ballPos(), hole.pin);
   game.clubIndex = autoClubIndex(game.lie, distToPin(), ellipseEdgeDistance(hole.green, ballPos().x, ballPos().z));
+  // at the pin when it is in reach; on a long hole or round a dogleg, down the fairway
+  game.yaw = bearing(ballPos(), aimPoint(hole, ballPos(), club().carry));
   meter.reset();
   setMeterRate();
   game.feel = null;
@@ -253,7 +298,7 @@ function placeGolfer(): void {
 }
 
 function updateInfo(): void {
-  hud.setInfo({ hole: hole.number, par: hole.par, stroke: game.stroke, dist: distToPin(), lie: game.lie });
+  hud.setInfo({ hole: hole.number, holes: HOLES.length, par: hole.par, stroke: game.stroke, dist: distToPin(), lie: game.lie });
 }
 
 function changeClub(step: number): void {
@@ -407,10 +452,11 @@ function endShot(): void {
   if (phase === `holed`) {
     game.state = `holed`;
     const result = resultName(game.stroke, hole.par);
+    scores[holeIndex] = game.stroke;
     hud.banner(result, 2.5);
     setTimeout(() => {
       game.state = `card`;
-      hud.scorecard(true, { par: hole.par, score: game.stroke, result });
+      hud.scorecard(true, { par: hole.par, score: game.stroke, result, last: holeIndex >= HOLES.length - 1 });
     }, FLOW.scorecardDelayMs);
   } else {
     if (phase === `water`) {
@@ -446,7 +492,8 @@ const input = bindInput(canvas, hud, {
   release,
   changeClub,
   start: () => {
-    if (loading.ready) startRound();
+    if (game.state === `card`) cardNext();
+    else if (loading.ready) startRound();
     else {
       loading.startWanted = true;
       hud.loading(loading.progress, true);
@@ -468,6 +515,11 @@ const input = bindInput(canvas, hud, {
 });
 hud.setMuted(sound.muted);
 hud.setDifficulty(difficulty);
+hud.courseFacts(
+  HOLES.length,
+  HOLES.reduce((sum, h) => sum + h.par, 0),
+  HOLES.reduce((sum, h) => sum + holeLength(h), 0),
+);
 
 function resize(): void {
   const w = window.innerWidth,
@@ -515,6 +567,13 @@ function frame(): void {
   timer.update();
   const dt = Math.min(timer.getDelta(), FLOW.maxFrameDt);
   time += dt;
+  // the state on the page, for checks (written only when it changes)
+  if (document.body.dataset.state !== game.state) document.body.dataset.state = game.state;
+  // between holes the world is being rebuilt: nothing to draw under the hole card
+  if (game.state === `loading`) {
+    requestAnimationFrame(frame);
+    return;
+  }
   adaptResolution(dt);
   if (ball) {
     if (game.state === `flyover` && rig.flyoverDone) {
@@ -609,16 +668,18 @@ function frame(): void {
     sun.position.set(p.x + sunDir.x * R.sunDistance, p.y + sunDir.y * R.sunDistance, p.z + sunDir.z * R.sunDistance);
     sun.target.position.set(p.x, p.y, p.z);
   } else {
-    // the title: a slow orbit of the hole
-    const a = time * CAM.titleOrbitSpeed;
-    camera.position.set(hole.pin.x + Math.sin(a) * CAM.titleOrbitRadius, CAM.titleOrbitHeight, CAM.titleOrbitCentreZ + Math.cos(a) * CAM.titleOrbitRadius);
-    camera.lookAt(hole.pin.x, 0, CAM.titleOrbitCentreZ);
+    // the title: a slow orbit of the hole, round the middle of its tee and pin
+    const a = time * CAM.titleOrbitSpeed,
+      cx = (hole.tee.x + hole.pin.x) / 2,
+      cz = (hole.tee.z + hole.pin.z) / 2;
+    camera.position.set(cx + Math.sin(a) * CAM.titleOrbitRadius, CAM.titleOrbitHeight, cz + Math.cos(a) * CAM.titleOrbitRadius);
+    camera.lookAt(cx, 0, cz);
   }
   cameraPos.copy(camera.position);
   flag.update(time, game.wind, cameraPos);
   grass.update(time, game.wind, camera);
   trees.update(time, game.wind, camera);
-  water.update(time, game.wind);
+  water?.update(time, game.wind);
   tracer.update(time);
   sound.update(game.wind);
   terrain.userData.update(time);
@@ -636,7 +697,8 @@ const loading = { ready: false, startWanted: false, progress: 0 };
 
 function progress(p: number): void {
   loading.progress = p;
-  hud.loading(p, loading.startWanted);
+  if (loading.ready) hud.holeLoading({ number: hole.number, par: hole.par, progress: p });
+  else hud.loading(p, loading.startWanted);
 }
 
 /** A loading step: returns `more` while it has work left, `yield` to end this frame's slice. */
@@ -644,7 +706,7 @@ type LoadStep = () => 'more' | 'yield' | void;
 
 function loadSteps(): LoadStep[] {
   const bakeGen = bakeSteps(course, { sunDir });
-  let bake!: Bake;
+  const built: THREE.Object3D[] = [];
   const steps: LoadStep[] = [
     () => {
       const r = bakeGen.next();
@@ -655,33 +717,37 @@ function loadSteps(): LoadStep[] {
       bake = r.value;
     },
     () => {
-      terrain = createTerrain(course, bake);
+      terrain = createTerrain(course, bake!);
       scene.add(terrain);
-      minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement, bake.grid);
+      minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement, bake!.grid);
+      built.push(terrain);
       progress(0.7);
       return `yield`;
     },
     () => {
       trees = createTrees(course, renderer);
       scene.add(trees.group);
+      built.push(trees.group);
       progress(0.8);
       return `yield`;
     },
     () => {
-      water = createWater(course, bake, sunDir);
-      scene.add(water.mesh);
-      grass = createGrass(course, bake, renderer);
+      water = createWater(course, bake!, sunDir);
+      if (water) scene.add(water.mesh);
+      grass = createGrass(course, bake!, renderer);
       scene.add(grass.group);
       flag = createFlag(course);
       scene.add(flag.group);
       slopeMesh = createSlopeArrows(course);
       scene.add(slopeMesh);
+      built.push(...(water ? [water.mesh] : []), grass.group, flag.group, slopeMesh);
       progress(0.85);
       return `yield`;
     },
   ];
-  // the shaders, one object a frame, so no single frame compiles them all
-  const objects = () => [...scene.children];
+  // the shaders, one object a frame, so no single frame compiles them all (between holes
+  // only the new hole's objects; their programs are mostly cached already)
+  const objects = () => (loading.ready ? built : [...scene.children]);
   let k = 0;
   steps.push(() => {
     const list = objects();
@@ -693,11 +759,9 @@ function loadSteps(): LoadStep[] {
   return steps;
 }
 
-function load(): void {
-  const started = performance.now(),
-    steps = loadSteps();
+/** Runs the load steps a slice a frame, then done. */
+function runSteps(steps: LoadStep[], done: () => void): void {
   let at = 0;
-  progress(0);
   const tick = () => {
     const t0 = performance.now();
     while (at < steps.length) {
@@ -705,17 +769,55 @@ function load(): void {
       if (r !== `more`) at++;
       if (r === `yield` || performance.now() - t0 > R.loadSliceMs) break;
     }
-    if (at < steps.length) {
-      requestAnimationFrame(tick);
-      return;
-    }
+    if (at < steps.length) requestAnimationFrame(tick);
+    else done();
+  };
+  requestAnimationFrame(tick);
+}
+
+/** The world at boot: the first hole, behind the title's loading bar. */
+function load(): void {
+  const started = performance.now();
+  progress(0);
+  runSteps(loadSteps(), () => {
     loading.ready = true;
     document.body.dataset.ready = `1`;
     document.body.dataset.loadMs = String(Math.round(performance.now() - started));
     hud.loading(1, false);
     requestAnimationFrame(frame);
     if (loading.startWanted) startRound();
-  };
-  requestAnimationFrame(tick);
+  });
 }
+
+/** Frees the hole's world: its meshes, materials, textures and render targets. */
+function disposeWorld(): void {
+  for (const o of [terrain, grass.group, flag.group, slopeMesh, ...(water ? [water.mesh] : [])]) {
+    scene.remove(o);
+    disposeObject(o);
+  }
+  scene.remove(trees.group);
+  trees.dispose();
+  if (bake) for (const t of [bake.heightTex, bake.maskTex, bake.lightTex]) t.dispose();
+  bake = null;
+  water = null;
+}
+
+/** Between holes: the hole card's loading bar while the next hole is built, then done. */
+function loadHole(index: number, done: () => void): void {
+  game.state = `loading`;
+  hud.show(false);
+  disposeWorld();
+  holeIndex = index;
+  course = buildCourse(HOLES[index]);
+  hole = course.hole;
+  rig.course = course;
+  const started = performance.now();
+  progress(0);
+  runSteps(loadSteps(), () => {
+    document.body.dataset.hole = String(hole.number);
+    document.body.dataset.holeLoadMs = String(Math.round(performance.now() - started));
+    done();
+  });
+}
+document.body.dataset.hole = String(hole.number);
 load();

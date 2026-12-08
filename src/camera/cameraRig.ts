@@ -5,6 +5,7 @@
 // looks at, and never with the ball out of frame.
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { pathLength, pointAlong } from '../game/aim';
 import type { Course, XYZ, XZ } from '../game/types';
 
 const C = CONFIG.camera;
@@ -19,7 +20,7 @@ export class CameraRig {
   look = new THREE.Vector3();
   t = 0;
   duration = 0;
-  fly!: { from: THREE.Vector3; to: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3 };
+  fly!: { path: XZ[]; length: number };
   ball: XYZ | undefined;
   yaw = 0;
   /** Putting: look down on the ball and the hole instead of from behind the ball (V). */
@@ -41,17 +42,36 @@ export class CameraRig {
     this.course = course;
   }
 
-  startFlyover(tee: XZ, pin: XZ, duration = C.flyoverTime): void {
+  /**
+   * The flyover: along the hole's centre line (tee, fairway, pin) from high behind the tee to
+   * lower behind the pin, looking ahead down the line, so a dogleg is flown round its corner.
+   * Longer holes take longer (flyoverPerMetre past flyoverBaseLength).
+   */
+  startFlyover(path: XZ[], duration?: number): void {
     this.mode = 'flyover';
     this.t = 0;
-    this.duration = duration;
-    const h = this.course.heightAt;
-    this.fly = {
-      from: new THREE.Vector3(tee.x, h(tee.x, tee.z) + C.flyoverStartUp, tee.z + C.flyoverBack),
-      to: new THREE.Vector3(pin.x, h(pin.x, pin.z) + C.flyoverEndUp, pin.z + C.flyoverBack),
-      lookFrom: new THREE.Vector3(pin.x, h(pin.x, pin.z), pin.z),
-      lookTo: new THREE.Vector3(pin.x, h(pin.x, pin.z), pin.z),
-    };
+    const length = pathLength(path);
+    this.duration = duration ?? C.flyoverTime + Math.max(0, length - C.flyoverBaseLength) * C.flyoverPerMetre;
+    this.fly = { path, length };
+  }
+
+  /** The flyover's camera and look point at s (0 to 1, eased). */
+  flyoverAt(s: number, pos: THREE.Vector3, look: THREE.Vector3): void {
+    const { path, length } = this.fly,
+      h = this.course.heightAt,
+      d = s * length,
+      at = pointAlong(path, d),
+      ahead = pointAlong(path, Math.min(length, d + C.flyoverLookAhead)),
+      // the way along the line here, smoothed over a stretch either side (round a corner)
+      a = pointAlong(path, Math.max(0, Math.min(d, length - C.flyoverTurn) - C.flyoverTurn)),
+      b = pointAlong(path, Math.min(length, Math.max(d, C.flyoverTurn) + C.flyoverTurn)),
+      dl = Math.hypot(b.x - a.x, b.z - a.z) || 1,
+      dx = (b.x - a.x) / dl,
+      dz = (b.z - a.z) / dl,
+      px = at.x - dx * C.flyoverBack,
+      pz = at.z - dz * C.flyoverBack;
+    pos.set(px, Math.max(h(px, pz), h(at.x, at.z)) + C.flyoverStartUp + (C.flyoverEndUp - C.flyoverStartUp) * s, pz);
+    look.set(ahead.x, h(ahead.x, ahead.z), ahead.z);
   }
 
   get flyoverDone(): boolean {
@@ -120,8 +140,7 @@ export class CameraRig {
     if (this.mode === 'flyover') {
       const f = Math.min(1, this.t / this.duration),
         s = f * f * (3 - 2 * f);
-      this.pos.lerpVectors(this.fly.from, this.fly.to, s);
-      this.look.lerpVectors(this.fly.lookFrom, this.fly.lookTo, s);
+      this.flyoverAt(s, this.pos, this.look);
     } else if (this.mode === 'address' || this.mode === 'putt') {
       this._addressTargets();
       this.pos.lerp(this.tPos, k);

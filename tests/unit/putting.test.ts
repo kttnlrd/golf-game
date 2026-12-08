@@ -10,7 +10,7 @@ import { pinPower, puttRange } from '../../src/game/putting';
 import { CONFIG } from '../../src/config';
 import { accuracySpread } from '../../src/game/clubs';
 import { buildCourse } from '../../src/game/course';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import { createPreview } from '../../src/game/preview';
 import { PreviewController } from '../../src/game/previewController';
 import { arrowLength, slopeArrows, slopeAt } from '../../src/game/slope';

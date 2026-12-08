@@ -1,5 +1,5 @@
 // Hole 1 as data: par 3, about 150 m, front-left bunker, pond right of the green.
-import type { Hole } from './types';
+import type { Hole } from '../types';
 
 export const HOLE_1: Hole = {
   number: 1,

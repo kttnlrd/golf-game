@@ -12,7 +12,7 @@
   <div id="hud" class="hidden">
     <!-- yardage card -->
     <div id="card" class="paper">
-      <div id="hole-badge"><span class="cap">Hole</span><span id="h-hole" class="num">1</span></div>
+      <div id="hole-badge"><span class="cap">Hole</span><span id="h-hole" class="num">1</span><span id="h-of" class="cap">of 3</span></div>
       <div id="card-body">
         <div class="row"><span id="h-dist" class="num big">150</span><span class="unit">m to pin</span></div>
         <div class="row small-caps"><span>Par <b id="h-par">3</b></span><span class="dot">·</span><span>Stroke <b id="h-stroke">1</b></span></div>
@@ -75,10 +75,10 @@
 
   <div id="title" class="overlay">
     <div class="paper sheet">
-      <div class="cap">The Practice Hole</div>
+      <div class="cap">The Three Holes</div>
       <h1>Golf</h1>
       <div class="rule"></div>
-      <div class="facts"><span><b class="num">1</b>Hole</span><span><b class="num">3</b>Par</span><span><b class="num">150</b>Metres</span></div>
+      <div class="facts"><span><b id="t-holes" class="num">3</b>Holes</span><span><b id="t-par" class="num">12</b>Par</span><span><b id="t-metres" class="num">960</b>Metres</span></div>
       <div id="difficulty" role="group" aria-label="Difficulty">
         <button id="diff-casual" class="seg" aria-pressed="true">Casual</button>
         <button id="diff-real" class="seg" aria-pressed="false">Real</button>
@@ -100,6 +100,15 @@
       </table>
       <p id="sc-result"></p>
       <button id="replay" class="primary">Play again</button>
+    </div>
+  </div>
+
+ <div id="hole-load" class="overlay hidden" role="status" aria-live="polite">
+    <div class="paper sheet">
+      <div id="hl-hole" class="cap">Hole 2</div>
+      <h2 id="hl-par">Par 4</h2>
+      <div class="bar"><i id="hl-bar"></i></div>
+      <span class="cap">Walking to the next tee</span>
     </div>
   </div>
 

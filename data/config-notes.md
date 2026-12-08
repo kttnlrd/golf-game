@@ -164,6 +164,10 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `flow.maxFrameDt`: the largest frame delta.
 - `flow.autoPutterFringe`: off the green by this many metres or less (measured out from the green's edge, on the line from its centre), on the fairway, tee or fringe, the auto club is the putter.
 
+## aim
+- `aim.pinReach`: the first aim is at the pin when it is within the club's carry times this; beyond, at the point on the hole's centre line one carry away (a dogleg's fairway, not across the corner).
+- `aim.step`: metres between the points tried along the centre line.
+
 ## drop
 After water (scope 3.2), the ball is dropped near where it last crossed into the hazard (`src/game/rules.ts`).
 - `drop.minRadius`: the first ring searched round the crossing point, in metres.
@@ -198,8 +202,10 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 
 ## camera
 - `camera.fov`, `camera.near`, `camera.far`: perspective camera.
-- `camera.flyoverTime`: hole flyover length (s).
-- `camera.flyoverStartUp`, `camera.flyoverEndUp`, `camera.flyoverBack`: flyover heights and offset.
+- `camera.flyoverTime`: hole flyover length (s) for a hole up to `flyoverBaseLength` metres; each metre beyond adds `flyoverPerMetre` seconds.
+- `camera.flyoverLookAhead`: the flyover looks this far ahead along the hole's centre line (tee, fairway, pin).
+- `camera.flyoverTurn`: the flyover's heading is the centre line's direction over this many metres either side, so it turns smoothly round a dogleg.
+- `camera.flyoverStartUp`, `camera.flyoverEndUp`, `camera.flyoverBack`: flyover heights above the ground and the distance behind the point on the centre line.
 - `camera.damping`: general follow damping.
 - `camera.addressBack`, `camera.addressUp`, `camera.addressLookAhead`, `camera.addressLookUp`: address view.
 - `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view, lower and closer than the original (2.1 m back, 0.8 m up, looking 5 m ahead; was 2.8, 1.3, 4).
@@ -212,7 +218,7 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `camera.riseMax`, `camera.risePerSpeed`: the chase camera rises above `chaseUp` by `risePerSpeed` metres per m/s of the ball's ground speed, up to `riseMax`, so long shots are seen from higher and the landing area stays in view.
 - `camera.lineSamples`, `camera.lineClearance`: the line from the ball to the camera is sampled at this many points; where the terrain comes within `lineClearance` metres of it (tapering to none at the ball), the camera is raised until it clears (no hill between the camera and the ball).
 - `camera.frameMargin`: the ball is kept within this fraction of the half field of view (the smaller of horizontal and vertical) from the centre; when the damped look lags further, it is turned toward the ball.
-- `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`, `camera.titleOrbitCentreZ`: title screen orbit.
+- `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`: title screen orbit round the middle of the first hole's tee and pin.
 
 ## render
 - `render.maxPixelRatio`: device pixel ratio cap.
@@ -261,6 +267,7 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `forest.trunkRadius`, `forest.trunkHeight`: trunk collider.
 - `forest.pineCanopyY`, `forest.pineCanopyRadius`, `forest.roundCanopyY`, `forest.roundCanopyRadius`: canopy colliders.
 - `forest.meshSeedOffset`: rng seed offset for the tree meshes.
+- `forest.clusterFairwayClearance`, `forest.clusterBunkerClearance`, `forest.clusterSpacing`: a hole's placed clumps (`forest.clusters` in its data, e.g. a dogleg's corner): metres off the fairway's edge, multiples of a bunker's radii, and metres between trees. A hole's data can also set its own tree `count` and turn the hole-1 thinning (`thinRight`) off.
 - `forest.nearDistance`: within this, trees draw as meshes rather than billboards.
 
 ## grass

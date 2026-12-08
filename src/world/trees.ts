@@ -95,6 +95,8 @@ export interface SwayUniforms {
 export interface Trees {
   group: THREE.Group;
   update(t: number, wind: XZ, camera?: THREE.Camera): void;
+  /** Frees the GPU side: geometries, materials and the billboards' render targets. */
+  dispose(): void;
 }
 
 export function createTrees(course: Course, renderer: THREE.WebGLRenderer): Trees {
@@ -157,6 +159,17 @@ uniform vec2 uWindDir;`,
     cam = new THREE.Vector2();
   return {
     group,
+    dispose() {
+      for (const k of kinds) {
+        k.mesh.geometry.dispose();
+        k.mesh.dispose();
+        k.bill.mesh.geometry.dispose();
+        (k.bill.mesh.material as THREE.Material).dispose();
+        k.bill.mesh.dispose();
+        k.bill.target.dispose();
+      }
+      material.dispose();
+    },
     update(t, wind, camera) {
       sway.uTime.value = t;
       const speed = Math.hypot(wind.x, wind.z);
@@ -198,7 +211,7 @@ function createBillboards(
   _material: THREE.Material,
   sway: SwayUniforms,
   count: number,
-): { mesh: THREE.InstancedMesh } {
+): { mesh: THREE.InstancedMesh; target: THREE.WebGLRenderTarget } {
   geo.computeBoundingBox();
   const box = geo.boundingBox!,
     w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 1.05,
@@ -209,7 +222,8 @@ function createBillboards(
   const sun = new THREE.DirectionalLight(`#fff4e0`, 2.6);
   sun.position.set(0.4, 0.8, 1);
   scene.add(sun);
-  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
+  const shotMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  scene.add(new THREE.Mesh(geo, shotMaterial));
   const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, 0.1, 100);
   cam.position.set(0, 0, 50);
   const prevTarget = renderer.getRenderTarget(),
@@ -220,6 +234,7 @@ function createBillboards(
   renderer.render(scene, cam);
   renderer.setRenderTarget(prevTarget);
   renderer.setClearAlpha(prevAlpha);
+  shotMaterial.dispose();
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uMap: { value: null }, uSize: { value: new THREE.Vector2(w, h) } }]),
     fog: true,
@@ -257,5 +272,5 @@ function createBillboards(
   Object.assign(material.uniforms, { uTime: sway.uTime, uWindStr: sway.uWindStr, uWindDir: sway.uWindDir });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), material, count);
   mesh.frustumCulled = false;
-  return { mesh };
+  return { mesh, target };
 }

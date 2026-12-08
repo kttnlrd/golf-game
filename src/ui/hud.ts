@@ -32,7 +32,7 @@ const ACC = CONFIG.accuracy;
 
 export interface Hud {
   show(on: boolean): void;
-  setInfo(info: { hole: number; par: number; stroke: number; dist: number; lie: Surface }): void;
+  setInfo(info: { hole: number; holes: number; par: number; stroke: number; dist: number; lie: Surface }): void;
   setWind(angle: number, kmh: number): void;
   setClub(club: Club): void;
   /** The sound button shows sound on or off. */
@@ -52,8 +52,13 @@ export interface Hud {
     },
   ): void;
   banner(text: string, seconds?: number): void;
-  scorecard(on: boolean, card?: { par?: number; score?: number; result?: string }): void;
+  scorecard(on: boolean, card?: { par?: number; score?: number; result?: string; last?: boolean }): void;
+  /** The card shown while the next hole is built: its number, par and the progress (0 to 1);
+   * null hides it. */
+  holeLoading(info: { number: number; par: number; progress: number } | null): void;
   title(on: boolean): void;
+  /** The title card's facts: holes, total par, total metres. */
+  courseFacts(holes: number, par: number, metres: number): void;
   /** The title card's difficulty chooser shows the choice. */
   setDifficulty(d: Difficulty): void;
   /** The title's loading bar: progress 0 to 1 (hidden at 1); waiting: Tee off was pressed. */
@@ -92,6 +97,7 @@ export function createHud(): Hud {
     button = $(`swing-btn`),
     el = {
       hole: $(`h-hole`),
+      holes: $(`h-of`),
       par: $(`h-par`),
       stroke: $(`h-stroke`),
       dist: $(`h-dist`),
@@ -116,8 +122,9 @@ export function createHud(): Hud {
     show(on) {
       $(`hud`).classList.toggle(`hidden`, !on);
     },
-    setInfo({ hole, par, stroke, dist, lie }) {
+    setInfo({ hole, holes, par, stroke, dist, lie }) {
       setText(el.hole, String(hole));
+      setText(el.holes, `of ${holes}`);
       setText(el.par, String(par));
       setText(el.stroke, String(stroke));
       // the shown distance: tenths under 10 m, whole metres beyond
@@ -257,18 +264,31 @@ export function createHud(): Hud {
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => b.classList.add(`hidden`), seconds * 1e3);
     },
-    scorecard(on, { par, score, result } = {}) {
+    scorecard(on, { par, score, result, last } = {}) {
       $(`scorecard`).classList.toggle(`hidden`, !on);
       if (on) {
         $(`sc-par`).textContent = $(`sc-par-t`).textContent = String(par);
         $(`sc-score`).textContent = $(`sc-score-t`).textContent = String(score);
         $(`sc-result`).textContent = String(result);
+        $(`replay`).textContent = last ? `Play again` : `Next hole`;
       }
+    },
+    holeLoading(info) {
+      $(`hole-load`).classList.toggle(`hidden`, !info);
+      if (!info) return;
+      setText($(`hl-hole`), `Hole ${info.number}`);
+      setText($(`hl-par`), `Par ${info.par}`);
+      $(`hl-bar`).style.width = `${Math.round(info.progress * 100)}%`;
     },
     setDifficulty(d) {
       $(`diff-casual`).setAttribute(`aria-pressed`, String(d === `casual`));
       $(`diff-real`).setAttribute(`aria-pressed`, String(d === `real`));
       setText($(`diff-note`), d === `casual` ? `Big cup, gimmes, one-press putts` : `Real cup, no gimmes, accuracy tap on putts`);
+    },
+    courseFacts(holes, par, metres) {
+      setText($(`t-holes`), String(holes));
+      setText($(`t-par`), String(par));
+      setText($(`t-metres`), String(Math.round(metres / 10) * 10));
     },
     title(on) {
       $(`title`).classList.toggle(`hidden`, !on);

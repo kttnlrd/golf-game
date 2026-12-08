@@ -6,7 +6,7 @@ import { CONFIG } from '../../src/config';
 import { BallSim, BALL_RADIUS } from '../../src/game/ball';
 import { CLUBS, allowedClubs, autoClubIndex, shotParams, stepClub } from '../../src/game/clubs';
 import { buildCourse } from '../../src/game/course';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import { ellipseEdgeDistance } from '../../src/game/math';
 import { mulberry32 } from '../../src/game/rng';
 import { dropAllowed, waterDrop } from '../../src/game/rules';

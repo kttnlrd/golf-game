@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildCourse } from '../../src/game/course';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import { bakeSurfaces } from '../../src/render/bake';
 import { GrassCoverage, visibleTiles, type TileCounts, type TileLayer } from '../../src/world/grassTiles';
 

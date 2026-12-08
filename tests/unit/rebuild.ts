@@ -2,7 +2,7 @@
 import { AIR_DENSITY, BallSim, SURFACES, captureSpeed, dragCoefficient, liftCoefficient } from '../../src/game/ball';
 import { CLUBS, accuracyFromMarker, accuracySpread, shotParams } from '../../src/game/clubs';
 import { buildCourse } from '../../src/game/course';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import { SwingMeter, gradeMarker } from '../../src/game/meter';
 import { createPreview, resamplePath } from '../../src/game/preview';
 import { mulberry32 } from '../../src/game/rng';

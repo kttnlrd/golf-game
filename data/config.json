@@ -133,6 +133,10 @@
     "maxFrameDt": 0.1,
     "autoPutterFringe": 2.5
   },
+  "aim": {
+    "pinReach": 1.15,
+    "step": 2
+  },
   "drop": {
     "minRadius": 1,
     "maxRadius": 25,
@@ -172,6 +176,10 @@
     "flyoverStartUp": 35,
     "flyoverEndUp": 18,
     "flyoverBack": 30,
+    "flyoverLookAhead": 150,
+    "flyoverTurn": 40,
+    "flyoverBaseLength": 150,
+    "flyoverPerMetre": 0.006,
     "damping": 5,
     "addressBack": 4.2,
     "addressUp": 1.9,
@@ -198,8 +206,7 @@
     "frameMargin": 0.75,
     "titleOrbitRadius": 110,
     "titleOrbitHeight": 26,
-    "titleOrbitSpeed": 0.05,
-    "titleOrbitCentreZ": -75
+    "titleOrbitSpeed": 0.05
   },
   "render": {
     "maxPixelRatio": 2,
@@ -301,6 +308,9 @@
     "roundCanopyY": 4,
     "roundCanopyRadius": 2.3,
     "meshSeedOffset": 99,
+    "clusterFairwayClearance": 2,
+    "clusterBunkerClearance": 1.4,
+    "clusterSpacing": 3.2,
     "nearDistance": 75
   },
   "grass": {

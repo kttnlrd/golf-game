@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildCourse } from '../../src/game/course';
-import { HOLE_1 } from '../../src/game/hole1';
+import { HOLE_1 } from '../../src/game/holes/hole1';
 import { ellipseDist } from '../../src/game/math';
 import { SURFACE_CODES, bakeSteps, bakeSurfaces, gridHeight } from '../../src/render/bake';
 import { createTerrain } from '../../src/world/terrain';

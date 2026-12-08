@@ -9,6 +9,9 @@ import type { Course, Hole, Surface, Tree } from './types';
 const T = CONFIG.terrain;
 const F = CONFIG.forest;
 
+/** The water level of a hole with no pond: far below any ground. */
+export const NO_WATER_Y = -1000;
+
 export function buildCourse(hole: Hole): Course {
   const rng = mulberry32(hole.seed),
     noiseA = createNoise2D(rng),
@@ -24,11 +27,13 @@ export function buildCourse(hole: Hole): Course {
     teeHeight = baseHeight(teeBox.x, teeBox.z) + T.teeRaise,
     green = hole.green,
     greenHeight = baseHeight(green.x, green.z) + T.greenRaise,
-    waterY = baseHeight(hole.water.x, hole.water.z) - T.waterDrop,
+    // a hole with no pond: its water level far below the ground and its distance infinite,
+    // so the bank, the bed and the splash never apply
+    waterY = hole.water ? baseHeight(hole.water.x, hole.water.z) - T.waterDrop : NO_WATER_Y,
     // the ellipses' rotations worked out once (the same numbers as ellipseDist)
     greenDist = ellipseDistFn(green),
     bunkerDists = hole.bunkers.map(ellipseDistFn),
-    waterDist = ellipseDistFn(hole.water),
+    waterDist = hole.water ? ellipseDistFn(hole.water) : () => Infinity,
     // the putting surface (scope 3.1): a gentle plane tilted up toward the back of the green
     // (along the approach, from the last fairway point to the pin), laid over the ground last
     // so the pond's bank no longer tilts it; bunkers and the pond's edge keep their shape
@@ -36,7 +41,7 @@ export function buildCourse(hole: Hole): Course {
     approachLen = Math.hypot(hole.pin.x - approach.x, hole.pin.z - approach.z) || 1,
     ux = (hole.pin.x - approach.x) / approachLen,
     uz = (hole.pin.z - approach.z) / approachLen,
-    greenTop = Math.max(greenHeight, waterY + T.bankHeight + T.bankRise),
+    greenTop = hole.water ? Math.max(greenHeight, waterY + T.bankHeight + T.bankRise) : greenHeight,
     greenSlope = hole.greenSlope;
 
   function heightAt(x: number, z: number): number {
@@ -108,40 +113,67 @@ export function buildCourse(hole: Hole): Course {
   }
 
   const corridorDist = (x: number, z: number): number => polylineDist(corridor, x, z),
-    trees: Tree[] = [];
+    trees: Tree[] = [],
+    forest = hole.forest ?? {},
+    count = forest.count ?? F.count,
+    thinRight = forest.thinRight ?? true,
+    pondDist = (x: number, z: number): number => (hole.water ? ellipseDist(hole.water, x, z) : Infinity);
+  /** A tree at (x, z) with the next numbers from rand: scale, kind, turn. */
+  const plant = (rand: () => number, x: number, z: number): void => {
+    const s = F.minScale + rand() * F.scaleRange,
+      kind = rand() < F.pineChance ? 'pine' : 'round',
+      y = heightAt(x, z);
+    trees.push({
+      x,
+      z,
+      y,
+      s,
+      kind,
+      rot: rand() * Math.PI * 2,
+      trunkRadius: F.trunkRadius * s,
+      trunkHeight: F.trunkHeight * s,
+      canopy:
+        kind === 'pine'
+          ? { y: y + F.pineCanopyY * s, radius: F.pineCanopyRadius * s }
+          : { y: y + F.roundCanopyY * s, radius: F.roundCanopyRadius * s },
+    });
+  };
   {
     const rand = mulberry32(hole.seed + F.seedOffset),
-      b = hole.bounds;
+      b = hole.bounds,
+      attempts = Math.max(F.attempts, Math.round((F.attempts * count) / F.count));
     let tries = 0;
-    for (; trees.length < F.count && tries++ < F.attempts; ) {
+    for (; trees.length < count && tries++ < attempts; ) {
       const x = b.minX - F.spreadX + rand() * (b.maxX - b.minX + F.extraX),
         z = b.minZ - F.spreadZ + rand() * (b.maxZ - b.minZ + F.extraZ);
       if (
         corridorDist(x, z) < hole.fairway.halfWidth + F.fairwayClearance ||
         ellipseDist(green, x, z) < F.greenClearance ||
-        ellipseDist(hole.water, x, z) < F.waterClearance ||
+        pondDist(x, z) < F.waterClearance ||
         Math.hypot(x - hole.tee.x, z - hole.tee.z) < F.teeClearance ||
-        (x > F.thinRightX && z > hole.pin.z - F.thinBehindPin && rand() < F.thinChance)
+        (thinRight && x > F.thinRightX && z > hole.pin.z - F.thinBehindPin && rand() < F.thinChance)
       )
         continue;
-      const s = F.minScale + rand() * F.scaleRange,
-        kind = rand() < F.pineChance ? 'pine' : 'round',
-        y = heightAt(x, z);
-      trees.push({
-        x,
-        z,
-        y,
-        s,
-        kind,
-        rot: rand() * Math.PI * 2,
-        trunkRadius: F.trunkRadius * s,
-        trunkHeight: F.trunkHeight * s,
-        canopy:
-          kind === 'pine'
-            ? { y: y + F.pineCanopyY * s, radius: F.pineCanopyRadius * s }
-            : { y: y + F.roundCanopyY * s, radius: F.roundCanopyRadius * s },
-      });
+      plant(rand, x, z);
     }
+    // clumps placed on purpose (a dogleg's corner), off the fairway, bunkers, green and water
+    for (const c of forest.clusters ?? [])
+      for (let k = 0, tries = 0; k < c.n && tries++ < c.n * 40; ) {
+        const a = rand() * Math.PI * 2,
+          r = c.r * Math.sqrt(rand()),
+          x = c.x + Math.cos(a) * r,
+          z = c.z + Math.sin(a) * r;
+        if (
+          polylineDist(hole.fairway.points, x, z) < hole.fairway.halfWidth + F.clusterFairwayClearance ||
+          ellipseDist(green, x, z) < F.greenClearance ||
+          pondDist(x, z) < F.waterClearance ||
+          hole.bunkers.some(e => ellipseDist(e, x, z) < F.clusterBunkerClearance) ||
+          trees.some(t => Math.hypot(t.x - x, t.z - z) < F.clusterSpacing)
+        )
+          continue;
+        plant(rand, x, z);
+        k++;
+      }
   }
 
   return { hole, heightAt, surfaceAt, waterAt, waterY, corridorDist, trees, seed: hole.seed };

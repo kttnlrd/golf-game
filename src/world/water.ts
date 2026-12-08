@@ -10,8 +10,11 @@ export interface Water {
   update(t: number, wind: XZ): void;
 }
 
-export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): Water {
-  const pond = course.hole.water,
+/** The pond's water, or null for a hole with no pond. */
+export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): Water | null {
+  const pond = course.hole.water;
+  if (!pond) return null;
+  const
     half = Math.max(pond.rx, pond.rz) * 1.6,
     geo = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1).rotateX(-Math.PI / 2),
     uniforms = THREE.UniformsUtils.merge([
