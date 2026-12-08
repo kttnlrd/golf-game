@@ -227,3 +227,18 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `grass.centreAhead`: how far ahead of the camera the grass patch is centred.
 - `grass.tilesPerSide`: each grass layer's square is cut into this many tiles a side; only tiles in view, inside the fade circle and over ground that grows grass are drawn.
 - `grass.coverageCell`: metres per cell of the coarse map of where grass grows (green, sand and water grow none), which tiles are checked against.
+
+## audio
+All sounds are synthesised (src/audio/sound.ts); these are their loudness (0 to 1, before `master`).
+- `audio.master`: the overall volume (mute sets it to 0).
+- `audio.strike`: a club striking the ball at full power; it falls to 30% at no power.
+- `audio.putt`: the putter's tap at full strength.
+- `audio.land`: the ball landing or bouncing at 20 m/s or more; quieter below.
+- `audio.tree`: the ball hitting a tree.
+- `audio.cup`: the ball dropping into the cup.
+- `audio.splash`: the ball going into the water.
+- `audio.wind`: the wind's hiss at full wind; a quarter of it in still air.
+- `audio.windCutoffHz`: the wind's low-pass filter frequency.
+- `audio.windFullMs`: the wind speed (m/s) at which the hiss is at full volume.
+- `audio.birds`: a bird's chirps.
+- `audio.birdGapMin`, `audio.birdGapMax`: seconds between birds (random in between).

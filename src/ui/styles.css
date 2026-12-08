@@ -201,6 +201,34 @@ button.ghost:active {
   margin-right: 4px;
   font-size: 18px;
 }
+#mute {
+  top: calc(max(12px, env(safe-area-inset-top)) + 100px);
+  left: max(12px, env(safe-area-inset-left));
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  position: absolute;
+}
+#mute svg {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#mute .spk {
+  fill: var(--ink);
+}
+#mute .cross,
+#mute.off .waves {
+  display: none;
+}
+#mute.off .cross {
+  display: inline;
+}
 #map {
   top: calc(max(12px, env(safe-area-inset-top)) + 100px);
   right: max(12px, env(safe-area-inset-right));
@@ -556,6 +584,9 @@ button.round {
   z-index: 20;
 }
 @media (height<=500px) {
+  #mute {
+    top: calc(max(12px, env(safe-area-inset-top)) + 84px);
+  }
   .sheet {
     padding: 16px 32px 18px;
   }

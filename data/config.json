@@ -276,5 +276,20 @@
     "centreAhead": 10,
     "tilesPerSide": 14,
     "coverageCell": 2
+  },
+  "audio": {
+    "master": 0.8,
+    "strike": 0.9,
+    "putt": 0.6,
+    "land": 0.5,
+    "tree": 0.4,
+    "cup": 0.6,
+    "splash": 0.6,
+    "wind": 0.06,
+    "windCutoffHz": 380,
+    "windFullMs": 5,
+    "birds": 0.035,
+    "birdGapMin": 4,
+    "birdGapMax": 11
   }
 }

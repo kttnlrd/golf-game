@@ -28,6 +28,11 @@
       <div><span id="wind-speed" class="num">0</span><span class="unit">km/h</span></div>
     </div>
 
+    <!-- sound on/off (M) -->
+    <button id="mute" class="paper" aria-label="Sound" aria-pressed="true" title="Sound (M)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z" /><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /><path class="cross" d="M16 9l6 6M22 9l-6 6" /></svg>
+    </button>
+
     <!-- minimap -->
     <div id="map" class="paper"><canvas id="minimap"></canvas></div>
 
@@ -58,7 +63,7 @@
       <button id="aim-right" class="ghost round" aria-label="Aim right">&#x21BB;</button>
     </div>
 
-    <div id="keys" class="unit">Hold Space to power, release, tap Space for accuracy &nbsp;·&nbsp; ← → or drag to aim &nbsp;·&nbsp; ↑ ↓ club</div>
+    <div id="keys" class="unit">Hold Space to power, release, tap Space for accuracy &nbsp;·&nbsp; ← → or drag to aim &nbsp;·&nbsp; ↑ ↓ club &nbsp;·&nbsp; M sound</div>
   </div>
 
   <div id="banner" class="hidden"></div>
@@ -71,7 +76,7 @@
       <div class="facts"><span><b class="num">1</b>Hole</span><span><b class="num">3</b>Par</span><span><b class="num">150</b>Metres</span></div>
       <div id="loading" role="status" aria-live="polite"><div class="bar"><i id="load-bar"></i></div><span id="load-text" class="cap">Loading the course</span></div>
       <button id="play" class="primary">Tee off</button>
-      <p id="title-keys" class="unit">Enter tee off · hold Space power, release, tap Space accuracy · ← → aim · ↑ ↓ club</p>
+      <p id="title-keys" class="unit">Enter tee off · hold Space power, release, tap Space accuracy · ← → aim · ↑ ↓ club · M sound</p>
     </div>
   </div>
 

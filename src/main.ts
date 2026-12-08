@@ -1,6 +1,7 @@
 // Boot, renderer, scene and the game loop: title, flyover, address, downswing, flight,
 // settle, holed, card. The rules are in game/; the world's parts in world/, the camera in
 // camera/, the golfer and input in player/, the HUD and minimap in ui/.
+import { createSound } from './audio/sound';
 import './ui/styles.css';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -251,6 +252,7 @@ function strike(): void {
     shot = shotParams({ clubId: club().id, power, accuracy, lie: game.lie, aimYaw: game.yaw });
   shotHistory.push({ x: ballPos().x, z: ballPos().z });
   ball.launch(shot);
+  sound.strike(power, putting());
   grass.clearPermanent();
   grass.press(ballPos().x, ballPos().z, 0.5, 1.2, 0.6);
   lastPress = null;
@@ -307,7 +309,13 @@ function drawPreview(time: number): void {
 let lastPress: XZ | null = null;
 
 function onBallEvent(type: BallEvent, data: BallEventData): void {
-  if (type === `holed`) hud.banner(`In the hole!`, 1.5);
+  if (type === `holed`) {
+    hud.banner(`In the hole!`, 1.5);
+    sound.cup();
+  }
+  if (type === `water`) sound.splash();
+  if (type === `tree`) sound.tree();
+  if ((type === `land` || type === `bounce`) && data) sound.land(data.surface, data.speed ?? 0);
   if (type === `lipout`) hud.banner(`Lip out!`, 1.2);
   if (data) {
     if (type === `land` || type === `bounce`) {
@@ -356,6 +364,9 @@ function endShot(): void {
   }
 }
 
+// ---- Sound ------------------------------------------------------------------------------
+const sound = createSound();
+
 // ---- Input ------------------------------------------------------------------------------
 const input = bindInput(canvas, hud, {
   press,
@@ -373,7 +384,14 @@ const input = bindInput(canvas, hud, {
   aimBy: r => {
     game.yaw += r;
   },
+  toggleMute: () => {
+    sound.start();
+    sound.setMuted(!sound.muted);
+    hud.setMuted(sound.muted);
+  },
+  gesture: () => sound.start(),
 });
+hud.setMuted(sound.muted);
 
 function resize(): void {
   const w = window.innerWidth,
@@ -513,6 +531,7 @@ function frame(): void {
   grass.update(time, game.wind, camera);
   trees.update(time, game.wind, camera);
   water.update(time, game.wind);
+  sound.update(game.wind);
   terrain.userData.update(time);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

@@ -33,6 +33,8 @@ export interface Hud {
   setInfo(info: { hole: number; par: number; stroke: number; dist: number; lie: Surface }): void;
   setWind(angle: number, kmh: number): void;
   setClub(club: Club): void;
+  /** The sound button shows sound on or off. */
+  setMuted(muted: boolean): void;
   setSwing(
     meter: SwingMeter,
     opts: { carry: number | null; feel: { word: string; cls: string } | null; putting: boolean; holding: boolean },
@@ -112,6 +114,12 @@ export function createHud(): Hud {
         lastKmh = k;
         el.speed.textContent = String(k);
       }
+    },
+    setMuted(muted) {
+      const b = $(`mute`);
+      b.classList.toggle(`off`, muted);
+      b.setAttribute(`aria-pressed`, String(!muted));
+      b.setAttribute(`aria-label`, muted ? `Sound off` : `Sound on`);
     },
     setClub(club) {
       setText(el.clubName, club.name);

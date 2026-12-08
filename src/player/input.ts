@@ -20,6 +20,10 @@ export interface InputActions {
   canDragAim(): boolean;
   /** Turns the aim by radians (drag). */
   aimBy(radians: number): void;
+  /** M or the sound button: sound on or off. */
+  toggleMute(): void;
+  /** Any gesture (key, click, tap): the sound may start. */
+  gesture(): void;
 }
 
 export interface Input {
@@ -93,7 +97,11 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
   document.getElementById(`replay`)!.addEventListener(`click`, act.start);
 
+  // a gesture lets the sound start (a touch's pointerdown is not one; its pointerup is)
+  window.addEventListener(`pointerup`, () => act.gesture());
   window.addEventListener(`keydown`, e => {
+    act.gesture();
+    if (e.code === `KeyM` && !e.repeat) act.toggleMute();
     // Enter or Space on the title or the scorecard: Tee off / Play again
     if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart()) {
       e.preventDefault();
@@ -108,6 +116,11 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     if (e.code === `ArrowUp` && !e.repeat) act.changeClub(-1);
     if (e.code === `ArrowDown` && !e.repeat) act.changeClub(1);
     input.keys[e.code] = true;
+  });
+  // the sound button; it lets go of the focus so Space after it swings, not clicks it again
+  document.getElementById(`mute`)?.addEventListener(`click`, e => {
+    act.toggleMute();
+    (e.currentTarget as HTMLElement).blur();
   });
   window.addEventListener(`keyup`, e => {
     input.keys[e.code] = false;
