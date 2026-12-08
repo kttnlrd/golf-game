@@ -16,6 +16,9 @@
 //   ball at rest──▶ flight (played on with no stroke; from settle the shot simply goes on)
 //   Arcade (the walk branch): settle ──▶ roam ──▶ address (the player walks the golfer to the
 //   ball himself, instead of the walk)
+//   Arcade (enemies): walk | roam ──an enemy in reach──▶ combat ──none left in reach──▶ walk | roam |
+//   address;  combat ──a blast knocks the ball──▶ flight;  walk | roam | combat ──a club broke
+//   (no putter)──▶ runOver
 
 /** Every state of the round. */
 export type FlowState =
@@ -56,7 +59,9 @@ export type FlowState =
   /** Arcade: the run is over (the bank empty, or no putter). */
   | 'runOver'
   /** Arcade: the run won (hole 9 finished with strokes left). */
-  | 'runWon';
+  | 'runWon'
+  /** Arcade: an enemy is in reach on the walk; the swing is an attack. */
+  | 'combat';
 
 export const FLOW_STATES: readonly FlowState[] = [
   'title',
@@ -78,6 +83,7 @@ export const FLOW_STATES: readonly FlowState[] = [
   'shop',
   'runOver',
   'runWon',
+  'combat',
 ];
 
 /** The transitions the round makes, before the hole jumps are added. */
@@ -94,8 +100,8 @@ const ROUND: Readonly<Record<FlowState, readonly FlowState[]>> = {
   rolling: ['flight', 'settle'],
   // the next shot (walking there unless already there), or the cup
   settle: ['walk', 'roam', 'address', 'holed', 'runOver', 'flight'],
-  walk: ['address', 'flight'],
-  roam: ['address', 'flight'],
+  walk: ['address', 'flight', 'combat', 'runOver'],
+  roam: ['address', 'flight', 'combat', 'runOver'],
   // a shot too short to replay goes straight to the card
   holed: ['replay', 'card', 'finished'],
   replay: ['card', 'finished'],
@@ -106,6 +112,7 @@ const ROUND: Readonly<Record<FlowState, readonly FlowState[]>> = {
   shop: ['loading'],
   runOver: ['loading'],
   runWon: ['loading'],
+  combat: ['walk', 'roam', 'address', 'flight', 'runOver'],
 };
 
 /** The transitions allowed out of each state: the round's, and from any state but loading a

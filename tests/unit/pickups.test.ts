@@ -132,6 +132,11 @@ function arcadeSession(seed: number): Session {
   // the run's hole is built behind the loading card (no views in Node)
   if (s.state === 'loading') s.worldReady();
   while (s.state === 'flyover') s.pressSwing(), s.update(STEP);
+  // the walk on its own: no enemies to fight on the way (arcadeEnemies.test.ts has them)
+  const live = s.hazards!.entities.live;
+  live.splice(0, live.length, ...live.filter(l => l.def.type !== 'enemy_spawn'));
+  // (nor any the pace would bring)
+  (s as unknown as { director: { spawned: number } }).director.spawned = 99;
   return s;
 }
 

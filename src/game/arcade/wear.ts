@@ -24,6 +24,8 @@ export interface WearContext {
   mishit?: boolean;
   /** The snap's random draw (default: never snaps). */
   rng?: Rng;
+  /** A factor on the cost (default 1): a perfect hit on an enemy costs half. */
+  scale?: number;
 }
 
 export interface WearOutcome {
@@ -42,7 +44,7 @@ export interface WearOutcome {
 /** Wears a club for a cause: the new club (the old one is not changed) and what happened. */
 export function wear(club: OwnedClub, cause: WearCause, ctx: WearContext = {}): WearOutcome {
   const st = ctx.stats ?? BASE_STATS,
-    cost = Math.max(0, (IT.wear[cause] + (SWINGS.has(cause) ? st.wearAdd : 0)) * st.wear),
+    cost = Math.max(0, (IT.wear[cause] + (SWINGS.has(cause) ? st.wearAdd : 0)) * st.wear * (ctx.scale ?? 1)),
     before = club.durability,
     mishit = cause === `mishit` || !!ctx.mishit;
   let durability = Math.max(0, Math.round((before - cost) * 10) / 10),
@@ -65,11 +67,11 @@ export function wear(club: OwnedClub, cause: WearCause, ctx: WearContext = {}): 
 
 /** Wears the club in a bag slot within a run: its stats, the run's snap draw; a broken club
  * leaves the bag, and a run with no putter left is over. */
-export function wearInRun(r0: RunState, slot: number, cause: WearCause, opts: { mishit?: boolean } = {}): { run: RunState; outcome: WearOutcome | null } {
+export function wearInRun(r0: RunState, slot: number, cause: WearCause, opts: { mishit?: boolean; scale?: number } = {}): { run: RunState; outcome: WearOutcome | null } {
   const owned = r0.bag[slot];
   if (!owned) return { run: r0, outcome: null };
   const r = cloneRun(r0),
-    outcome = wear(owned, cause, { stats: clubStats(r, owned), mishit: opts.mishit, rng: runRng(r, `snap`) });
+    outcome = wear(owned, cause, { stats: clubStats(r, owned), mishit: opts.mishit, rng: runRng(r, `snap`), scale: opts.scale });
   if (outcome.broke) r.bag.splice(slot, 1);
   else r.bag[slot] = outcome.club;
   return { run: checkPutter(r), outcome };

@@ -4,6 +4,7 @@
 import raw1 from '../../../data/arcade-test/arcade-test-1.json';
 import raw2 from '../../../data/arcade-test/arcade-test-2.json';
 import raw3 from '../../../data/arcade-test/arcade-test-3.json';
+import raw4 from '../../../data/arcade-test/arcade-test-4.json';
 import type { GreenModifierKind } from '../sillyGreens';
 import type { Hole } from '../types';
 import { parseHole } from './validate';
@@ -12,6 +13,8 @@ export const ARCADE_TEST_HOLES: readonly Hole[] = [
   parseHole(raw1, 'data/arcade-test/arcade-test-1.json'),
   parseHole(raw2, 'data/arcade-test/arcade-test-2.json'),
   parseHole(raw3, 'data/arcade-test/arcade-test-3.json'),
+  // the enemies' test hole (the enemies branch): one of each kind
+  parseHole(raw4, 'data/arcade-test/arcade-test-4.json'),
 ];
 
 /** The test course for ?hole=test<n>, its first hole's index, each green swapped for `green`

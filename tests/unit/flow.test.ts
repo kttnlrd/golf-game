@@ -148,7 +148,7 @@ describe('the HUD by state', () => {
     const want: Record<FlowState, string> = {
       title: 'other', flyover: 'flyover', address: 'address', swing: 'address', downswing: 'other', flight: 'other',
       rolling: 'other', settle: 'other', holed: 'other', walk: 'walk', roam: 'roam', replay: 'other', card: 'other', finished: 'other', loading: 'other',
-      draft: 'other', shop: 'other', runOver: 'other', runWon: 'other',
+      draft: 'other', shop: 'other', runOver: 'other', runWon: 'other', combat: 'combat',
     };
     for (const s of FLOW_STATES) expect(hintState(s)).toBe(want[s]);
     expect(keyHints(hintState('swing'), false, false)).toContain('tap Space for accuracy');

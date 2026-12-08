@@ -32,8 +32,9 @@ export function snapshot(s: Session): Record<string, unknown> {
     time: r(s.time),
     // Arcade: the run (design/arcade-contracts.md RunState), null outside a run
     run: s.runSnapshot(),
-    // Arcade: the hole's entities and its silly green (entities, greenModifier, arcadeTime)
-    ...(s.hazards ? s.hazards.snapshot() : {}),
+    // Arcade: the hole's entities (the enemies' bodies among them) and its silly green
+    // (entities, greenModifier, arcadeTime); the fight and the mower's cuts
+    ...(s.hazards ? { ...s.hazards.snapshot(), ...s.enemySnapshot() } : {}),
     // Arcade (the walk branch): the golfer, the free walk, the pace, the bag; the split balls
     ...(s.rules.difficulty === `arcade` ? walkSnapshot(s, r) : {}),
   };
@@ -50,6 +51,9 @@ function walkSnapshot(s: Session, r: (v: number) => number): Record<string, unkn
     golfer: { x: r(g.x), z: r(g.z), heading: r(g.heading), speed: r(g.speed), state: g.state },
     roam: m ? { x: r(m.x), z: r(m.z), heading: r(m.heading), camYaw: r(m.camYaw), running: m.running, auto: !!m.auto, knocked: !!m.knock, near: s.nearBall } : null,
     pace: { t: r(s.paceT), pressure: r(s.pressure) },
+    // (the enemies' names for the same: one clock, one pressure)
+    pressure: r(s.pressure),
+    holeTime: r(s.paceT),
     inventory: run
       ? { balls: { ...run.balls }, activeBall: run.activeBall, bag: run.bag.map(c => ({ itemId: c.itemId, durability: r(c.durability), upgrades: [...c.upgrades] })), upgrades: [...run.upgrades], repairWaiting: s.repairWaiting }
       : null,

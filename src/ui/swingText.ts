@@ -36,6 +36,13 @@ export function swingText({ flow, meter, power, putting, putt, feel, nearBall }:
   // Arcade's free walk: at the ball the button addresses it, else it walks there
   if (flow === `roam`) return nearBall ? { step: -1, label: `Address`, prompt: `At the ball`, cls: `` } : { step: -1, label: `To ball`, prompt: `Walk to the ball`, cls: `` };
   if (flow === `flyover`) return { step: -1, label: `Skip`, prompt: `Flyover · press to skip`, cls: `` };
+  // Arcade: a fight on the walk: the meter is the attack (wind-up, then the hit's timing)
+  if (flow === `combat`) {
+    if (meter === `idle`) return { step: 0, label: `Attack`, prompt: `Enemy! Hold to wind up`, cls: `` };
+    if (meter === `power`) return { step: 0, label: `Release`, prompt: `Release to swing`, cls: `` };
+    if (meter === `accuracy`) return { step: 1, label: `Tap`, prompt: `Tap on the green dot to hit`, cls: `` };
+    return { step: 2, label: `·`, prompt: feel ? feel.word : ``, cls: feel ? feel.cls : `` };
+  }
   if (meter === `idle`) return { step: 0, label: `Hold`, prompt: putting ? `Hold to set putt strength` : `Hold to build power`, cls: `` };
   if (meter === `power`)
     return { step: 0, label: `Release`, prompt: power > 1 ? `Overswing! Release sooner` : putt ? `Release at the hole mark` : `Release on the landing ring`, cls: `` };

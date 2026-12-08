@@ -91,6 +91,10 @@ export class EntityWorld {
     const hit: string[] = [];
     for (const l of this.live) {
       if (l.cleared || l.def.type === 'pickup' || l.def.type === 'car_road') continue;
+      if (l.behaviour.blastParts) {
+        hit.push(...l.behaviour.blastParts(l.state, this.ctx, l.def, at, radius));
+        continue;
+      }
       if (Math.hypot(l.def.x - at.x, l.def.z - at.z) >= radius) continue;
       hit.push(l.def.id);
       if (l.behaviour.onBlast) l.behaviour.onBlast(l.state, this.ctx, l.def, at, radius);

@@ -12,7 +12,7 @@ import { playRules, type Difficulty, type PlayRules } from './difficulty';
 import { windRangeFor } from './style';
 import { HazardField } from './entities/field';
 import type { EntityEvent, GolferBody as EntityGolfer } from './entities/types';
-import { golferAt, type GolferBody } from './golferBody';
+import { createGolferBody, knockHeading, startKnock, stepKnock, type GolferBody, type Knock } from './golferBody';
 import { NO_MOVE, createRoam, knockRoam, pressureAt, roamSpeed, startAuto, stepRoam, type RoamInput, type RoamState, type RoamWorld } from './roam';
 import { ballEffect, bestOf, splitBalls } from './specialBalls';
 import { chooseBall, collectPickup, repairClub, wornSlots } from './arcade/pickups';
@@ -24,7 +24,7 @@ import { createPreview } from './preview';
 import { PreviewController } from './previewController';
 import { pinPower, puttRange } from './putting';
 import { mulberry32, seededStreams, type Rng } from './rng';
-import { isGimme, isLostBall, maxStrokes, mustPickUp, unplayableEligible, unplayableOptions, waterDrop, type UnplayableRelief } from './rules';
+import { isGimme, isLostBall, maxStrokes, mustPickUp, staysAtRest, unplayableEligible, unplayableOptions, waterDrop, type UnplayableRelief } from './rules';
 import { resultName, strikeFeel } from './scoring';
 import type { Action } from '../input/bindings';
 import type { RunSave } from './arcade/meta';
@@ -37,6 +37,7 @@ import {
   actEnds,
   autoSlot,
   baseOf,
+  cloneRun,
   createRun,
   cycleBall,
   finishHole,
@@ -50,8 +51,26 @@ import {
   type RunState,
 } from './arcade/run';
 import { wearInRun, type WearCause, type WearOutcome } from './arcade/wear';
+import { SURFACES, type SurfaceOverrides } from './ball';
+import {
+  applyHit,
+  createDirector,
+  directorStep,
+  engaged,
+  foes,
+  gradeHit,
+  hitEffect,
+  MowGrid,
+  nearestFoe,
+  stripePhysics,
+  type Director,
+  type EnemyEvent,
+  type EnemyHost,
+  type HitGrade,
+} from './enemies';
 
 const FLOW = CONFIG.flow;
+const EN = CONFIG[`arcade.enemies`];
 const POSE = CONFIG.swingPose;
 const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
 /** Arcade's walk, pickups and special balls (config arcade.walk). */
@@ -86,7 +105,21 @@ export type SessionEvent =
   /** Arcade: a pickup collected on the walk (its kind and the toast's words). */
   | { type: 'pickup'; kind: string; text: string }
   /** Arcade: a boom ball went off at (x, z): the entities within radius were hit (ids). */
-  | { type: 'boom'; x: number; z: number; radius: number; hit: string[] };
+  | { type: 'boom'; x: number; z: number; radius: number; hit: string[] }
+  /** Arcade: an enemy's moment (a swoop, a honk, a hit, a whiff): its sound and flash. */
+  | { type: 'enemy'; event: EnemyEvent };
+
+/** Arcade: an attack in combat, from the meter's tap to the end of the swing. */
+export interface Attack {
+  /** Seconds since the tap. */
+  t: number;
+  grade: HitGrade;
+  power: number;
+  /** The club has come through (the hit was landed or whiffed). */
+  struck: boolean;
+  /** Whom it hit (null: a whiff), once struck. */
+  target: string | null;
+}
 
 /** A recorded ball position, for the replay. */
 export interface Sample extends XYZ {
@@ -157,6 +190,15 @@ export interface RoundState {
   history: XZ[];
 }
 
+/** The enemies' names on a banner. */
+const ENEMY_NAMES = { plover: `Plover`, gopher: `Gopher`, goose: `Goose`, groundskeeper: `Groundskeeper` } as const;
+
+/** The surfaces with the mower's stripes added (their physics from the fairway's as play has
+ * it): a hole the groundskeeper mows. */
+function withStripes(s: SurfaceOverrides): SurfaceOverrides {
+  return { ...s, ...(stripePhysics({ ...SURFACES.fairway, ...(s.fairway ?? {}) }) as unknown as SurfaceOverrides) };
+}
+
 /** The time-of-day wind, as the game has always had it. */
 export const clockRandom: RandomSource = { wind: () => mulberry32(Date.now() & 65535) };
 
@@ -220,7 +262,8 @@ export class Session {
   hazards: HazardField | null = null;
   /** Arcade: the player walks to the ball himself (flow `roam`); null otherwise. */
   roam: RoamState | null = null;
-  /** Arcade: seconds walked this hole (the pace bar; Session.pressure). */
+  /** Arcade: seconds of play on this hole (the pace clock: the pace bar and Session.pressure;
+   * it runs at the ball, on the walk and in a fight, not in the flyover, cards or menus). */
   paceT = 0;
   /** Arcade: the split ball's two side balls while they fly (the middle one is `ball`). */
   splits: BallSim[] = [];
@@ -231,6 +274,22 @@ export class Session {
   /** Arcade: club wear from a hazard: by default the run's wear() on the club in hand
    * (wearClub, design/arcade-contracts.md); set to listen in instead (tests). */
   wear: ((cause: WearCause) => void) | null = null;
+
+  // ---- Arcade's enemies (game/enemies/, docs/enemies.md) -----------------------------------
+  /** The golfer on the hole (game/golferBody.ts): where he is, which way he faces, his speed
+   * and what he is doing; updated every step in every state (updateBody). One object for the
+   * whole session: the enemies' host holds it. */
+  readonly golfer: GolferBody = createGolferBody();
+  /** Arcade: the attack under way in combat, else null. */
+  attack: Attack | null = null;
+  /** Arcade: the golfer knocked (pushed and staggering), else null. */
+  golferKnock: Knock | null = null;
+  /** Arcade: the groundskeeper's cuts on this hole (null outside Arcade). */
+  mow: MowGrid | null = null;
+  private enemyHost: (EnemyHost & { aggressive: boolean; moving: boolean; ballRest: XZ | null }) | null = null;
+  private director: Director | null = null;
+  /** An enemy moved the ball at rest this step (the lie and the walk follow it). */
+  private enemyMovedBall = false;
 
   // ---- Arcade (game/arcade/): all of it null or idle outside an Arcade run -----------------
   /** The run (design/arcade-contracts.md RunState), or null outside Arcade. */
@@ -274,8 +333,6 @@ export class Session {
   private previewAt = -Infinity;
   /** The walking input this step (setMove). */
   private move: RoamInput = NO_MOVE;
-  /** The golfer as the game sees him (Session.golfer), kept up to date every step. */
-  private body: GolferBody = golferAt(0, 0);
   /** Seconds left of a knock's stagger (knockGolfer). */
   private knockT = 0;
   /** The split ball's side balls' recordings (the kept one's becomes the replay's). */
@@ -322,17 +379,15 @@ export class Session {
   groundAt(x: number, z: number): number {
     return this.hazards ? this.hazards.heightAt(x, z) : this.course.heightAt(x, z);
   }
-  /** The golfer's body (golferBody.ts), updated every step in every state: walking (the walk,
-   * the free roam), or at the ball (address and after: the stance, which is the ball's spot). The
-   * enemies branch reads it. */
-  get golfer(): GolferBody {
-    return this.body;
-  }
-
-  /** Arcade: the pace bar's pressure, 0 to 1 (roam.ts pressureAt): dawdling on the walk raises
-   * it, and the enemies branch reads it. 0 outside Arcade. */
+  /** Arcade: the hole's one pressure, 0 to 1 (roam.ts pressureAt, config arcade.walk.pace:
+   * par-scaled): the pace bar's sun and the enemies' extra spawns (enemies/director.ts) both
+   * read it. 0 outside Arcade. */
   get pressure(): number {
     return this.rules.difficulty === `arcade` ? pressureAt(this.paceT, this.hole.par) : 0;
+  }
+  /** Arcade: seconds of play on this hole (the pace clock, paceT). */
+  get holeTime(): number {
+    return this.paceT;
   }
 
   /** Arcade: in roam, the golfer is near enough the ball to address it. */
@@ -343,6 +398,11 @@ export class Session {
     return Math.hypot(p.x - r.x, p.z - r.z) <= WALK.reachBall;
   }
 
+  /** The surface play sees at a point (the lie, the rules): the course's, with the
+   * groundskeeper's cuts in Arcade (rough mown to fairway, a bunker mown shut). */
+  surfaceAt(x: number, z: number): Surface {
+    return this.mow ? this.mow.surfaceAt(x, z) : this.course.surfaceAt(x, z);
+  }
   distToPin(): number {
     const p = this.ballPos;
     return Math.hypot(this.hole.pin.x - p.x, this.hole.pin.z - p.z);
@@ -462,6 +522,11 @@ export class Session {
       this.roamConfirm();
       return;
     }
+    // Arcade: in a fight the swing is an attack
+    if (f.state === `combat`) {
+      this.combatPress();
+      return;
+    }
     if (f.state === `replay`) {
       this.endReplay();
       return;
@@ -477,6 +542,11 @@ export class Session {
    * cancels the swing. */
   releaseSwing(): void {
     this.holding = false;
+    if (this.flow.state === `combat`) {
+      const result = this.meter.release();
+      if (result) this.startAttack(result);
+      return;
+    }
     if (this.flow.state === `swing`) {
       const result = this.meter.release();
       if (result) this.swingDone(result);
@@ -576,6 +646,8 @@ export class Session {
     if (this.flow.state === `loading` || !this.ready || index < 0 || index >= this.holes.length) return false;
     this.walk = null;
     this.roam = null;
+    this.attack = null;
+    this.golferKnock = null;
     this.replay = null;
     this.holding = false;
     this.pending = null;
@@ -639,15 +711,22 @@ export class Session {
           })
         : null);
     const surfaces = hazards ? hazards.surfaces(rules.surfaces) : rules.surfaces;
+    // Arcade: the groundskeeper's cuts (on a hole he mows the ball rolls on his stripes); the
+    // enemies' view of the hole
+    const mow = (this.mow = hazards ? new MowGrid(course.surfaceAt) : null),
+      mowing = !!mow && (hole.entities ?? []).some(e => e.type === `enemy_spawn` && e.params?.kind === `groundskeeper`),
+      ballSurfaces = mowing ? withStripes(surfaces) : surfaces,
+      playCourse: Course = mowing ? { ...course, surfaceAt: ((x: number, z: number) => mow!.ballSurfaceAt(x, z)) as Course[`surfaceAt`] } : course;
+    this.setupEnemies();
     const ball = new BallSim({
       heightAt: hazards ? hazards.heightAt : course.heightAt,
-      surfaceAt: course.surfaceAt,
+      surfaceAt: playCourse.surfaceAt,
       cup: { x: hole.pin.x, z: hole.pin.z, radius: rules.cup.radius, captureSpeed: rules.cup.captureSpeed },
       wind: this.wind,
       obstacles: course.trees,
       waterY: course.waterY,
       waterAt: course.waterAt,
-      surfaces,
+      surfaces: ballSurfaces,
       random: this.random.ball,
       // the flagstick stays in (R 13.2) and the bunkers have lips
       flagstick: true,
@@ -666,10 +745,10 @@ export class Session {
       ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
     }
     this.preview = new PreviewController(
-      createPreview(course, this.wind, {
+      createPreview(playCourse, this.wind, {
         cup: rules.cup,
         lies: rules.lies,
-        surfaces,
+        surfaces: ballSurfaces,
         flagstick: true,
         bunkerLips: course.bunkerLips ?? [],
         puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)),
@@ -836,7 +915,8 @@ export class Session {
         this.wearClub(`tree`, this.shotSlot);
       }
     }
-    if ((type === `land` || type === `bounce`) && data) this.emit({ type: `land`, surface: data.surface!, speed: data.speed ?? 0 });
+    // (the mower's stripes are fairway to the ear)
+    if ((type === `land` || type === `bounce`) && data) this.emit({ type: `land`, surface: data.surface!.startsWith(`stripe`) ? `fairway` : data.surface!, speed: data.speed ?? 0 });
     if (type === `lipout`) {
       this.emit({ type: `banner`, text: `Lip out!`, seconds: 1.2 });
       this.emit({ type: `lipout`, speed: Math.hypot(v.x, v.z) });
@@ -880,7 +960,7 @@ export class Session {
       this.stroke += knocked ? 1 : 2;
       ball.place(ball.lastSafe.x, ball.lastSafe.z);
     } else if (!knocked) this.stroke += 1;
-    this.lie = this.course.surfaceAt(this.ballPos.x, this.ballPos.z);
+    this.lie = this.surfaceAt(this.ballPos.x, this.ballPos.z);
     // Arcade: the putter broke with no spare: the run is over
     if (this.run && this.run.status === `over`) {
       this.flow.go(`runOver`);
@@ -1001,7 +1081,6 @@ export class Session {
   private roamStep(dt: number): void {
     const r = this.roam!;
     if (stepRoam(r, this.move, this.roamWorld(), dt)) this.emit({ type: `footstep`, surface: this.course.surfaceAt(r.x, r.z) });
-    this.paceT += dt;
     const moving = this.move.x !== 0 || this.move.y !== 0;
     if (r.auto ? r.auto.t >= r.auto.dur : !r.knock && !moving && this.nearBall && roamSpeed(r) < WALK.stopSpeed) this.endRoam();
   }
@@ -1017,47 +1096,70 @@ export class Session {
     this.flow.go(`address`);
   }
 
-  /** Knocked (the enemies branch; a barrel's blast while walking): a brief stagger, pushed
-   * `strength` m/s along `dir` (radians, the game's yaw, or a direction on the ground) while
-   * roaming. Drops nothing. */
+  /** Knocks the golfer (an enemy; a barrel's blast while he walks) toward `dir` (radians, the
+   * game's yaw, 0 toward -z; or a direction on the ground) at `strength` m/s, staggering for
+   * arcade.walk.knock.seconds. Roaming or in a fight off the roam he is pushed through the
+   * roam (trees and water stop him); on the walk or in a fight off it the walk's knock moves
+   * him (the walk waits, then goes on from where he lands); at the ball it is only the
+   * stagger. Drops nothing. The one knock for the whole game (both signatures). */
   knockGolfer(dir: number | XZ, strength: number): void {
-    const yaw = typeof dir === `number` ? dir : Math.atan2(dir.x, -dir.z),
-      K = WALK.knock;
-    if (this.roam) knockRoam(this.roam, yaw, Math.max(0, strength), K.seconds);
+    const yaw = knockHeading(dir),
+      K = WALK.knock,
+      push = Math.max(0, strength),
+      f = this.flow;
+    if (this.roam && f.is(`roam`, `combat`)) knockRoam(this.roam, yaw, push, K.seconds);
+    else this.golferKnock = startKnock(yaw, push, K.seconds);
     this.knockT = K.seconds;
-    const b = this.body;
+    const b = this.golfer;
     // the view's stagger (the same as a blast's)
     this.emit({ type: `hazard`, event: { type: `knock`, id: `golfer`, x: b.x - Math.sin(yaw), z: b.z + Math.cos(yaw), seconds: K.seconds } });
   }
 
-  /** The golfer's body this step (Session.golfer). */
+  /** How far through a knock's stagger he is: 0 none, else (0, 1] of it left (the views'
+   * stagger). */
+  get stagger(): number {
+    return this.knockT > 0 ? this.knockT / WALK.knock.seconds : 0;
+  }
+
+  /** The golfer's body this step (Session.golfer): the roam, the walk, a fight (he stands where
+   * the fight found him, turned to the enemy), or his stance at the ball (address and after). */
   private updateBody(dt: number): void {
     this.knockT = Math.max(0, this.knockT - dt);
-    const b = this.body,
+    const b = this.golfer,
       r = this.roam,
       w = this.walk,
-      knocked = this.knockT > 0;
-    if (this.flow.state === `roam` && r) {
+      f = this.flow,
+      knocked = this.knockT > 0 || !!this.golferKnock || !!r?.knock;
+    if (f.state === `roam` && r) {
       const speed = roamSpeed(r);
       b.x = r.x;
       b.z = r.z;
       b.heading = r.heading;
       b.speed = speed;
-      b.state = r.knock || knocked ? `knocked` : speed < 0.05 ? `idle` : r.running ? `running` : `walking`;
-    } else if (this.flow.state === `walk` && w) {
+      b.state = knocked ? `knocked` : speed < 0.05 ? `idle` : r.running ? `running` : `walking`;
+    } else if (f.state === `walk` && w) {
       b.x = w.at.x;
       b.z = w.at.z;
       b.heading = w.yaw;
-      b.speed = w.dist / w.dur;
-      b.state = knocked ? `knocked` : `walking`;
+      if (!this.golferKnock) {
+        b.speed = w.dist / Math.max(1e-6, w.dur);
+        b.state = knocked ? `knocked` : b.speed > WALK.walkSpeed * 1.2 ? `running` : `walking`;
+      }
+    } else if (f.state === `combat`) {
+      if (r) {
+        b.x = r.x;
+        b.z = r.z;
+        b.speed = roamSpeed(r);
+      } else if (!this.golferKnock) b.speed = 0;
+      b.state = knocked ? `knocked` : `idle`;
     } else if (this.ball) {
       // at the ball (address, the swing) and after it until he walks: his stance at the ball
-      const st = this.stance;
-      b.x = st.x;
-      b.z = st.z;
-      b.heading = st.yaw;
+      // (the ball's spot, as the hazards have him)
+      b.x = this.stance.x;
+      b.z = this.stance.z;
+      b.heading = this.stance.yaw;
       b.speed = 0;
-      b.state = knocked ? `knocked` : this.flow.is(`address`, `swing`, `downswing`) ? `address` : `idle`;
+      b.state = knocked ? `knocked` : f.is(`address`, `swing`, `downswing`) ? `address` : `idle`;
     }
   }
 
@@ -1234,6 +1336,8 @@ export class Session {
   private buildHole(index: number): void {
     this.walk = null;
     this.roam = null;
+    this.attack = null;
+    this.golferKnock = null;
     this.replay = null;
     this.holding = false;
     this.pending = null;
@@ -1278,7 +1382,7 @@ export class Session {
   /** Wears a club in the bag (default the one in hand) for a cause (design/arcade-contracts.md
    * wear(): hazards and enemies call this, never the durability). A broken club leaves the bag;
    * the run is over with no putter left. Null outside a run. */
-  wearClub(cause: WearCause, slot = this.slot, opts: { mishit?: boolean } = {}): WearOutcome | null {
+  wearClub(cause: WearCause, slot = this.slot, opts: { mishit?: boolean; scale?: number } = {}): WearOutcome | null {
     const r = this.run;
     if (!r || !r.bag[slot]) return null;
     const itemId = r.bag[slot].itemId,
@@ -1556,6 +1660,282 @@ export class Session {
     };
   }
 
+  // ---- Arcade: the enemies and combat (game/enemies/, docs/enemies.md) ----------------------
+  /** A new hole's enemies: the host they see the hole through (what they may do and when),
+   * the pressure's clock and the director of extra spawns. Nothing outside Arcade. */
+  private setupEnemies(): void {
+    this.attack = null;
+    this.golferKnock = null;
+    this.enemyMovedBall = false;
+    const hz = this.hazards,
+      mow = this.mow;
+    if (!hz || !mow) {
+      this.enemyHost = null;
+      this.director = null;
+      return;
+    }
+    const course = this.course,
+      hole = course.hole,
+      restCourse = { heightAt: hz.heightAt, surfaceAt: course.surfaceAt };
+    const host = {
+      aggressive: false,
+      moving: false,
+      ballRest: null as XZ | null,
+      golfer: this.golfer,
+      pin: { x: hole.pin.x, z: hole.pin.z },
+      seed: hole.seed,
+      surfaceAt: (x: number, z: number) => this.surfaceAt(x, z),
+      restOk: (x: number, z: number) => {
+        const s = this.surfaceAt(x, z);
+        return s !== `water` && s !== `ob` && !isLostBall(course, { x, z }) && staysAtRest(restCourse, x, z, this.rules.surfaces);
+      },
+      knockGolfer: (dir: number, strength: number) => this.knockGolfer(dir, strength),
+      moveBall: (x: number, z: number) => this.enemyMoveBall(x, z),
+      wear: (cause: WearCause, scale?: number) => (this.wear ? this.wear(cause) : void this.wearClub(cause, this.slot, { scale })),
+      line: holeLine(hole),
+      halfWidth: hole.fairway.halfWidth,
+      bounds: hole.bounds,
+      mow,
+      event: (e: EnemyEvent) => this.onEnemyEvent(e),
+    };
+    hz.entities.ctx.enemies = host;
+    this.enemyHost = host;
+    this.director = createDirector(hole.seed);
+  }
+
+  /** The pace clock (Session.pressure): seconds of play on the hole (not the flyover, its
+   * cards or menus). */
+  private paceClock(dt: number): void {
+    if (this.flow.is(`address`, `swing`, `downswing`, `flight`, `rolling`, `settle`, `walk`, `roam`, `combat`)) this.paceT += dt;
+  }
+
+  /** What the enemies may do this step, set just before they step: attack only on the walk
+   * (the roam, or the old walk) and in a fight; move also while a shot rolls or settles to a
+   * stop; never at address, in the swing or with the ball in the air, so a golf shot is never
+   * interrupted. A ball at rest after a ghost shot is not theirs to touch (they cannot see
+   * it). */
+  private enemyFlags(): void {
+    const host = this.enemyHost;
+    if (!host) return;
+    const f = this.flow;
+    host.aggressive = f.is(`walk`, `roam`, `combat`);
+    host.moving = host.aggressive || f.is(`rolling`, `settle`);
+    const b = this.ball;
+    host.ballRest = b && b.phase === `rest` && this.shotBall !== `ball-ghost` ? b.position : null;
+    this.updateBody(0);
+  }
+
+  /** After the enemies' step: a ball they moved (the lie, the club and the walk follow it), a
+   * run their wear ended, a fight starting, and more enemies as the pressure rises. */
+  private enemyPost(): void {
+    const host = this.enemyHost,
+      f = this.flow;
+    if (!host) return;
+    const roaming = f.is(`walk`, `roam`, `combat`);
+    if (this.enemyMovedBall || (roaming && this.slot < 0 && !!this.run?.bag.length)) {
+      const moved = this.enemyMovedBall;
+      this.enemyMovedBall = false;
+      if (moved) this.lie = this.surfaceAt(this.ballPos.x, this.ballPos.z);
+      if (roaming) {
+        // ready for the shot from the new lie (or with another club), and the walk goes there
+        this.prepareShot();
+        if (f.state === `walk` && !this.golferKnock && !this.startWalk(this.golfer)) this.endWalk();
+        // "To ball" heads for the new stance
+        if (this.roam?.auto) startAuto(this.roam, stanceFeet(this.stance, this.stance.yaw, 0, this.putting));
+      }
+    }
+    if (this.run?.status === `over` && roaming) {
+      f.go(`runOver`);
+      return;
+    }
+    if (f.is(`walk`, `roam`) && engaged(this.hazards!.entities, this.golfer, false)) this.enterCombat();
+    if (f.is(`walk`, `roam`, `combat`)) directorStep(this.director!, this.hazards!.entities, host, this.pressure, this.hole.style);
+  }
+
+  /** One step of a knock. */
+  private knockStep(dt: number): void {
+    const k = this.golferKnock!,
+      f = this.flow;
+    if (!f.is(`walk`, `combat`)) {
+      this.golfer.state = `knocked`;
+      if ((k.t -= dt) <= 0) this.golferKnock = null;
+      return;
+    }
+    const more = stepKnock(this.golfer, k, dt, EN.knock.friction);
+    this.knockT = Math.max(this.knockT, k.t);
+    if (this.walk) this.walk.at = { x: this.golfer.x, y: this.groundAt(this.golfer.x, this.golfer.z), z: this.golfer.z };
+    if (!more) {
+      this.golferKnock = null;
+      if (f.state === `walk`) this.resumeWalk();
+    }
+  }
+
+  /** The walk goes on from where the golfer is now (after a knock, a fight): to the ball, or
+   * straight to address when he is there already. */
+  private resumeWalk(): void {
+    const from = { x: this.golfer.x, z: this.golfer.z };
+    // a fight off the roam: back to the roam, where he stands now
+    const r = this.roam;
+    if (r && this.flow.state === `combat`) {
+      r.vx = r.vz = 0;
+      r.heading = this.golfer.heading;
+      this.flow.go(`roam`);
+      return;
+    }
+    if (this.flow.state === `walk`) {
+      if (!this.startWalk(from)) this.endWalk();
+      return;
+    }
+    this.walk = null;
+    if (this.startWalk(from)) this.flow.go(`walk`);
+    else {
+      this.swing = 0;
+      this.takeStance();
+      this.flow.go(`address`);
+    }
+  }
+
+  /** An enemy came into reach on the walk: the fight starts, the swing is an attack. */
+  private enterCombat(): void {
+    this.flow.go(`combat`);
+    this.meter.reset();
+    this.meter.rate = EN.combat.powerRate;
+    this.meter.oneStep = false;
+    this.putt = null;
+    this.holding = false;
+    this.attack = null;
+    this.feel = null;
+  }
+
+  /** No enemy left in reach: the meter back to the club's, and on to the ball. */
+  private leaveCombat(): void {
+    this.attack = null;
+    this.holding = false;
+    this.feel = null;
+    this.meter.reset();
+    this.setMeterRate();
+    this.resumeWalk();
+  }
+
+  /** The swing pressed in a fight: wind-up, then the tap. */
+  private combatPress(): void {
+    if (this.attack) return;
+    this.holding = this.meter.state === `idle`;
+    const result = this.meter.press();
+    if (result) this.startAttack(result);
+  }
+
+  /** The club in hand's stats (Arcade), or none. */
+  private handStats() {
+    const c = this.run?.bag[this.slot];
+    return c ? clubStats(this.run!, c) : undefined;
+  }
+
+  /** The tap: the attack's grade from its timing (the club's accuracy zone reads it). */
+  private startAttack(result: SwingResult): void {
+    const grade = gradeHit(result.marker, this.handStats());
+    this.attack = { t: 0, grade, power: result.power, struck: false, target: null };
+    this.feel = grade === `perfect` ? { word: `Perfect hit!`, cls: `perfect` } : grade === `good` ? { word: `Hit!`, cls: `` } : { word: `Whiff!`, cls: `miss` };
+  }
+
+  /** A step of the fight: he turns to the nearest enemy, the meter runs, an attack comes
+   * through (landing at impactAt), and with no enemy left in reach he walks on. */
+  private combatStep(dt: number): void {
+    const C = EN.combat,
+      g = this.golfer,
+      world = this.hazards!.entities,
+      r = this.roam;
+    if (this.golferKnock) this.knockStep(dt);
+    // a fight off the roam: a knock pushes him through the roam (trees and water stop him)
+    if (r?.knock) {
+      stepRoam(r, NO_MOVE, this.roamWorld(), dt);
+      g.x = r.x;
+      g.z = r.z;
+    }
+    const foe = nearestFoe(world, g, C.leaveRange - C.strikeRange);
+    if (foe && !this.attack) {
+      const want = Math.atan2(foe.body.x - g.x, -(foe.body.z - g.z)),
+        d = Math.atan2(Math.sin(want - g.heading), Math.cos(want - g.heading)),
+        turn = C.turnRate * dt;
+      g.heading += Math.max(-turn, Math.min(turn, d));
+    }
+    const result = this.meter.update(dt);
+    if (result) this.startAttack(result);
+    const a = this.attack;
+    if (a) {
+      a.t += dt;
+      if (!a.struck && a.t >= C.impactAt) this.strikeFoe(a);
+      if (a.t >= C.swingTime) {
+        this.attack = null;
+        this.meter.reset();
+      }
+    }
+    if (this.flow.state === `combat` && !this.attack && this.meter.state === `idle` && !this.golferKnock && !r?.knock && !engaged(world, g, true)) this.leaveCombat();
+  }
+
+  /** The club comes through: the nearest enemy in reach takes the hit (damage and knockback
+   * from the club's combat stats, a stun on a perfect), the club wears (half on a perfect), a
+   * beaten enemy pays its coins. A miss, or nobody in reach: a whiff. */
+  private strikeFoe(a: Attack): void {
+    a.struck = true;
+    const g = this.golfer,
+      foe = a.grade === `miss` ? null : nearestFoe(this.hazards!.entities, g, 0.3);
+    if (!foe) {
+      this.feel = { word: `Whiff!`, cls: `miss` };
+      this.onEnemyEvent({ type: `whiff`, x: g.x, z: g.z });
+      return;
+    }
+    const fx = hitEffect(a.grade, a.power, this.handStats()),
+      beaten = applyHit(foe.body, g, fx);
+    a.target = foe.id;
+    this.onEnemyEvent({ type: `hit`, id: foe.id, x: foe.body.x, z: foe.body.z, grade: a.grade as `perfect` | `good`, defeated: beaten });
+    if (this.wear) this.wear(`enemy`);
+    else this.wearClub(`enemy`, this.slot, { scale: fx.wear });
+    if (beaten) {
+      const coins = EN.coins[foe.body.kind];
+      this.addCoins(coins);
+      this.onEnemyEvent({ type: `defeat`, id: foe.id, kind: foe.body.kind, x: foe.body.x, z: foe.body.z, coins });
+    }
+    if (this.run?.status === `over`) this.flow.go(`runOver`);
+  }
+
+  /** Coins into the run (a beaten enemy), times the run's coins factor. */
+  private addCoins(n: number): void {
+    if (!this.run) return;
+    const r = cloneRun(this.run);
+    r.coins += Math.round(n * runStats(r).coins);
+    this.setRun(r);
+  }
+
+  /** An enemy moved the ball at rest (a gopher's carry, a plover's peck): no stroke. */
+  private enemyMoveBall(x: number, z: number): void {
+    this.ball?.place(x, z);
+    this.enemyMovedBall = true;
+  }
+
+  /** An enemy's moment: to the views, and the banners it earns. */
+  private onEnemyEvent(e: EnemyEvent): void {
+    // beaten by a boom ball's blast: its coins (the club's hits pay in strikeFoe)
+    if (e.type === `defeat` && e.blast) this.addCoins(e.coins);
+    this.emit({ type: `enemy`, event: e });
+    if (e.type === `moveBall`) this.emit({ type: `banner`, text: `A gopher moved your ball!`, seconds: 1.8 });
+    else if (e.type === `peck` && e.ball) this.emit({ type: `banner`, text: `A plover pecked your ball!`, seconds: 1.6 });
+    else if (e.type === `defeat`)
+      this.emit({ type: `banner`, text: e.kind === `groundskeeper` ? `Groundskeeper stopped! +${e.coins} coins` : `${ENEMY_NAMES[e.kind]} beaten! +${e.coins}`, seconds: 1.6 });
+  }
+
+  /** Arcade's enemy side for window.game: the fight and the cuts (the golfer and the pressure
+   * are the walk's, gameHook walkSnapshot). */
+  enemySnapshot(): Record<string, unknown> {
+    const r = (v: number) => Math.round(v * 1e4) / 1e4,
+      g = this.golfer,
+      a = this.attack;
+    return {
+      combat: this.flow.state === `combat` ? { attack: a ? { t: r(a.t), grade: a.grade, power: r(a.power), struck: a.struck, target: a.target } : null, feel: this.feel?.word ?? null } : null,
+      mowed: this.mow?.cuts.length ?? 0,
+    };
+  }
+
   // ---- A step of the game -----------------------------------------------------------------
   /** Moves the game on by dt seconds. turn: the aim keys held, -1 to 1. */
   update(dt: number, turn = 0): void {
@@ -1573,8 +1953,15 @@ export class Session {
       this.takeStance();
       this.updatePreview();
     }
-    if (f.state === `walk`) this.walkStep(dt);
+    if (this.hazards) this.paceClock(dt);
+    if (f.state === `walk`) {
+      // knocked: the walk waits while he staggers
+      if (this.golferKnock) this.knockStep(dt);
+      else this.walkStep(dt);
+    }
     if (f.state === `roam` && this.roam) this.roamStep(dt);
+    if (f.state === `combat`) this.combatStep(dt);
+    else if (this.golferKnock && f.state !== `walk`) this.knockStep(dt);
     if (f.state === `holed`) {
       this.timer += dt;
       if (this.timer * 1000 >= FLOW.scorecardDelayMs) {
@@ -1593,8 +1980,14 @@ export class Session {
     // the flyover's camera runs on this clock
     if (f.state === `flyover`) this.fly.t += dt;
     // Arcade: the hazards and the green move on whatever the ball is doing
-    if (this.hazards && !this.arcadeStepped) this.hazards.advance(dt, this.ball, false, this.golferBody(), this.wind);
-    if (this.hazards) this.afterHazards();
+    if (this.hazards && !this.arcadeStepped) {
+      this.enemyFlags();
+      this.hazards.advance(dt, this.ball, false, this.golferBody(), this.wind);
+    }
+    if (this.hazards) {
+      this.afterHazards();
+      this.enemyPost();
+    }
     // the split balls not kept fade away
     if (this.splitFade.length) {
       for (const q of this.splitFade) q.t += dt;
@@ -1609,11 +2002,13 @@ export class Session {
   private afterHazards(): void {
     const f = this.flow,
       ball = this.ball!;
-    if (this.hazards!.takeKnock() && ball.phase !== `rest` && f.is(`flyover`, `address`, `swing`, `walk`, `roam`, `settle`)) {
+    if (this.hazards!.takeKnock() && ball.phase !== `rest` && f.is(`flyover`, `address`, `swing`, `walk`, `roam`, `settle`, `combat`)) {
       if (!f.is(`settle`)) {
         this.knocked = true;
         this.walk = null;
         this.roam = null;
+        this.attack = null;
+        if (f.is(`combat`)) this.setMeterRate();
         this.holding = false;
         this.pending = null;
         this.meter.reset();
@@ -1639,6 +2034,7 @@ export class Session {
     const reach = CONFIG.arcade.hazards.barrel.golferReach;
     if (this.flow.state === `walk` && this.walk) return { x: this.walk.at.x, z: this.walk.at.z, reach };
     if (this.flow.state === `roam` && this.roam) return { x: this.roam.x, z: this.roam.z, reach };
+    if (this.flow.state === `combat`) return { x: this.golfer.x, z: this.golfer.z, reach };
     if (this.flow.is(`address`, `swing`, `downswing`, `flight`, `rolling`, `settle`)) return { x: this.stance.x, z: this.stance.z, reach };
     return null;
   }
@@ -1670,6 +2066,7 @@ export class Session {
     this.followThrough(dt);
     if (this.hazards) {
       // Arcade: the ball a substep at a time among the hazards
+      this.enemyFlags();
       this.hazards.advance(dt, ball, f.is(`flight`, `rolling`), this.golferBody(), this.wind);
       this.arcadeStepped = true;
     } else ball.step(dt);

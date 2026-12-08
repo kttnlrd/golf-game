@@ -13,6 +13,7 @@ export type EntityParam = number | string | boolean | number[];
 
 /** What durability loss a hazard causes: the run's wear() causes (game/arcade/wear.ts). */
 import type { WearCause } from '../arcade/wear';
+import type { EnemyHost } from '../enemies/types';
 export type { WearCause };
 
 /** The ball as an entity sees it: BallSim satisfies this. A hazard may change position,
@@ -58,6 +59,9 @@ export interface EntityCtx {
   emit(e: EntityEvent): void;
   /** Every live entity of a type (a barrel's blast reaches the others). */
   others(type: EntityType): readonly LiveEntity[];
+  /** Arcade's enemies: what the session lets them see and do (the enemies branch sets it each
+   * step; absent: the enemy spawns stay still). */
+  enemies?: EnemyHost;
 }
 
 /** An entity's moment for the views: a sound and its particles. */
@@ -89,6 +93,10 @@ export interface EntityBehaviour<S extends object = object> {
   /** A boom ball's blast at `at` within `radius` (the walk branch's): what this entity does
    * (a barrel goes off). Absent: a hazard or enemy within the radius is cleared (out of play). */
   onBlast?(state: S, ctx: EntityCtx, e: HoleEntity, at: XZ, radius: number): void;
+  /** A boom ball's blast for an entity whose parts move about (the enemies' bodies): checked
+   * whatever the entity's own spot; returns the ids of the parts it hit. Takes precedence over
+   * onBlast and the clearing. */
+  blastParts?(state: S, ctx: EntityCtx, e: HoleEntity, at: XZ, radius: number): string[];
   /** The wind this entity adds at a point (m/s), or null. */
   windAt?(state: S, x: number, z: number, e: HoleEntity): XZ | null;
   /** A short state for the hook: positions and flags, numbers rounded by the caller. */

@@ -697,5 +697,29 @@
       "boom": { "radius": 7, "hop": 3.2 },
       "split": { "angleDeg": 8, "fadeSeconds": 1.4 }
     }
+  },
+  "arcade.enemies": {
+    "pressure": { "spawnAt": [0.12, 0.36, 0.68], "spawnRadius": [16, 26], "tries": 24 },
+    "knock": { "friction": 5 },
+    "boom": { "damage": 2, "knock": 7, "stun": 2 },
+    "combat": {
+      "engageRange": 3, "leaveRange": 4.5, "strikeRange": 2.8, "powerRate": 1.4, "swingTime": 0.34, "impactAt": 0.14,
+      "damage": { "perfect": 1, "good": 1 }, "knockback": 3, "stunSeconds": 2.5, "perfectWear": 0.5, "turnRate": 12, "flashSeconds": 0.25
+    },
+    "coins": { "plover": 1, "gopher": 2, "goose": 2, "groundskeeper": 6 },
+    "plover": {
+      "hp": 1, "circleRadius": 6, "circleHeight": 4.5, "circleSpeed": 5, "aggro": 24, "swoopSpeed": 9, "swoopHeight": 1.2, "contact": 0.9,
+      "knock": 2, "cooldown": 4, "hitHeight": 2.6, "peckRange": 22, "peckTime": 0.9, "peckMax": 1, "peckCooldown": 12, "landSpeed": 7, "fleeSeconds": 3
+    },
+    "gopher": { "hp": 1, "range": 30, "triggerRange": 28, "tunnelSpeed": 5, "popTime": 2.4, "diveTime": 0.6, "moveMin": 2, "moveMax": 5, "cooldown": 14, "bonkSeconds": 1.2, "tries": 16, "pinClear": 1.5 },
+    "goose": {
+      "hp": 2, "count": [2, 3], "aggro": 24, "leash": 50, "speed": 4.6, "reach": 1.3, "windup": 0.45, "strikeReach": 1.9, "knock": 4,
+      "cooldown": 2.4, "spacing": 1.1, "fleeSeconds": 3, "fleeSpeed": 6, "spread": 1.6
+    },
+    "groundskeeper": {
+      "hp": 3, "speed": 2.6, "deck": 2.4, "lanes": [-1.25, -0.45, 0.45, 1.25], "from": 0.3, "to": 0.88, "cell": 1, "cutStep": 0.4,
+      "stripeFast": 0.7, "stripeSlow": 1.35, "hitRadius": 1.7, "knock": 5, "reachExtra": 1, "inset": 4
+    },
+    "sounds": { "falloffM": 25, "hit": 0.5, "whiff": 0.25, "plover": 0.22, "goose": 0.3, "gopher": 0.25, "mower": 0.12, "defeat": 0.35 }
   }
 }

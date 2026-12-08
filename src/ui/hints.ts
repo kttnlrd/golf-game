@@ -7,13 +7,13 @@ import type { FlowState } from '../game/flow';
 import type { HintLabels } from '../input/bindings';
 import { currentHintLabels } from '../input/hub';
 
-export type HintState = 'flyover' | 'walk' | 'roam' | 'address' | 'other';
+export type HintState = 'flyover' | 'walk' | 'roam' | 'address' | 'combat' | 'other';
 
 /** The hint line's context for a flow state: at the ball (aiming or swinging), the flyover,
  * the walk, or nothing to press. */
 export function hintState(flow: FlowState): HintState {
   if (flow === `address` || flow === `swing`) return `address`;
-  return flow === `flyover` || flow === `walk` || flow === `roam` ? flow : `other`;
+  return flow === `flyover` || flow === `walk` || flow === `roam` || flow === `combat` ? flow : `other`;
 }
 
 const SEP = `  ·  `;
@@ -25,6 +25,8 @@ export function keyHints(state: HintState, putting: boolean, oneStep: boolean, L
   // Arcade's free walk: move, run, to the ball, the bag
   if (state === `roam`)
     return [L.pad ? `Left stick to walk (push to run)` : `${L.move} or arrows to walk, ${L.run} to run`, `${s} at the ball`, `${L.toBall} to ball`, `${L.inventory} bag`].join(SEP);
+  // Arcade: a fight on the walk; the swing is the attack
+  if (state === `combat`) return [`Hold ${s} to wind up, release, tap ${s} to hit`, `${L.mute} sound`].join(SEP);
   if (state !== `address`) return ``;
   const swing = !putting
     ? `Hold ${s} to power, release, tap ${s} for accuracy`
