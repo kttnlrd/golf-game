@@ -54,6 +54,8 @@ export interface Sound {
   splash(): void;
   /** Each frame: the wind's loudness follows its speed, and the birds sing now and then. */
   update(wind: XZ): void;
+  /** The audio buffers held: decoded recordings and the shared noise (made once, never per hole). */
+  bufferCount(): number;
 }
 
 declare global {
@@ -186,6 +188,7 @@ export function createSound(): Sound {
 
   return {
     start,
+    bufferCount: () => Object.values(samples).reduce((n, list) => n + (list?.length ?? 0), 0) + (noise ? 1 : 0),
     get muted() {
       return muted;
     },

@@ -981,5 +981,21 @@ function loadHole(index: number, done: () => void): void {
     done();
   });
 }
+// [course-engine wiring] window.courseEngine (resource counts and hole jumps for checks) and,
+// on the dev server only, the course editor (?edit or E). See src/courseEngine.ts.
+void import(`./courseEngine`).then(m =>
+  m.wireCourseEngine({
+    renderer,
+    scene,
+    audioBuffers: () => sound.bufferCount(),
+    holeIndex: () => holeIndex,
+    loading: () => game.state === `loading` || !loading.ready,
+    goToHole: i => {
+      hud.scorecard(false);
+      loadHole(i, startHole);
+    },
+  }),
+);
+// [/course-engine wiring]
 document.body.dataset.hole = String(hole.number);
 load();
