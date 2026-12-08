@@ -323,7 +323,8 @@ export function shotsToGreen(hole: Hole, course: Course = buildCourse(hole), lim
     };
   let spots: XZ[] = [hole.tee];
   for (let shot = 1; shot <= limit; shot++) {
-    const next = new Map<string, XZ>();
+    const next = new Map<number, XZ>(),
+      looked = new Set<number>();
     for (const p of spots) {
       const aim = Math.atan2(pin.x - p.x, -(pin.z - p.z)),
         from = coarse(p.x, p.z);
@@ -338,11 +339,14 @@ export function shotsToGreen(hole: Hole, course: Course = buildCourse(hole), lim
             rise = (coarse(q0.x, q0.z) - from) * V.elevationCarry,
             q = rise ? { x: p.x + dx * Math.max(1, d - rise), z: p.z + dz * Math.max(1, d - rise) } : q0;
           if (!inBounds(hole, q.x, q.z)) continue;
+          // (one look per search cell a shot: the first landing in it stands for the cell)
+          const key = Math.round(q.x / V.searchCell) * 100003 + Math.round(q.z / V.searchCell);
+          if (looked.has(key)) continue;
+          looked.add(key);
           const s = course.surfaceAt(q.x, q.z);
           if (s === 'green') return shot;
           if (!PLAYABLE.has(s)) continue;
-          const key = `${Math.round(q.x / V.searchCell)},${Math.round(q.z / V.searchCell)}`;
-          if (!next.has(key)) next.set(key, q);
+          next.set(key, q);
         }
       }
     }
