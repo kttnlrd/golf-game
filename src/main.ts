@@ -712,6 +712,86 @@ const timer = new THREE.Timer(),
 let time = 0;
 const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
 
+// [physics wiring] eng/physics: flagstick and bunker lips on each new ball, the unplayable
+// button, a lost ball, and the maximum score (double par, then pick up). Runs as its own
+// animation-frame tick reading the game's state, so nothing above changes; the rules are in
+// game/rules.ts and the button in ui/unplayable.ts.
+import { createUnplayable } from './ui/unplayable';
+import { isLostBall, maxStrokes, mustPickUp, unplayableEligible, unplayableOptions, type UnplayableRelief } from './game/rules';
+{
+  const wired = new WeakSet<BallSim>();
+  let relief: UnplayableRelief[] = [],
+    reliefAt = ``,
+    strokeFrom: XZ | null = null,
+    inShot = false,
+    lostBanner = false,
+    pickedUp = -1;
+  const ui = createUnplayable(i => {
+    const r = relief[i];
+    if (!r || game.state !== `address` || meter.state !== `idle`) return;
+    game.stroke += r.penalty;
+    ball.place(r.spot.x, r.spot.z);
+    game.lie = course.surfaceAt(r.spot.x, r.spot.z);
+    hud.banner(`Unplayable +${r.penalty}`, 1.6);
+    reliefAt = ``;
+    prepareShot(true);
+  });
+  const tick = (): void => {
+    requestAnimationFrame(tick);
+    if (!ball) return;
+    if (!wired.has(ball)) {
+      wired.add(ball);
+      ball.setFlagstick(true);
+      ball.setBunkerLips(course.bunkerLips ?? []);
+      const sounds = ball.onEvent;
+      ball.onEvent = (type, data) => {
+        sounds?.(type, data);
+        if (type === `flagstick` || type === `lip`) sound.tree(`trunk`, data.speed ?? 0);
+      };
+      strokeFrom = null;
+      inShot = false;
+      pickedUp = -1;
+    }
+    // where the last stroke was played from (stroke and distance for an unplayable ball)
+    if (game.state === `flight` && !inShot) {
+      inShot = true;
+      strokeFrom = { ...ball.lastSafe };
+    }
+    if (game.state === `address`) inShot = false;
+    // a ball at rest that cannot be found: stroke and distance, as out of bounds
+    if (game.state === `settle` && ball.phase === `rest` && isLostBall(course, ball.position)) {
+      ball.declareLost();
+      lostBanner = true;
+    }
+    if (game.state !== `settle` && game.state !== `flight` && lostBanner) {
+      lostBanner = false;
+      hud.banner(`Lost ball! +1`, 2);
+    }
+    // the maximum score: not holed with the strokes taken at double par, the player picks up
+    if ((game.state === `walk` || game.state === `address`) && pickedUp !== holeIndex && mustPickUp(game.stroke - 1, hole.par, false)) {
+      pickedUp = holeIndex;
+      scores[holeIndex] = maxStrokes(hole.par);
+      game.state = `holed`;
+      ui.show(null);
+      hud.banner(`Picked up: max ${maxStrokes(hole.par)}`, 2.5);
+      setTimeout(showCard, FLOW.scorecardDelayMs);
+      return;
+    }
+    // the unplayable button: at address with the meter idle, where the lie is eligible
+    if (game.state === `address` && meter.state === `idle` && ball.phase === `rest` && unplayableEligible(course, ball.position)) {
+      const at = `${ball.position.x},${ball.position.z},${game.stroke}`;
+      if (at !== reliefAt) {
+        reliefAt = at;
+        relief = unplayableOptions(course, ball.position, strokeFrom ?? ball.lastSafe, rules.surfaces);
+      }
+      ui.show(relief);
+    } else ui.show(null);
+    if (game.state === `flight`) reliefAt = ``;
+  };
+  requestAnimationFrame(tick);
+}
+// [/physics wiring]
+
 function frame(): void {
   timer.update();
   const dt = Math.min(timer.getDelta(), FLOW.maxFrameDt);

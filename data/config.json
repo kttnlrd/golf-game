@@ -168,6 +168,21 @@
     "kickSpeed": 3,
     "kick": 0.25
   },
+  "holeRules": {
+    "maxStrokesFactor": 2,
+    "clubLength": 1.143,
+    "unplayableClubLengths": 2,
+    "unplayableTreeReach": 3,
+    "treeClearance": 1.5,
+    "lateralRings": 6,
+    "lateralAngleSteps": 36,
+    "backOnLineMax": 60,
+    "backOnLineStep": 0.5,
+    "settleReach": 5,
+    "settleStep": 0.1,
+    "settleAngleSteps": 24,
+    "lostBall": { "corridorDistance": 30, "treeRadius": 8, "minTrees": 4 }
+  },
   "golfer": {
     "shirt": "#2f6fb5",
     "trousers": "#cdbf9c",

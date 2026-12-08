@@ -615,6 +615,7 @@ export class BallSim {
     this._zero(this.spin);
     this.phase = 'rest';
     this.lastSafe = { x, z };
+    this.lost = false;
     this._acc = 0;
   }
 
@@ -634,6 +635,7 @@ export class BallSim {
       p = this.position;
     p.y = Math.max(p.y, this._groundY(p.x, p.z));
     this.lastSafe = { x: p.x, z: p.z };
+    this.lost = false;
     this.waterEntry = null;
     this._crossing = null;
     this._trackN = 0;
@@ -1076,6 +1078,19 @@ export class BallSim {
       this._emit('lipout', { x: p.x, y: p.y, z: p.z, speed });
     }
     return false;
+  }
+
+  /** Set when a ball at rest was declared lost (declareLost); cleared by the next launch or place. */
+  lost = false;
+
+  /**
+   * A ball at rest that cannot be found (rules.ts isLostBall): it becomes out of play like a
+   * ball out of bounds ('ob', stroke and distance from lastSafe), with `lost` set.
+   */
+  declareLost(): void {
+    if (this.phase !== 'rest') return;
+    this.phase = 'ob';
+    this.lost = true;
   }
 
   /** A ball at rest given as holed (a gimme): it goes into the cup with no event. */

@@ -199,6 +199,19 @@ A wall on each bunker's outline (`src/game/bunkerLip.ts`, eng/physics item 2). A
 - `bunkerLip.kickSpeed`: a ball rolling in over a lip faster than this (m/s, toward the lip) is kicked into the air.
 - `bunkerLip.kick`: the upward speed it gets, as a share of that speed.
 
+## holeRules
+More of the Rules of Golf (`src/game/rules.ts`, eng/physics item 4; see `docs/rules.md`).
+- `holeRules.maxStrokesFactor`: a hole's maximum score as a multiple of par (2: double par). Not holed with that many strokes taken, the player picks up and scores the maximum; the card shows `Max n`.
+- `holeRules.clubLength`: one club-length in metres (a 45-inch driver).
+- `holeRules.unplayableClubLengths`: the lateral relief radius for an unplayable ball, in club-lengths.
+- `holeRules.unplayableTreeReach`: the button is offered off the green and tee when a trunk is this close (m) or the ball is under a canopy; always in a bunker.
+- `holeRules.treeClearance`: a back-on-the-line drop must be this far (m) from any trunk; the lateral drop prefers the spot clearest of trunks (up to twice this).
+- `holeRules.lateralRings`, `holeRules.lateralAngleSteps`: the lateral search: rings out to the relief radius, points per ring.
+- `holeRules.backOnLineMax`, `holeRules.backOnLineStep`: how far back on the line (m) is searched, and the step.
+- `holeRules.settleReach`, `holeRules.settleStep`, `holeRules.settleAngleSteps`: the place rule for a ball that would roll away: rings (m) searched round the drop for a spot where it stays.
+- `holeRules.lostBall.corridorDistance`: a ball at rest in the rough further than this (m) from the line of the hole...
+- `holeRules.lostBall.treeRadius`, `holeRules.lostBall.minTrees`: ...with at least `minTrees` trees within `treeRadius` m is lost (stroke and distance).
+
 ## golfer
 The golfer built in code (src/player/golfer.ts), posed with two-bone IK each frame (course/golf-1 item 5).
 - `golfer.shirt`, `golfer.trousers`, `golfer.cap`: colours.
