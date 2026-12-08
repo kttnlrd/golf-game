@@ -35,6 +35,9 @@ const DOTS = CONFIG.meter.dots;
 const MAX_POWER = CONFIG.meter.maxPower;
 const ACC = CONFIG.accuracy;
 
+/** The title's one line for Arcade (under the chooser while it is picked). */
+export const ARCADE_PITCH = `9 wild holes: walk the course, grab pickups, fight geese and gophers, build your bag`;
+
 export interface Hud {
   show(on: boolean): void;
   setInfo(info: { hole: number; holes: number; par: number; stroke: number; dist: number; lie: Surface }): void;
@@ -337,7 +340,7 @@ export function createHud(): Hud {
       document.getElementById(`diff-arcade`)?.setAttribute(`aria-pressed`, String(d === `arcade`));
       setText(
         $(`diff-note`),
-        d === `casual` ? `Big cup, gimmes, one-press putts` : d === `real` ? `Real cup, no gimmes, accuracy tap on putts` : `A 9-hole run: a stroke bank, drafted upgrades, clubs that wear out`,
+        d === `casual` ? `Big cup, gimmes, one-press putts` : d === `real` ? `Real cup, no gimmes, accuracy tap on putts` : ARCADE_PITCH,
       );
       document.body.dataset.difficulty = d;
       // the card's line over the name: the course, or Arcade's generated run

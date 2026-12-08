@@ -14,7 +14,9 @@ Every value was lifted unchanged from the original minified build (`prototypes/g
 ## difficulty
 Chosen on the title card, kept in localStorage. Real is the original build's rules (the golden tests check it); Casual is the forgiving game.
 - `difficulty.default`: the difficulty before the player picks one (`casual`).
-- `difficulty.storageKey`: the localStorage key the choice is kept under.
+- `difficulty.firstVisit`: the difficulty the title opens on for a first visit, nothing kept (`arcade`, so new players see the run first; an automated browser, `navigator.webdriver`, keeps `default` unless the page has `?firstrun=1`).
+- `difficulty.storageKey`: the localStorage key the choice is kept under (the last choice is kept and the title opens on it next time).
+- `difficulty.tipKey`: the localStorage key that records the Arcade first-run tip was seen (`src/ui/firstTip.ts`), so it shows once.
 - `difficulty.casual.cupRadius`: the casual cup's radius (0.16 m, about 3x the real 0.054 m); physics and the drawn cup both use it.
 - `difficulty.casual.captureSpeed`: the highest speed (m/s) at which a ball over the middle of the casual cup drops (2.4; it falls off to 0 at the rim as sqrt(1 - (offset/radius)^2)). A firm putt still drops (a ball at 2.4 m/s would have rolled about 5 m past); a ram lips out. Not scaled by the radius (the real rule would give 4.8 m/s, so nothing would ever lip out).
 - `difficulty.casual.scaledPutt`: true: the putt meter's 100 % is fitted to the putt (see `putting`), not the fixed 20 m.

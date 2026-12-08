@@ -55,3 +55,14 @@ export function playRules(difficulty: Difficulty): PlayRules {
 export function parseDifficulty(value: string | null | undefined): Difficulty {
   return (DIFFICULTIES as readonly string[]).includes(value ?? ``) ? (value as Difficulty) : (D.default as Difficulty);
 }
+
+/**
+ * The difficulty the title card opens on: the one kept from the last visit, else, for a
+ * first visit, `difficulty.firstVisit` (Arcade, so a new player sees the run first). An
+ * automated browser (a test: navigator.webdriver) with nothing kept keeps `difficulty.default`,
+ * so checks written for the original title still open on Casual.
+ */
+export function firstDifficulty(stored: string | null | undefined, automated: boolean): Difficulty {
+  if ((DIFFICULTIES as readonly string[]).includes(stored ?? ``)) return stored as Difficulty;
+  return parseDifficulty(automated ? D.default : D.firstVisit);
+}

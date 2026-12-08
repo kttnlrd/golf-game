@@ -1,12 +1,12 @@
 // The player's input (player/input.ts: keys, pads, the on-screen buttons and the view, all
 // through the action layer in input/) turned into the session's actions, with the choices kept
-// on this device: the difficulty (localStorage, default Casual), the sound (audio/: the mixer
+// on this device: the difficulty (localStorage; a first visit opens on Arcade), the sound (audio/: the mixer
 // keeps its own) and the bindings (input/hub.ts). The settings panels (sound, controls) are
 // mounted here too.
 import { mountSoundPanel } from '../audio/soundPanel';
 import type { Sound } from '../audio/sound';
 import { CONFIG } from '../config';
-import { parseDifficulty, type Difficulty } from '../game/difficulty';
+import { firstDifficulty, type Difficulty } from '../game/difficulty';
 import type { Session } from '../game/session';
 import { addTitleControlsButton, mountControlsPanel } from '../input/controlsPanel';
 import { bindInput, type Input } from '../player/input';
@@ -14,13 +14,26 @@ import type { Hud } from '../ui/hud';
 import type { HudView } from '../view/hud';
 import type { World } from '../view/world';
 
-/** The difficulty kept from the last visit (default Casual). */
-export function storedDifficulty(): Difficulty {
+/** An automated browser (a test): first visits keep the original default (Casual) and the
+ * first-run tip stays away, unless the page asks for a first visit (?firstrun=1). */
+export function automated(): boolean {
   try {
-    return parseDifficulty(localStorage.getItem(CONFIG.difficulty.storageKey));
+    return !!navigator.webdriver && new URLSearchParams(location.search).get(`firstrun`) !== `1`;
   } catch {
-    return parseDifficulty(null); // storage refused (a private window, a file page in some browsers)
+    return false;
   }
+}
+
+/** The difficulty kept from the last visit; a first visit opens on Arcade
+ * (difficulty.firstVisit). */
+export function storedDifficulty(): Difficulty {
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(CONFIG.difficulty.storageKey);
+  } catch {
+    // storage refused (a private window, a file page in some browsers): a first visit
+  }
+  return firstDifficulty(stored, automated());
 }
 
 function storeDifficulty(d: Difficulty): void {
