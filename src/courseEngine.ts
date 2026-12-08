@@ -56,5 +56,6 @@ export function wireCourseEngine(d: CourseEngineDeps): CourseEngine {
     nextHole: () => api.goToHole(((d.holeIndex() + 1) % HOLES.length) + 1),
   };
   window.courseEngine = api;
+  if (import.meta.env.DEV) void import('./dev/editor/editor').then(m => m.installEditor(api));
   return api;
 }
