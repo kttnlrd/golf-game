@@ -1,67 +1,60 @@
 // Walking between shots (tag course/golf-1): after the ball stops the golfer walks to it
 // (body data-state "walk"), the camera behind him; it ends at the ball by itself within
-// flow.walkMaxTime, or at once on Space, Enter or a tap. Grass off: software WebGL is slow.
+// flow.walkMaxTime, or at once on Space, Enter or a tap. A manual run (src/hook.ts): the
+// checks step the game 1/60 s a step, so the walk's length is counted, not timed.
 import { expect, test, type Page } from '@playwright/test';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { openManual, state, step, stepUntil, teeOff } from './helpers/hook';
 
-const build = (query: string) => pathToFileURL(resolve('dist-single/index.html')).href + `?grass=off&${query}`;
-
-async function open(page: Page, query: string): Promise<string[]> {
-  const errors: string[] = [];
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  await page.goto(build(query));
-  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
-  return errors;
-}
-
-/** Tee off, skip the flyover, hit a full shot (hold to 60 %, release, tap). */
+/** Tee off, skip the flyover, hit a full shot (hold to 60 %, release, tap): until the walk. */
 async function hitFromTee(page: Page): Promise<void> {
-  await page.keyboard.press('Enter');
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'flyover', { timeout: 30_000 });
-  await page.keyboard.press('Space');
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'address', { timeout: 30_000 });
+  await teeOff(page);
   await page.keyboard.down('Space');
+  await step(page, 1);
   // the meter is running (idle it reads 100 %)
-  await expect(page.locator('#swing-label')).toHaveText('Release', { timeout: 30_000 });
-  await expect.poll(async () => Number(await page.locator('#p-value').textContent()), { timeout: 30_000 }).toBeGreaterThanOrEqual(60);
+  await expect(page.locator('#swing-label')).toHaveText('Release');
+  await page.evaluate(() => {
+    const g = window.game!;
+    for (let i = 0; i < 300 && (g.state() as { meter: { power: number } }).meter.power < 0.6; i++) g.step(1, false);
+    g.step(0);
+  });
+  expect(Number(await page.locator('#p-value').textContent())).toBeGreaterThanOrEqual(60);
   await page.keyboard.up('Space');
-  await expect(page.locator('#swing-label')).toHaveText('Tap', { timeout: 10_000 });
+  await step(page, 1);
+  await expect(page.locator('#swing-label')).toHaveText('Tap');
   await page.keyboard.press('Space');
+  await stepUntil(page, ['walk']);
 }
 
 test('after the ball stops the golfer walks to it, and arrives by himself', async ({ page }) => {
-  test.setTimeout(240_000);
-  const errors = await open(page, '');
+  test.setTimeout(120_000);
+  const errors = await openManual(page, 'seed=4');
   await hitFromTee(page);
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'walk', { timeout: 60_000 });
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'walk');
   // the swing panel says he is walking (it used to read "Hold to build power"); its button skips
   await expect(page.locator('#prompt')).toHaveText('Walking to the ball');
   await expect(page.locator('#swing-label')).toHaveText('Skip');
   const a = await page.locator('#game').screenshot();
-  await page.waitForTimeout(700);
+  await step(page, 42);
   const b = await page.locator('#game').screenshot();
   expect(a.equals(b)).toBe(false); // the view moves with him
-  const started = Date.now();
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'address', { timeout: 30_000 });
-  // capped (flow.walkMaxTime 4 s), allowing for slow software frames
-  expect(Date.now() - started).toBeLessThan(12_000);
+  // capped at flow.walkMaxTime (4 s): at most 240 steps more
+  const steps = await stepUntil(page, ['address'], 600);
+  expect(42 + steps).toBeLessThanOrEqual(241);
   await expect(page.locator('#h-stroke')).toHaveText('2');
+  expect((await state(page)).stroke).toBe(2);
   expect(errors).toEqual([]);
 });
 
 for (const key of ['Space', 'Enter'])
   test(`${key} skips the walk`, async ({ page }) => {
-    test.setTimeout(240_000);
-    const errors = await open(page, '');
+    test.setTimeout(120_000);
+    const errors = await openManual(page, 'seed=4');
     await hitFromTee(page);
-    await expect(page.locator('body')).toHaveAttribute('data-state', 'walk', { timeout: 60_000 });
     await page.keyboard.press(key);
-    await expect(page.locator('body')).toHaveAttribute('data-state', 'address', { timeout: 2_000 });
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'address');
+    await step(page, 1);
     // the skip did not start a swing
     await expect(page.locator('#swing-label')).toHaveText('Hold');
+    expect((await state(page)).meter.phase).toBe('idle');
     expect(errors).toEqual([]);
   });

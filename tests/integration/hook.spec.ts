@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { playHole, type Played } from './helpers/play';
 
 const build = (query: string) => pathToFileURL(resolve('dist-single/index.html')).href + `?grass=off&${query}`;
 
@@ -64,4 +65,58 @@ test('without ?manual the game runs by itself and window.game still reads it', a
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window.game!.state() as { time: number }).time)).toBeGreaterThan(t0);
   expect(errors).toEqual([]);
+});
+
+/** Opens a manual run, chooses the difficulty, tees off and plays hole 1 to the cup by the hook. */
+async function playHoleOne(page: Page, query: string, difficulty: 'casual' | 'real', trace = false): Promise<Played> {
+  await page.goto(build(`manual=1&${query}`));
+  await page.waitForFunction(() => typeof window.game?.step === 'function', null, { timeout: 60_000 });
+  await page.evaluate(d => {
+    window.game!.click(`diff-${d}`);
+    window.game!.click('text=Tee off');
+  }, difficulty);
+  return page.evaluate(playHole, { trace });
+}
+
+for (const [difficulty, seed] of [
+  ['casual', 3],
+  ['real', 3],
+] as const)
+  test(`${difficulty}: hole 1 played to the cup by the hook, seeded, in seconds @hook`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const t0 = Date.now(),
+      run = await playHoleOne(page, `seed=${seed}`, difficulty),
+      ms = Date.now() - t0;
+    const end = run.end as { state: string; stroke: number; par: number; scores: (number | null)[]; rules: string; ball: { phase: string } };
+    // the cup, the card, the strokes counted on it
+    expect(end.state).toBe('card');
+    expect(end.rules).toBe(difficulty);
+    expect(end.ball.phase).toBe('holed');
+    expect(end.stroke).toBeGreaterThanOrEqual(2);
+    expect(end.stroke).toBeLessThanOrEqual(end.par + 3);
+    expect(end.scores).toEqual([end.stroke, null, null]);
+    // the flow went through a whole hole: the flyover, swings, the walk, the cup, the replay
+    for (const s of ['flyover', 'address', 'swing', 'downswing', 'settle', 'holed', 'replay', 'card']) expect(run.flow).toContain(s);
+    // what the player sees agrees: the scorecard's hole 1 and total
+    await page.evaluate(() => window.game!.step(0));
+    await expect(page.locator('#scorecard')).toBeVisible();
+    await expect(page.locator('#sc-scores td').first()).toHaveText(String(end.stroke));
+    await expect(page.locator('#sc-total')).toHaveText(new RegExp(`Total ${end.stroke} after 1 hole`));
+    // well over 10 s of play, in a few seconds (software WebGL, nothing drawn until the end)
+    expect(run.steps).toBeGreaterThan(600);
+    expect(ms).toBeLessThan(30_000);
+    console.log(`${difficulty} seed ${seed}: ${end.stroke} strokes (par ${end.par}), ${run.steps} steps (${(run.steps / 60).toFixed(1)} s of play) in ${ms} ms`);
+    expect(errors).toEqual([]);
+  });
+
+test('the same seed twice gives the same state() at every step; another seed does not @hook', async ({ page }) => {
+  test.setTimeout(180_000);
+  const a = await playHoleOne(page, 'seed=21&putt=8', 'casual', true),
+    b = await playHoleOne(page, 'seed=21&putt=8', 'casual', true),
+    c = await playHoleOne(page, 'seed=22&putt=8', 'casual', true);
+  expect(a.trace.length).toBeGreaterThan(100);
+  expect(b.trace).toEqual(a.trace);
+  expect(JSON.stringify(c.trace)).not.toBe(JSON.stringify(a.trace));
 });

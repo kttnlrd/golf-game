@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { openManual, step, teeOff } from './helpers/hook';
 
 const build = (query: string) => pathToFileURL(resolve('dist-single/index.html')).href + `?grass=off&${query}`;
 
@@ -62,25 +63,29 @@ test('one-press putt: hold, release, the ball is away with no accuracy tap', asy
 });
 
 test('V and the view button toggle the top-down putting view', async ({ page }) => {
-  test.setTimeout(180_000);
-  const errors = await open(page, 'putt=6');
-  await toAddress(page);
+  test.setTimeout(120_000);
+  // a manual run (src/hook.ts): the camera is stepped 1.5 s into each view, not waited for
+  const errors = await openManual(page, 'putt=6');
+  await teeOff(page);
+  await expect(page.locator('#p-dist')).toHaveText(/hole \d+\.\d m/);
   const btn = page.locator('#view-btn');
   await expect(btn).toBeVisible();
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   const box = await btn.boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(44);
   expect(box!.height).toBeGreaterThanOrEqual(44);
-  await page.waitForTimeout(1500);
+  await step(page, 90);
   const behind = await page.locator('#game').screenshot();
   await page.keyboard.press('KeyV');
+  await step(page, 1);
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#view-text')).toHaveText('Behind');
-  await page.waitForTimeout(1500);
+  await step(page, 90);
   const top = await page.locator('#game').screenshot();
   expect(top.equals(behind)).toBe(false);
   // the button goes back to behind the ball
   await btn.click();
+  await step(page, 1);
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#view-text')).toHaveText('Top view');
   // off the green there is no view button
