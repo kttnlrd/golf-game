@@ -192,6 +192,9 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `render.turbidity`, `render.rayleigh`, `render.skyScale`: sky shader.
 - `render.hemiIntensity`, `render.sunIntensity`: lights.
 - `render.shadowMapSize`, `render.shadowBox`, `render.shadowFar`, `render.shadowBias`, `render.sunDistance`: sun shadow.
+- `render.ballVisualScale`: the ball is drawn this many times its real size (2) so it reads on screen; the physics radius (`ball.radius`) is unchanged, so carries, rolls and the cup are not affected. The sprite's halo scales with it, and the sprite is raised so the bigger ball sits on the ground.
+- `render.ballMinScale`: the drawn ball's smallest growth factor (1.6, before ballVisualScale).
+- `render.ballScaleDistance`: beyond 1.6 x this many metres from the camera the drawn ball grows with distance (distance / this), so it reads from afar.
 - `render.tracerPoints`: ball tracer length.
 - `render.tracerFadeSeconds`: a tracer point fades from `tracerOpacity` at the ball to nothing over this many seconds, so the trace fades behind the ball.
 - `render.tracerOpacity`: the tracer's opacity at the ball (the original's constant 0.7).

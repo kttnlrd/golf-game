@@ -492,9 +492,13 @@ function frame(): void {
     }
     const p = ball.position,
       camDist = camera.position.distanceTo(ballVec.set(p.x, p.y, p.z));
-    ballSprite.position.set(p.x, p.y, p.z);
+    // the ball drawn render.ballVisualScale times its size (the physics radius is unchanged),
+    // grown further with distance so it reads from afar; raised so it sits on the ground
+    const shown = BALL_RADIUS * R.ballVisualScale * Math.max(R.ballMinScale, camDist / R.ballScaleDistance);
+    ballSprite.position.set(p.x, p.y + Math.max(0, shown - BALL_RADIUS), p.z);
     ballSprite.visible = ball.phase !== `holed` && ball.phase !== `water`;
-    ballSprite.scale.setScalar((BALL_RADIUS / 0.4) * Math.max(1.6, camDist / 7));
+    // the sprite's quad is the ball (inner 40%) and its halo, so the halo scales with it
+    ballSprite.scale.setScalar(shown / 0.4);
     drawPreview(time);
     const aiming = game.state === `address`,
       pv = previewCtl.view;
