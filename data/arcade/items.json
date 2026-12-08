@@ -1,0 +1,58 @@
+{
+  "clubs": [
+    { "id": "driver", "name": "Driver", "base": "driver", "rarity": "common", "text": "The long stick" },
+    { "id": "three-wood", "name": "3 Wood", "base": "3w", "rarity": "common", "text": "Off the deck or the tee" },
+    { "id": "five-iron", "name": "5 Iron", "base": "5i", "rarity": "common", "text": "Long approach" },
+    { "id": "seven-iron", "name": "7 Iron", "base": "7i", "rarity": "common", "text": "The workhorse" },
+    { "id": "nine-iron", "name": "9 Iron", "base": "9i", "rarity": "common", "text": "Short approach" },
+    { "id": "pitching-wedge", "name": "Pitching Wedge", "base": "pw", "rarity": "common", "text": "Pitch and check" },
+    { "id": "wedge", "name": "Sand Wedge", "base": "sw", "rarity": "common", "text": "Out of the sand, over the trouble" },
+    { "id": "putter", "name": "Putter", "base": "putter", "rarity": "common", "text": "Breaks the run if it breaks" },
+    { "id": "spare-putter", "name": "Spare Putter", "base": "putter", "rarity": "rare", "price": 9, "text": "A second putter: the run survives a snapped one" },
+    { "id": "banana-driver", "name": "Banana Driver", "base": "driver", "rarity": "common", "text": "+5% carry, narrower accuracy", "mods": [{ "stat": "carry", "op": "mul", "value": 1.05 }, { "stat": "accuracy", "op": "mul", "value": 0.75 }] },
+    { "id": "big-bertha", "name": "Big Bertha", "base": "driver", "rarity": "rare", "unlock": "act1", "text": "+10% carry, 1.5x wear", "mods": [{ "stat": "carry", "op": "mul", "value": 1.1 }, { "stat": "wear", "op": "mul", "value": 1.5 }] },
+    { "id": "rescue-club", "name": "Rescue Club", "base": "5i", "rarity": "rare", "unlock": "act2", "text": "Wide accuracy, a little shorter", "mods": [{ "stat": "accuracy", "op": "mul", "value": 1.35 }, { "stat": "carry", "op": "mul", "value": 0.96 }] },
+    { "id": "wooden-mallet", "name": "Wooden Mallet", "base": "putter", "rarity": "rare", "unlock": "act2", "text": "A putter that hardly wears", "mods": [{ "stat": "wear", "op": "mul", "value": 0.5 }] }
+  ],
+  "upgrades": [
+    { "id": "graphite-shaft", "name": "Graphite Shaft", "rarity": "common", "type": "distance", "scope": "club", "text": "+8% carry", "mods": [{ "stat": "carry", "op": "mul", "value": 1.08 }] },
+    { "id": "lead-tape", "name": "Lead Tape", "rarity": "common", "type": "distance", "scope": "club", "text": "+4% carry, -15% wind drift", "mods": [{ "stat": "carry", "op": "mul", "value": 1.04 }, { "stat": "drift", "op": "mul", "value": 0.85 }] },
+    { "id": "hot-face", "name": "Hot Face", "rarity": "rare", "type": "distance", "scope": "club", "text": "+12% carry, +1 wear a swing", "mods": [{ "stat": "carry", "op": "mul", "value": 1.12 }, { "stat": "wearAdd", "op": "add", "value": 1 }] },
+    { "id": "carbon-shaft", "name": "Carbon Shaft", "rarity": "rare", "type": "distance", "scope": "club", "unlock": "act1", "text": "+10% carry, +10% accuracy zone", "mods": [{ "stat": "carry", "op": "mul", "value": 1.1 }, { "stat": "accuracy", "op": "mul", "value": 1.1 }] },
+    { "id": "soft-grip", "name": "Soft Grip", "rarity": "common", "type": "control", "scope": "club", "text": "Wider accuracy zone (+25%)", "mods": [{ "stat": "accuracy", "op": "mul", "value": 1.25 }] },
+    { "id": "laser-sight", "name": "Laser Sight", "rarity": "common", "type": "control", "scope": "run", "text": "Longer aim line", "mods": [{ "stat": "aimLine", "op": "mul", "value": 1.5 }] },
+    { "id": "wind-cheater", "name": "Wind Cheater", "rarity": "common", "type": "control", "scope": "club", "text": "-40% wind drift", "mods": [{ "stat": "drift", "op": "mul", "value": 0.6 }] },
+    { "id": "sweet-spot", "name": "Sweet Spot", "rarity": "rare", "type": "control", "scope": "club", "text": "Much wider accuracy zone (+40%)", "mods": [{ "stat": "accuracy", "op": "mul", "value": 1.4 }] },
+    { "id": "caddie", "name": "Caddie", "rarity": "rare", "type": "control", "scope": "run", "unlock": "act1", "text": "+10% accuracy zone on every club", "mods": [{ "stat": "accuracy", "op": "mul", "value": 1.1 }] },
+    { "id": "grooves", "name": "Grooves", "rarity": "common", "type": "spin", "scope": "club", "text": "+30% backspin: the ball checks on the green", "mods": [{ "stat": "spin", "op": "mul", "value": 1.3 }] },
+    { "id": "tour-grooves", "name": "Tour Grooves", "rarity": "rare", "type": "spin", "scope": "club", "unlock": "act2", "text": "+50% backspin, +10% accuracy zone", "mods": [{ "stat": "spin", "op": "mul", "value": 1.5 }, { "stat": "accuracy", "op": "mul", "value": 1.1 }] },
+    { "id": "titanium-head", "name": "Titanium Head", "rarity": "common", "type": "wear", "scope": "club", "text": "-30% wear", "mods": [{ "stat": "wear", "op": "mul", "value": 0.7 }] },
+    { "id": "padded-cover", "name": "Padded Cover", "rarity": "common", "type": "wear", "scope": "club", "text": "-15% wear", "mods": [{ "stat": "wear", "op": "mul", "value": 0.85 }] },
+    { "id": "duct-tape", "name": "Duct Tape", "rarity": "common", "type": "wear", "scope": "club", "text": "A broken club survives once", "mods": [] },
+    { "id": "reinforced-hosel", "name": "Reinforced Hosel", "rarity": "rare", "type": "wear", "scope": "club", "unlock": "act2", "text": "-50% wear", "mods": [{ "stat": "wear", "op": "mul", "value": 0.5 }] },
+    { "id": "magnet-putter", "name": "Magnet Putter", "rarity": "rare", "type": "putting", "scope": "club", "clubs": ["putter"], "text": "The cup pulls the ball in within 0.5 m", "mods": [{ "stat": "cupPull", "op": "add", "value": 0.5 }] },
+    { "id": "spirit-level", "name": "Spirit Level", "rarity": "common", "type": "putting", "scope": "run", "text": "Slope arrows on every green", "mods": [{ "stat": "slopeArrows", "op": "set", "value": 1 }] },
+    { "id": "piggy-bank", "name": "Piggy Bank", "rarity": "common", "type": "putting", "scope": "run", "text": "+1 coin for every par or better", "mods": [{ "stat": "parCoins", "op": "add", "value": 1 }] },
+    { "id": "weighted-head", "name": "Weighted Head", "rarity": "common", "type": "combat", "scope": "club", "text": "Enemies are knocked further (+50%)", "mods": [{ "stat": "knockback", "op": "mul", "value": 1.5 }] },
+    { "id": "spiked-grip", "name": "Spiked Grip", "rarity": "rare", "type": "combat", "scope": "club", "text": "+50% hit damage, +1 wear a swing", "mods": [{ "stat": "damage", "op": "mul", "value": 1.5 }, { "stat": "wearAdd", "op": "add", "value": 1 }] },
+    { "id": "lucky-charm", "name": "Lucky Charm", "rarity": "cursed", "type": "cursed", "scope": "run", "text": "+1 bank stroke per birdie, but hazards double", "mods": [{ "stat": "bankPerBirdie", "op": "add", "value": 1 }, { "stat": "hazards", "op": "mul", "value": 2 }] },
+    { "id": "glass-driver", "name": "Glass Driver", "rarity": "cursed", "type": "cursed", "scope": "club", "clubs": ["driver"], "text": "+25% carry, 3x wear", "mods": [{ "stat": "carry", "op": "mul", "value": 1.25 }, { "stat": "wear", "op": "mul", "value": 3 }] },
+    { "id": "rocket-shaft", "name": "Rocket Shaft", "rarity": "cursed", "type": "cursed", "scope": "club", "unlock": "act1", "text": "+20% carry, accuracy zone -30%", "mods": [{ "stat": "carry", "op": "mul", "value": 1.2 }, { "stat": "accuracy", "op": "mul", "value": 0.7 }] },
+    { "id": "greedy-gloves", "name": "Greedy Gloves", "rarity": "cursed", "type": "cursed", "scope": "run", "unlock": "act2", "text": "Double coins, every club wears 1.5x", "mods": [{ "stat": "coins", "op": "mul", "value": 2 }, { "stat": "wear", "op": "mul", "value": 1.5 }] }
+  ],
+  "balls": [
+    { "id": "ball-sticky", "name": "Sticky Ball", "rarity": "common", "text": "No bounce, no roll: it stops where it lands" },
+    { "id": "ball-bouncy", "name": "Bouncy Ball", "rarity": "common", "text": "Double bounce, and it skips off water" },
+    { "id": "ball-heavy", "name": "Heavy Ball", "rarity": "common", "text": "Ignores the wind, pushes through canopies" },
+    { "id": "ball-ghost", "name": "Ghost Ball", "rarity": "rare", "text": "Passes through trees and the flagstick" },
+    { "id": "ball-homing", "name": "Homing Ball", "rarity": "rare", "unlock": "act1", "text": "Curves towards the cup within 5 m" },
+    { "id": "ball-split", "name": "Split Ball", "rarity": "rare", "unlock": "act1", "text": "Splits into 3 at the peak; play the best" },
+    { "id": "ball-boom", "name": "Boom Ball", "rarity": "rare", "unlock": "act2", "price": 7, "text": "Explodes on landing, clearing hazards and enemies" }
+  ],
+  "bags": [
+    { "id": "standard", "name": "Standard", "clubs": ["driver", "seven-iron", "wedge", "putter"], "text": "Driver, 7 iron, wedge, putter" },
+    { "id": "long", "name": "Long Bag", "unlock": "act1", "clubs": ["driver", "three-wood", "five-iron", "putter"], "text": "Woods and a long iron; no wedge" },
+    { "id": "short-game", "name": "Short Game", "unlock": "act2", "clubs": ["seven-iron", "pitching-wedge", "wedge", "putter", "spare-putter"], "text": "No driver, two putters" },
+    { "id": "novelty", "name": "Novelty", "unlock": "act3", "clubs": ["banana-driver", "rescue-club", "wedge", "wooden-mallet"], "text": "For the run after a win" }
+  ]
+}

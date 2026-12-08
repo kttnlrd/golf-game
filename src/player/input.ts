@@ -44,6 +44,10 @@ export interface InputActions {
   replay(): void;
   /** U (pad X): the unplayable options open or close. */
   unplayable(): void;
+  /** Arcade: B (pad RB): the next special ball. */
+  ball?(): void;
+  /** Arcade's menus: an action while the draft, the shop or the run's end is open (true: taken). */
+  menu?(action: import('../input/bindings').Action, once: boolean): boolean;
 }
 
 export interface Input {
@@ -146,7 +150,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     pad.releaseAll();
   });
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
-  for (const d of [`casual`, `real`] as const) document.getElementById(`diff-${d}`)!.addEventListener(`click`, () => act.setDifficulty(d));
+  for (const d of [`casual`, `real`, `arcade`] as const) document.getElementById(`diff-${d}`)?.addEventListener(`click`, () => act.setDifficulty(d));
   document.getElementById(`replay`)!.addEventListener(`click`, act.start);
   document.getElementById(`sc-watch`)!.addEventListener(`click`, act.replay);
 

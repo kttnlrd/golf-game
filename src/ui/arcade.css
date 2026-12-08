@@ -1,0 +1,41 @@
+/* Arcade's HUD and cards (ui/arcade.ts): the title's run line, the run strip, the club's
+   durability bar, the draft and pro shop, the run's end. Shown only in Arcade. */
+#arcade-title { display: none; margin: -6px 0 10px; }
+body[data-difficulty="arcade"] #arcade-title { display: block; }
+#arcade-title p { margin: 2px 0; }
+#arcade-title button { margin: 4px auto 0; }
+#continue-run { display: block; margin: 8px auto 0; }
+
+#run-strip { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 28px); left: 50%; transform: translateX(-50%);
+  display: flex; gap: 14px; align-items: center; padding: 6px 14px; font-size: 13px; white-space: nowrap; pointer-events: auto; }
+#run-strip b { font-family: var(--serif); font-size: 18px; font-weight: 400; margin-left: 4px; }
+#run-strip .low b { color: var(--flag); }
+#ball-btn { min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+
+#club-wear { height: 5px; margin: 3px 8px 0; background: var(--paper-2); border-radius: 3px; overflow: hidden; display: none; }
+body[data-difficulty="arcade"] #club-wear { display: block; }
+#club-wear i { display: block; height: 100%; background: var(--zone); width: 100%; }
+#club-wear[data-state="worn"] i { background: var(--brass); }
+#club-wear[data-state="cracked"] i { background: var(--flag); }
+#club-wear[data-state="cracked"] { outline: 1px dashed var(--flag); }
+#club-wear-text { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--flag); min-height: 0; }
+
+#arcade-menu .sheet, #arcade-end .sheet { max-width: min(760px, 94vw); }
+#am-offers { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 12px 0; }
+.am-offer { width: 190px; min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ink-soft);
+  background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; }
+.am-offer b { font-family: var(--serif); font-size: 18px; font-weight: 400; }
+.am-offer .unit { font-size: 12px; }
+.am-offer .tag { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.am-offer.rare .tag { color: #2b5fa3; }
+.am-offer.cursed .tag { color: var(--flag); }
+.am-offer.cursed { border-color: var(--flag); }
+.am-offer[aria-selected="true"] { box-shadow: 0 0 0 3px var(--brass); }
+.am-offer[disabled] { opacity: .45; cursor: default; }
+.am-buttons { display: flex; gap: 10px; justify-content: center; }
+.am-buttons button[aria-selected="true"] { box-shadow: 0 0 0 3px var(--brass); }
+#ae-holes { margin: 8px auto; border-collapse: collapse; font-size: 13px; }
+#ae-holes td, #ae-holes th { padding: 2px 6px; }
+#ae-score { font-family: var(--serif); font-weight: 400; font-size: 40px; margin: 4px 0; }
+.ae-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.ae-buttons button[aria-selected="true"] { box-shadow: 0 0 0 3px var(--brass); }

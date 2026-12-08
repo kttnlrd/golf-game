@@ -1,7 +1,7 @@
 // The shot preview: a second simulator (no trees) runs the shot ahead to find where it lands
 // and rests, and the path is resampled into evenly spaced dots. No browser in here.
 import { CONFIG } from '../config';
-import { BallSim, CUP_RADIUS, type SurfaceOverrides } from './ball';
+import { BallSim, CUP_RADIUS, type Launch, type SurfaceOverrides } from './ball';
 import { shotParams, type LieOverrides } from './clubs';
 import type { BunkerLip } from './bunkerLip';
 import type { Course, HeightFn, Surface, XYZ, XZ } from './types';
@@ -28,6 +28,8 @@ export interface PreviewOptions {
    * bounce off the stick; a low shot from a bunker can catch its lip). Default none. */
   flagstick?: boolean;
   bunkerLips?: BunkerLip[];
+  /** Arcade: the launch as the club in hand changes it (game/arcade/modifiers.ts). */
+  adjust?: (launch: Required<Launch>, clubId: string) => Required<Launch>;
 }
 
 export interface ShotPreview {
@@ -59,7 +61,8 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
     landed = null;
     const putt = clubId === 'putter',
       range = putt ? (opts.puttRange?.(from) ?? CONFIG.shot.putterMaxDistance) : undefined;
-    sim.launch(shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range, lies: opts.lies }));
+    const launch = shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range, lies: opts.lies });
+    sim.launch(opts.adjust ? opts.adjust(launch, clubId) : launch);
     const path: XYZ[] = [{ x: from.x, y: sim.position.y, z: from.z }],
       dt = putt ? P.puttStepDt : P.stepDt;
     for (let t = 0; t < P.maxTime; t += dt) {

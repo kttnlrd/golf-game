@@ -6,7 +6,7 @@
 import { CONFIG } from '../config';
 import { aimPoint, flyoverTime, holeLine } from './aim';
 import { BallSim, type BallEvent, type BallEventData } from './ball';
-import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub, type Club } from './clubs';
+import { CLUBS, CLUB_BY_ID, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub, type Club } from './clubs';
 import { buildCourse } from './course';
 import { playRules, type Difficulty, type PlayRules } from './difficulty';
 import { windRangeFor } from './style';
@@ -17,11 +17,32 @@ import { SwingMeter, type SwingResult } from './meter';
 import { createPreview } from './preview';
 import { PreviewController } from './previewController';
 import { pinPower, puttRange } from './putting';
-import { mulberry32, type Rng } from './rng';
+import { mulberry32, seededStreams, type Rng } from './rng';
 import { isGimme, isLostBall, maxStrokes, mustPickUp, unplayableEligible, unplayableOptions, waterDrop, type UnplayableRelief } from './rules';
 import { resultName, strikeFeel } from './scoring';
+import type { Action } from '../input/bindings';
+import type { RunSave } from './arcade/meta';
 import { stanceFeet } from './stance';
 import type { Course, Hole, Surface, XYZ, XZ } from './types';
+import { clubItem } from './arcade/items';
+import { adjustLaunch, clubStats, runStats, scaleMarker } from './arcade/modifiers';
+import { buy, canBuy, openDraft, openShop, pickDraft, reroll, leaveShop, skipDraft } from './arcade/offers';
+import {
+  actEnds,
+  autoSlot,
+  baseOf,
+  createRun,
+  cycleBall,
+  finishHole,
+  hasPutter,
+  isPutter,
+  nextHole,
+  runHoles,
+  stepSlot,
+  useBall,
+  type RunState,
+} from './arcade/run';
+import { wearInRun, type WearCause, type WearOutcome } from './arcade/wear';
 
 const FLOW = CONFIG.flow;
 const POSE = CONFIG.swingPose;
@@ -46,7 +67,11 @@ export type SessionEvent =
   /** A club change at the ball. */
   | { type: 'club' }
   /** A new hole's course: its world has to be built, then worldReady(). */
-  | { type: 'course' };
+  | { type: 'course' }
+  /** Arcade: the run changed (bank, coins, bag, offers, the menu's selection). */
+  | { type: 'run' }
+  /** Arcade: a club wore (the HUD's bar; a crack, a snap, a break). */
+  | { type: 'wear'; itemId: string; outcome: WearOutcome };
 
 /** A recorded ball position, for the replay. */
 export interface Sample extends XYZ {
@@ -120,7 +145,8 @@ export const clockRandom: RandomSource = { wind: () => mulberry32(Date.now() & 6
 
 export class Session {
   readonly flow: Flow;
-  readonly holes: readonly Hole[];
+  /** The round's holes: the course's, or an Arcade run's nine (game/arcade/run.ts runHoles). */
+  holes: readonly Hole[];
   holeIndex: number;
   course: Course;
   /** Strokes on each hole this round (null: not played yet). */
@@ -174,6 +200,30 @@ export class Session {
   /** The hole was given up at the maximum score (double par): the card follows, no replay. */
   pickedUp = false;
 
+  // ---- Arcade (game/arcade/): all of it null or idle outside an Arcade run -----------------
+  /** The run (design/arcade-contracts.md RunState), or null outside Arcade. */
+  run: RunState | null = null;
+  /** The bag slot in hand (Arcade; clubIndex follows its engine club). */
+  slot = 0;
+  /** The highlighted offer in the draft or the shop, or button on the run's end screen. */
+  menuIndex = 0;
+  /** The special ball the shot in play was struck with (null: the normal ball). The walk
+   * branch reads it for the ball's effect. */
+  shotBall: string | null = null;
+  /** The next run's seed, starting bag and unlocks (the title card's and the meta's). */
+  arcade = { seed: 1, bag: `standard`, unlocks: [] as string[] };
+  /** This hole: missed taps, and whether the last stroke was a gimme. */
+  private holeMishits = 0;
+  private holeGimme = false;
+  /** The shot in play: its bag slot, lie, where it was struck from, whether it hit a tree. */
+  private shotSlot = -1;
+  private shotLie: Surface = `tee`;
+  private shotFrom: XZ = { x: 0, z: 0 };
+  private shotTree = false;
+  private shotMishit = false;
+  private shotPutter = false;
+  private readonly baseHoles: readonly Hole[];
+
   private readonly listeners: ((e: SessionEvent) => void)[] = [];
   private readonly random: RandomSource;
   private readonly testPutt: number;
@@ -184,7 +234,7 @@ export class Session {
   private relief: { key: string; options: UnplayableRelief[] } | null = null;
 
   constructor(opts: SessionOptions) {
-    this.holes = opts.holes ?? HOLES;
+    this.holes = this.baseHoles = opts.holes ?? HOLES;
     this.holeIndex = Math.min(this.holes.length - 1, Math.max(0, opts.firstHole ?? 0));
     this.course = buildCourse(this.holes[this.holeIndex]);
     this.scores = this.holes.map(() => null);
@@ -203,7 +253,11 @@ export class Session {
     return this.course.hole;
   }
   get club(): Club {
-    return CLUBS[this.clubIndex];
+    const c = this.run?.bag[this.slot];
+    if (!c) return CLUBS[this.clubIndex];
+    // Arcade: the bag's club, its name and its carry in play (its stats and wear)
+    const base = CLUB_BY_ID[baseOf(c)];
+    return { ...base, name: clubItem(c.itemId).name, carry: Math.round(base.carry * clubStats(this.run!, c).carry) };
   }
   get putting(): boolean {
     return this.club.id === `putter`;
@@ -297,6 +351,11 @@ export class Session {
     return this.flow.is(`title`, `card`, `finished`);
   }
 
+  /** Arcade's menus (the draft, the shop, the run's end screen) are open. */
+  get menuOpen(): boolean {
+    return this.flow.is(`draft`, `shop`, `runOver`, `runWon`);
+  }
+
   /** Whether a drag on the view may aim (at address, the meter idle). */
   canDragAim(): boolean {
     return this.flow.state === `address` && this.meter.state === `idle`;
@@ -344,9 +403,15 @@ export class Session {
   /** The next or previous club the lie allows, at address with the meter idle. */
   changeClub(step: number): void {
     if (this.flow.state !== `address` || this.meter.state !== `idle`) return;
-    const next = stepClub(this.clubIndex, step, this.lie);
-    if (next === this.clubIndex) return;
-    this.clubIndex = next;
+    if (this.run) {
+      const next = stepSlot(this.run, this.slot, step, this.lie);
+      if (next === this.slot) return;
+      this.setSlot(next);
+    } else {
+      const next = stepClub(this.clubIndex, step, this.lie);
+      if (next === this.clubIndex) return;
+      this.clubIndex = next;
+    }
     this.setMeterRate();
     this.preview!.invalidate();
     this.emit({ type: `club` });
@@ -391,6 +456,10 @@ export class Session {
   /** Tee off: a fresh card and the first hole (already built behind the title). */
   private startRound(): void {
     if (this.flow.state !== `title`) return;
+    if (this.difficulty === `arcade`) {
+      this.beginRun();
+      return;
+    }
     this.scores = this.holes.map(() => null);
     this.rules = playRules(this.difficulty);
     this.startHole();
@@ -398,6 +467,10 @@ export class Session {
 
   /** The card's button: the next hole, or after the last, Play again from hole 1. */
   private cardNext(): void {
+    if (this.run) {
+      this.runAfterCard();
+      return;
+    }
     const last = this.lastHole;
     if (last) {
       this.scores = this.holes.map(() => null);
@@ -497,13 +570,16 @@ export class Session {
       ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
     }
     this.preview = new PreviewController(
-      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
+      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)), adjust: this.run ? l => this.previewLaunch(l) : undefined }),
       course.heightAt,
       accuracySpread,
     );
     this.stroke = 1;
     this.pickedUp = false;
     this.relief = null;
+    this.holeMishits = 0;
+    this.holeGimme = false;
+    this.shotSlot = -1;
     this.record.length = 0;
     this.lie = this.testPutt ? course.surfaceAt(this.ballPos.x, this.ballPos.z) : `tee`;
     this.shotHistory = [];
@@ -526,7 +602,8 @@ export class Session {
   /** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
   private prepareShot(): void {
     const p = this.ballPos;
-    this.clubIndex = autoClubIndex(this.lie, this.distToPin(), ellipseEdgeDistance(this.hole.green, p.x, p.z));
+    if (this.run) this.setSlot(autoSlot(this.run, this.lie, this.distToPin(), ellipseEdgeDistance(this.hole.green, p.x, p.z)));
+    else this.clubIndex = autoClubIndex(this.lie, this.distToPin(), ellipseEdgeDistance(this.hole.green, p.x, p.z));
     // at the pin when it is in reach; on a long hole or round a dogleg, down the fairway
     this.yaw = bearing(p, aimPoint(this.hole, p, this.club.carry));
     this.meter.reset();
@@ -570,10 +647,15 @@ export class Session {
   // ---- The shot ---------------------------------------------------------------------------
   /** The meter finished: the downswing starts. */
   private swingDone(result: SwingResult): void {
-    const accuracy = this.meter.oneStep ? 0 : accuracyFromMarker(result.marker, this.club.id, this.lie);
+    const c = this.run?.bag[this.slot],
+      // Arcade: the club's accuracy zone (wider or narrower) reads the tap
+      marker = c ? scaleMarker(result.marker, clubStats(this.run!, c)) : result.marker,
+      grade = c && !this.meter.oneStep ? (Math.abs(marker) <= CONFIG.accuracy.perfect ? `perfect` : Math.abs(marker) <= CONFIG.accuracy.good ? `good` : `miss`) : result.grade,
+      accuracy = this.meter.oneStep ? 0 : accuracyFromMarker(marker, this.club.id, this.lie);
     this.pending = { power: result.power, accuracy };
+    this.shotMishit = grade === `miss` && !this.meter.oneStep;
     // a one-press putt has no strike to grade: the word is the strength it was hit at
-    this.feel = this.meter.oneStep && this.putt ? { word: `${(result.power * this.putt.range).toFixed(1)} m putt`, cls: `` } : strikeFeel(result.grade, accuracy);
+    this.feel = this.meter.oneStep && this.putt ? { word: `${(result.power * this.putt.range).toFixed(1)} m putt`, cls: `` } : strikeFeel(grade, accuracy);
     this.flow.go(`downswing`);
     this.timer = 0;
     this.top = this.swing;
@@ -589,7 +671,8 @@ export class Session {
   private strike(): void {
     const ball = this.ball!,
       { power, accuracy } = this.pending!,
-      shot = shotParams({ clubId: this.club.id, power, accuracy, lie: this.lie, aimYaw: this.yaw, putterRange: puttRange(this.rules, this.distToPin()), lies: this.rules.lies });
+      launch = shotParams({ clubId: this.club.id, power, accuracy, lie: this.lie, aimYaw: this.yaw, putterRange: puttRange(this.rules, this.distToPin()), lies: this.rules.lies }),
+      shot = this.run ? this.arcadeStrike(launch) : launch;
     this.shotHistory.push({ x: this.ballPos.x, z: this.ballPos.z });
     ball.launch(shot);
     this.emit({ type: `strike`, power, putter: this.putting });
@@ -612,7 +695,14 @@ export class Session {
     }
     if (type === `water`) this.emit({ type: `splash` });
     if ((type === `flagstick` || type === `lip`) && data) this.emit({ type: `hit`, what: type, speed: data.speed ?? 0 });
-    if (type === `tree`) this.emit({ type: `tree`, part: data?.part, speed: Math.hypot(v.x, v.y, v.z) });
+    if (type === `tree`) {
+      this.emit({ type: `tree`, part: data?.part, speed: Math.hypot(v.x, v.y, v.z) });
+      // Arcade: a tree hit wears the club that played the shot (once a shot)
+      if (this.run && this.shotSlot >= 0 && !this.shotTree) {
+        this.shotTree = true;
+        this.wearClub(`tree`, this.shotSlot);
+      }
+    }
     if ((type === `land` || type === `bounce`) && data) this.emit({ type: `land`, surface: data.surface!, speed: data.speed ?? 0 });
     if (type === `lipout`) {
       this.emit({ type: `banner`, text: `Lip out!`, seconds: 1.2 });
@@ -634,6 +724,7 @@ export class Session {
     if (phase === `holed`) {
       // the score first: whoever hears the flow go to holed reads it on the card (the autosave)
       this.scores[this.holeIndex] = this.stroke;
+      if (this.run) this.runHoleDone();
       this.flow.go(`holed`);
       this.emit({ type: `banner`, text: resultName(this.stroke, this.hole.par), seconds: 2.5 });
       // the replay starts flow.scorecardDelayMs later
@@ -652,6 +743,11 @@ export class Session {
       ball.place(ball.lastSafe.x, ball.lastSafe.z);
     } else this.stroke += 1;
     this.lie = this.course.surfaceAt(this.ballPos.x, this.ballPos.z);
+    // Arcade: the putter broke with no spare: the run is over
+    if (this.run && this.run.status === `over`) {
+      this.flow.go(`runOver`);
+      return;
+    }
     // the maximum score (double par, penalties included) reached without holing: pick up
     if (mustPickUp(this.stroke - 1, this.hole.par, false)) {
       this.pickUp();
@@ -670,6 +766,7 @@ export class Session {
     this.pickedUp = true;
     this.scores[this.holeIndex] = max;
     this.record.length = 0;
+    if (this.run) this.runHoleDone();
     this.emit({ type: `banner`, text: `Picked up: max ${max}`, seconds: 2.5 });
     this.flow.go(`holed`);
     this.timer = 0;
@@ -765,6 +862,296 @@ export class Session {
     this.flow.go(this.lastHole ? `finished` : `card`);
   }
 
+  // ---- Arcade: the run (game/arcade/) -------------------------------------------------------
+  /** The title card's Arcade choices: the next run's seed, starting bag and unlocks. */
+  setArcade(opts: Partial<{ seed: number; bag: string; unlocks: string[] }>): void {
+    this.arcade = { ...this.arcade, ...opts, unlocks: [...(opts.unlocks ?? this.arcade.unlocks)] };
+  }
+
+  /** The bag slot in hand, and its engine club. */
+  private setSlot(slot: number): void {
+    const c = this.run?.bag[slot];
+    if (!c) return;
+    this.slot = slot;
+    this.clubIndex = CLUBS.findIndex(k => k.id === baseOf(c));
+  }
+
+  /** The run changed: kept, and the views told. */
+  private setRun(r: RunState): void {
+    this.run = r;
+    this.emit({ type: `run` });
+  }
+
+  /** A new run from the title (or New run / Retry seed): its nine holes, then hole 1 (built
+   * again first unless it is the hole behind the title). */
+  private beginRun(): void {
+    this.rules = playRules(`arcade`);
+    this.setRun(createRun(this.arcade.seed, this.arcade.bag, this.arcade.unlocks));
+    this.holes = runHoles(this.run!);
+    this.scores = this.holes.map(() => null);
+    this.menuIndex = 0;
+    const h = this.holes[0],
+      built = this.course.hole;
+    if (this.flow.state === `title` && this.holeIndex === 0 && h.par === built.par && h.tee.x === built.tee.x && h.tee.z === built.tee.z && h.pin.x === built.pin.x && h.pin.z === built.pin.z) {
+      // the hole behind the title is the run's first: tee off there
+      this.startHole();
+    } else this.buildHole(0);
+  }
+
+  /** The next hole's world is built behind the hole card, then worldReady() tees off. */
+  private buildHole(index: number): void {
+    this.walk = null;
+    this.replay = null;
+    this.holding = false;
+    this.pending = null;
+    this.meter.reset();
+    this.flow.go(`loading`);
+    this.holeIndex = index;
+    this.course = buildCourse(this.holes[index]);
+    this.emit({ type: `course` });
+  }
+
+  /** The club's stats feed the launch: carry (the speed), spin, the wind it feels; then the
+   * swing wears it, the special ball is used up. */
+  private arcadeStrike<L extends { speed: number; backspinRpm: number; sidespinRpm: number }>(launch: L): L {
+    const r = this.run!,
+      c = r.bag[this.slot];
+    if (!c) return launch;
+    const st = clubStats(r, c),
+      putter = isPutter(c);
+    this.ball!.wind = { x: this.wind.x * st.drift, z: this.wind.z * st.drift };
+    this.shotSlot = this.slot;
+    this.shotTree = false;
+    this.shotLie = this.lie;
+    this.shotFrom = { x: this.ballPos.x, z: this.ballPos.z };
+    this.shotPutter = putter;
+    this.shotBall = r.activeBall;
+    if (r.activeBall) this.setRun(useBall(r));
+    if (this.shotMishit) this.holeMishits++;
+    const cause: WearCause = this.lie === `bunker` ? `bunker` : this.shotMishit ? `mishit` : `swing`;
+    this.wearClub(cause, this.slot, { mishit: this.shotMishit });
+    return adjustLaunch(launch, st, putter);
+  }
+
+  /** The preview's launch as the club in hand's stats change it (Arcade). */
+  private previewLaunch<L extends { speed: number; backspinRpm: number; sidespinRpm: number }>(launch: L): L {
+    const r = this.run,
+      c = r?.bag[this.slot];
+    return c ? adjustLaunch(launch, clubStats(r!, c), isPutter(c)) : launch;
+  }
+
+  /** Wears a club in the bag (default the one in hand) for a cause (design/arcade-contracts.md
+   * wear(): hazards and enemies call this, never the durability). A broken club leaves the bag;
+   * the run is over with no putter left. Null outside a run. */
+  wearClub(cause: WearCause, slot = this.slot, opts: { mishit?: boolean } = {}): WearOutcome | null {
+    const r = this.run;
+    if (!r || !r.bag[slot]) return null;
+    const itemId = r.bag[slot].itemId,
+      { run, outcome } = wearInRun(r, slot, cause, opts);
+    if (!outcome) return null;
+    if (outcome.broke) {
+      // the slots after it move down one
+      if (this.slot > slot) this.slot--;
+      else if (this.slot === slot) this.slot = -1;
+      if (this.shotSlot > slot) this.shotSlot--;
+      else if (this.shotSlot === slot) this.shotSlot = -1;
+    }
+    this.setRun(run);
+    this.emit({ type: `wear`, itemId, outcome });
+    const name = clubItem(itemId).name;
+    if (outcome.taped) this.emit({ type: `banner`, text: `Duct tape holds the ${name}!`, seconds: 1.8 });
+    else if (outcome.snapped) this.emit({ type: `banner`, text: `${name} snapped!`, seconds: 2 });
+    else if (outcome.broke) this.emit({ type: `banner`, text: `${name} broke!`, seconds: 2 });
+    else if (outcome.state === `cracked` && outcome.club.durability + outcome.lost >= CONFIG[`arcade.items`].cracked) this.emit({ type: `banner`, text: `${name} cracked`, seconds: 1.4 });
+    if (this.slot < 0 && this.flow.is(`address`) && run.bag.length) this.prepareShot();
+    return outcome;
+  }
+
+  /** The gimme's reach: the rules', or a magnet putter's pull on a putt. */
+  private gimmeRadius(): number {
+    const r = this.run,
+      c = r && this.shotPutter ? r.bag[this.shotSlot] : undefined;
+    return c ? Math.max(this.rules.gimmeRadius, clubStats(r!, c).cupPull) : this.rules.gimmeRadius;
+  }
+
+  /** The hole is done (holed or picked up): the bank, coins and style. */
+  private runHoleDone(): void {
+    const r = this.run!,
+      strokes = this.scores[this.holeIndex] ?? this.stroke,
+      holedShot = !this.pickedUp && !this.holeGimme,
+      pin = this.hole.pin;
+    this.setRun(
+      finishHole(r, {
+        strokes,
+        par: this.hole.par,
+        chipIn: holedShot && !this.shotPutter && this.shotLie !== `green` && strokes > 1,
+        puttLength: holedShot && this.shotPutter ? Math.hypot(pin.x - this.shotFrom.x, pin.z - this.shotFrom.z) : 0,
+        mishits: this.holeMishits,
+        pickedUp: this.pickedUp,
+      }),
+    );
+  }
+
+  /** After a hole's card: the run is over, won, or on to the draft. */
+  private runAfterCard(): void {
+    const r = this.run!;
+    this.menuIndex = 0;
+    if (r.status === `over`) this.flow.go(`runOver`);
+    else if (r.status === `won`) this.flow.go(`runWon`);
+    else {
+      this.setRun(openDraft(r));
+      this.flow.go(`draft`);
+    }
+  }
+
+  /** The run on to its next hole (after the draft, or the shop at an act's end). */
+  private runOn(): void {
+    const r = this.run!;
+    if (this.flow.state === `draft` && actEnds(r)) {
+      this.menuIndex = 0;
+      this.setRun(openShop(r));
+      this.flow.go(`shop`);
+      return;
+    }
+    this.setRun(nextHole(r));
+    this.buildHole(this.run!.holeNumber - 1);
+  }
+
+  /** How many choices the open menu has (offers, then Reroll and Leave in the shop). */
+  private menuSize(): number {
+    if (this.flow.is(`runOver`, `runWon`)) return 2;
+    const n = this.run?.offers?.length ?? 0;
+    return this.flow.state === `shop` ? n + 1 : n;
+  }
+
+  /** Moves the menu's highlight. */
+  menuMove(step: number): void {
+    const n = this.menuSize();
+    if (!this.menuOpen || !n) return;
+    this.menuIndex = (this.menuIndex + step + n) % n;
+    this.emit({ type: `run` });
+  }
+
+  /** Chooses in the open menu: offer i (default the highlighted one); in the shop the last
+   * choice is Leave; on the end screen New run or Retry seed. */
+  menuChoose(i = this.menuIndex): void {
+    const r = this.run;
+    if (!r) return;
+    const f = this.flow.state;
+    if (f === `runOver` || f === `runWon`) {
+      this.newRun(i === 1);
+      return;
+    }
+    if (f === `draft`) {
+      if (!r.offers?.[i]) return;
+      this.setRun(pickDraft(r, i));
+      this.runOn();
+    } else if (f === `shop`) {
+      if (i >= (r.offers?.length ?? 0)) this.menuLeave();
+      else if (canBuy(r, i)) this.setRun(buy(r, i));
+      else this.emit({ type: `banner`, text: `Can't buy that`, seconds: 1 });
+    }
+  }
+
+  /** New offers for coins (the draft or the shop). */
+  menuReroll(): void {
+    const r = this.run;
+    if (!r || !this.flow.is(`draft`, `shop`)) return;
+    const next = reroll(r);
+    if (next === r) this.emit({ type: `banner`, text: `Not enough coins`, seconds: 1 });
+    else this.setRun(next);
+  }
+
+  /** Leaves the shop (or skips the draft, taking nothing). */
+  menuLeave(): void {
+    const r = this.run;
+    if (!r) return;
+    if (this.flow.state === `shop`) {
+      this.setRun(leaveShop(r));
+      this.runOn();
+    } else if (this.flow.state === `draft`) {
+      this.setRun(skipDraft(r));
+      this.runOn();
+    }
+  }
+
+  /** The action layer's input while a menu is open (input/router.ts): true when taken. */
+  menuAction(a: Action): boolean {
+    if (!this.menuOpen) return false;
+    if (a === `aimLeft` || a === `clubUp`) this.menuMove(-1);
+    else if (a === `aimRight` || a === `clubDown`) this.menuMove(1);
+    else if (a === `swing` || a === `confirm`) this.menuChoose();
+    else if (a === `unplayable`) this.menuReroll();
+    else if (a === `skip`) {
+      if (this.flow.state === `shop`) this.menuLeave();
+    } else return false;
+    return true;
+  }
+
+  /** A new run after one ends: a new seed (drawn from the last, so seeded runs stay seeded) or
+   * the same seed again. */
+  newRun(sameSeed = false): void {
+    if (!this.run || !this.flow.is(`runOver`, `runWon`)) return;
+    if (!sameSeed) this.arcade.seed = 1 + Math.floor(seededStreams(this.run.seed)(`next-run`)() * CONFIG[`arcade.run`].seedMax);
+    this.beginRun();
+  }
+
+  /** The next special ball for the next shot (at address, the meter idle). */
+  cycleBall(): void {
+    if (!this.run || this.flow.state !== `address` || this.meter.state !== `idle`) return;
+    this.setRun(cycleBall(this.run));
+  }
+
+  /** Continue run (the title): at the ball where it was saved, in the draft or the shop, or
+   * at the tee of its hole. False when it cannot be done now. */
+  resumeRun(save: RunSave): boolean {
+    if (this.flow.state !== `title` || !this.ready) return false;
+    const r = save.run,
+      index = r.holeNumber - 1;
+    this.difficulty = `arcade`;
+    this.rules = playRules(`arcade`);
+    this.arcade.seed = r.seed;
+    this.setRun(JSON.parse(JSON.stringify(r)) as RunState);
+    this.holes = runHoles(r);
+    this.scores = this.holes.map((_, i) => save.scores[i] ?? null);
+    this.menuIndex = 0;
+    if (save.phase !== `play`) {
+      this.holeIndex = index;
+      this.flow.go(save.phase);
+      return true;
+    }
+    const at = save.at;
+    // saved at a hole's end (the card): on to its draft
+    if (!at && r.history.some(h => h.hole === r.holeNumber)) {
+      this.holeIndex = index;
+      this.setRun(openDraft(this.run!));
+      this.flow.go(`draft`);
+      return true;
+    }
+    if (at)
+      return this.resume({ difficulty: `arcade`, hole: index, stroke: at.stroke, scores: [...this.scores], ball: at.ball, lie: at.lie, wind: at.wind, history: at.history });
+    this.buildHole(index);
+    return true;
+  }
+
+  /** The run as plain data for window.game: the run, its score, the club in hand and its
+   * stats, the menu's highlight. */
+  runSnapshot(): Record<string, unknown> | null {
+    const r = this.run;
+    if (!r) return null;
+    const c = r.bag[this.slot];
+    return {
+      ...(JSON.parse(JSON.stringify(r)) as RunState),
+      score: r.bank + r.coins + r.style,
+      slot: this.slot,
+      menuIndex: this.menuIndex,
+      shotBall: this.shotBall,
+      hasPutter: hasPutter(r),
+      stats: c ? clubStats(r, c) : null,
+      runStats: runStats(r),
+    };
+  }
+
   // ---- A step of the game -----------------------------------------------------------------
   /** Moves the game on by dt seconds. turn: the aim keys held, -1 to 1. */
   update(dt: number, turn = 0): void {
@@ -838,8 +1225,9 @@ export class Session {
       // a ball at rest that cannot be found (deep in the woods): lost, stroke and distance
       if (ball.phase === `rest` && isLostBall(this.course, ball.position)) ball.declareLost();
       // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
-      else if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.rules.gimmeRadius)) {
+      else if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.gimmeRadius())) {
         ball.holeOut();
+        this.holeGimme = true;
         this.stroke += 1;
         this.emit({ type: `banner`, text: `Gimme`, seconds: 1.4 });
         this.emit({ type: `cup` });

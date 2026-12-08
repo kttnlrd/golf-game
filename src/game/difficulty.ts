@@ -2,15 +2,16 @@
 // original rules: the 108 mm cup, no gimme, the fixed 20 m putter, an accuracy tap on putts).
 // The values are in data/config.json under `difficulty`; Real is the original build's
 // behaviour, so the golden tests (which use the modules' defaults) still hold for it.
+// Arcade (the roguelite run, game/arcade/) plays with Casual's putting aids and feel.
 // No browser in here.
 import { CONFIG } from '../config';
 import type { SurfaceOverrides } from './ball';
 import type { LieOverrides } from './clubs';
 
-/** `arcade`: the roguelite mode (design/arcade-contracts.md); it plays with Casual's putting
- * aids and is chosen by the mode, not on the title card (so it is not in DIFFICULTIES). */
+/** `arcade`: the roguelite run (design/arcade-contracts.md), chosen on the title card beside
+ * Casual and Real; it plays with Casual's putting aids. */
 export type Difficulty = 'casual' | 'real' | 'arcade';
-export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real'];
+export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real', 'arcade'];
 
 const D = CONFIG.difficulty;
 
@@ -36,7 +37,7 @@ export interface PlayRules {
 
 /** The rules for a difficulty. */
 export function playRules(difficulty: Difficulty): PlayRules {
-  const p = D[difficulty === 'arcade' ? 'casual' : difficulty];
+  const p = D[difficulty === `arcade` ? `casual` : difficulty];
   return {
     difficulty,
     cup: { radius: p.cupRadius, captureSpeed: p.captureSpeed ?? undefined },

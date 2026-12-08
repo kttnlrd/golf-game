@@ -9,7 +9,10 @@
 //         roundsPlayed, best: { casual?: number, real?: number } }
 //       The first schema, written on this branch before stats and putts were added; it never
 //       shipped, and the migration from it exists so the path is exercised from day one.
-//   v2  the current SaveData below.
+//   v2  the current SaveData below. Arcade added `run` (the run in progress) and `meta` (unlocks
+//       and run stats) to v2 without a version step: both are optional on read, so a v2 save
+//       from before Arcade reads as no run and a fresh meta (game/arcade/meta.ts).
+import { emptyMeta, validMeta, validRunSave, type MetaSave, type RunSave } from './arcade/meta';
 import type { Difficulty } from './difficulty';
 import type { Surface, XZ } from './types';
 
@@ -64,6 +67,10 @@ export interface SaveData {
   round: RoundSave | null;
   best: BestRound[];
   stats: SaveStats;
+  /** The Arcade run in progress (Continue run), or null. */
+  run: RunSave | null;
+  /** Arcade's unlocks and run stats. */
+  meta: MetaSave;
 }
 
 /** A fresh save: no round, no history. */
@@ -73,6 +80,8 @@ export function emptySave(): SaveData {
     round: null,
     best: [],
     stats: { roundsPlayed: 0, holesPlayed: 0, holesInOne: 0, putts: 0, bestByDifficulty: {} },
+    run: null,
+    meta: emptyMeta(),
   };
 }
 
@@ -179,7 +188,7 @@ export function parseSave(raw: string | null | undefined, holes: number | null =
   }
   const v = migrate(json);
   if (!v) return emptySave();
-  return { version: SAVE_VERSION, round: validRound(v.round, holes), best: validBest(v.best), stats: validStats(v.stats) };
+  return { version: SAVE_VERSION, round: validRound(v.round, holes), best: validBest(v.best), stats: validStats(v.stats), run: validRunSave(v.run), meta: validMeta(v.meta) };
 }
 
 export function serializeSave(s: SaveData): string {
@@ -190,6 +199,16 @@ export function serializeSave(s: SaveData): string {
 /** The round as it stands at address. */
 export function withRound(s: SaveData, round: RoundSave | null): SaveData {
   return { ...s, round };
+}
+
+/** The Arcade run as it stands (null: none to continue). */
+export function withRun(s: SaveData, run: RunSave | null): SaveData {
+  return { ...s, run };
+}
+
+/** Arcade's meta updated. */
+export function withMeta(s: SaveData, f: (m: MetaSave) => MetaSave): SaveData {
+  return { ...s, meta: f(s.meta) };
 }
 
 /** The round restarted at the tee of its hole: stroke 1, no history; scores kept. */

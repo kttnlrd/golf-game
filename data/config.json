@@ -623,5 +623,27 @@
     "restoreTimeoutS": 8,
     "autoContinueKey": "golf.autoContinue",
     "faultAfterFrames": 30
+  },
+  "arcade.run": {
+    "holes": 9, "acts": 3, "holesPerAct": 3, "actNames": ["Meadow", "Links", "Badlands"],
+    "bank": 15, "bagSize": 5,
+    "coins": { "par": 1, "birdie": 3, "eagle": 8, "albatross": 12, "holeInOne": 15, "chipIn": 2 },
+    "style": { "chipIn": 3, "holeInOne": 10, "longPutt": 2, "longPuttMetres": 6, "cleanHole": 1 },
+    "draft": { "offers": 3, "rerollCost": 2, "rerollStep": 1, "bankStrokes": 2, "kindWeights": { "upgrade": 45, "club": 14, "ball": 16, "repair": 15, "bank": 10 } },
+    "shop": { "slots": 5, "rerollCost": 3, "rerollStep": 2, "kindWeights": { "upgrade": 35, "club": 25, "ball": 40 }, "repairs": 2 },
+    "rarityWeights": [
+      { "common": 72, "rare": 24, "cursed": 4 },
+      { "common": 60, "rare": 32, "cursed": 8 },
+      { "common": 48, "rare": 40, "cursed": 12 }
+    ],
+    "seedMax": 999999
+  },
+  "arcade.items": {
+    "durability": 100,
+    "wear": { "swing": 2, "mishit": 5, "bunker": 8, "tree": 6, "enemy": 4, "explosion": 10 },
+    "worn": 30, "cracked": 10, "wornCarry": 0.9, "wornAccuracy": 0.8,
+    "snapChance": 0.35, "ductTapeDurability": 5, "repair": 40,
+    "carrySpeedExponent": 0.8,
+    "prices": { "common": 4, "rare": 8, "cursed": 6, "club": 7, "ballCommon": 3, "ballRare": 5, "repair": 3 }
   }
 }

@@ -61,6 +61,8 @@ export function bindControls(canvas: HTMLCanvasElement, hud: Hud, hudView: HudVi
     skip: () => session.skip(),
     replay: () => session.watchReplay(),
     unplayable: () => hudView.unplayable.toggle(),
+    ball: () => session.cycleBall(),
+    menu: (a, once) => session.menuOpen && (once ? session.menuAction(a) : true),
   });
   hud.setMuted(sound.muted);
   // the settings panels: sound (mixer volumes; hold or double-click the sound button) and

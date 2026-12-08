@@ -17,6 +17,11 @@ export interface ActionTarget {
   toggleView(): void;
   /** U (pad X): opens or closes the unplayable ball's options, where they are offered. */
   unplayable(): void;
+  /** Arcade: B (pad RB): the next special ball. */
+  ball?(): void;
+  /** Arcade's menus (the draft, the shop, the run's end): an action while one is open; true
+   * when the menu takes it (once: a fresh press, not a held key's repeat). */
+  menu?(action: Action, once: boolean): boolean;
 }
 
 export interface DownInfo {
@@ -57,6 +62,7 @@ export function createRouter(act: ActionTarget): Router {
     down(action, info) {
       const fresh = hold(action, info.source),
         once = !info.repeat && fresh;
+      if (act.menu?.(action, once)) return true;
       switch (action) {
         case `swing`:
           // on the title or the card it tees off / plays on, like Enter
@@ -91,6 +97,9 @@ export function createRouter(act: ActionTarget): Router {
           return false;
         case `unplayable`:
           if (once) act.unplayable();
+          return false;
+        case `ball`:
+          if (once) act.ball?.();
           return false;
         default:
           return false; // aim is read each frame
