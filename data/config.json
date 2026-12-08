@@ -274,6 +274,8 @@
       { "n": 300, "spacing": 0.3, "bladeH": 0.34, "bladeW": 0.11 }
     ],
     "pressSlots": 16,
-    "centreAhead": 10
+    "centreAhead": 10,
+    "tilesPerSide": 14,
+    "coverageCell": 2
   }
 }

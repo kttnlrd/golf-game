@@ -37,7 +37,11 @@ describe('the bake grid', () => {
       r = steps.next();
     }
     expect(yields).toBeGreaterThan(5);
-    for (const k of ['heightTex', 'maskTex', 'lightTex'] as const) expect(r.value[k].image.data).toEqual(bake[k].image.data);
+    const bytes = (t: THREE.DataTexture) => {
+      const d = t.image.data as Uint8Array;
+      return Buffer.from(d.buffer, d.byteOffset, d.byteLength);
+    };
+    for (const k of ['heightTex', 'maskTex', 'lightTex'] as const) expect(Buffer.compare(bytes(r.value[k]), bytes(bake[k])), k).toBe(0);
   });
 
   it('the blurred mask is the plain 3x3 box blur of the surface mask', () => {

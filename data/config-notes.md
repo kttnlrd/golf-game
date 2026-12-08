@@ -226,3 +226,5 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `grass.low`, `grass.high`: blade layers for low and high quality; each has `n` (grid size), `spacing`, `bladeH`, `bladeW`.
 - `grass.pressSlots`: footprints remembered for flattening grass.
 - `grass.centreAhead`: how far ahead of the camera the grass patch is centred.
+- `grass.tilesPerSide`: each grass layer's square is cut into this many tiles a side; only tiles in view, inside the fade circle and over ground that grows grass are drawn.
+- `grass.coverageCell`: metres per cell of the coarse map of where grass grows (green, sand and water grow none), which tiles are checked against.

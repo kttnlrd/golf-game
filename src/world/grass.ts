@@ -6,6 +6,13 @@ import { CONFIG } from '../config';
 import type { Course, XZ } from '../game/types';
 import { BAKE_GLSL, bakeUniforms, type Bake } from '../render/bake';
 import { CLOUD_LIGHT_GLSL, NOISE_GLSL } from '../render/glsl';
+import { GrassCoverage, visibleTiles, type TileLayer } from './grassTiles';
+
+/** The grass quality: ?grass=off|low|high, else low on touch screens and high elsewhere. */
+export function grassQuality(): string {
+  const coarse = matchMedia(`(pointer: coarse)`).matches;
+  return new URLSearchParams(location.search).get(`grass`) || (coarse ? `low` : `high`);
+}
 
 /** How many press points (ball, feet) the shader takes. */
 const PRESS_SLOTS = CONFIG.grass.pressSlots;
@@ -27,8 +34,14 @@ function bladeGeometry(): THREE.InstancedBufferGeometry {
 }
 
 const BLADE_GLSL = `
+// the blade's cell: its tile (from the list of visible tiles) and its place in the tile
 float id = float(gl_InstanceID);
-float ix = mod(id, uGridN), iz = floor(id / uGridN);
+float perTile = uTileK * uTileK;
+float ti = floor(id / perTile);
+float local = id - ti * perTile;
+vec4 pair = uTiles[int(ti * 0.5)];
+vec2 tileAt = mod(ti, 2.0) < 0.5 ? pair.xy : pair.zw;
+float ix = tileAt.x + mod(local, uTileK), iz = tileAt.y + floor(local / uTileK);
 vec2 cell = floor(uCenter / uSpacing) - floor(uGridN * 0.5) + vec2(ix, iz);
 float h1 = hash12(cell), h2 = hash12(cell + 19.19), h3 = hash12(cell + 47.3), h4 = hash12(cell + 71.7);
 vec2 xz = (cell + vec2(h1, h2)) * uSpacing;
@@ -49,6 +62,12 @@ float d = length(xz - uCenter);
 hs *= 1.0 - smoothstep(uFade.x, uFade.y, d);
 hs *= smoothstep(uFade.z, uFade.w, d);
 float H = uBladeH * hs;
+// no blade here (green, sand, water, faded out, or past the edge of a part tile): put it
+// outside the view and skip the rest
+if (H < 1e-4 || ix >= uGridN || iz >= uGridN) {
+  gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  return;
+}
 float W = uBladeW * (0.7 + 0.6 * h4);
 
 // wind: gust waves travelling downwind + per-blade flutter
@@ -62,6 +81,7 @@ float leanA = h4 * 6.2831;
 bend += vec2(cos(leanA), sin(leanA)) * (0.15 + 0.25 * h1);
 // ball / golfer press points: push blades outward and flatten
 for (int k = 0; k < ${PRESS_SLOTS}; k++) {
+  if (k >= uPressN) break;
   vec4 pr = uPress[k];
   if (pr.w <= 0.0) continue;
   vec2 dv = xz - pr.xy;
@@ -103,17 +123,38 @@ interface Press extends XZ {
   life: number;
 }
 
+export interface GrassStats {
+  /** Blades in the full squares (every layer). */
+  blades: number;
+  /** Blades drawn last frame, and their triangles (5 a blade). */
+  drawn: number;
+  triangles: number;
+  tiles: number;
+  tilesDrawn: number;
+}
+
+/** Triangles in one blade. */
+const BLADE_TRIS = 5;
+
 export interface Grass {
   group: THREE.Group;
   blades: number;
+  /** What the last update drew. */
+  stats: GrassStats;
   press(x: number, z: number, radius: number, strength: number, life?: number): void;
   clearPermanent(): void;
   update(t: number, wind: XZ, camera: THREE.Camera): void;
 }
 
-export function createGrass(course: Course, bake: Bake, _renderer: THREE.WebGLRenderer): Grass {
-  const coarse = matchMedia(`(pointer: coarse)`).matches,
-    quality = new URLSearchParams(location.search).get(`grass`) || (coarse ? `low` : `high`),
+export function createGrass(
+  course: Course,
+  bake: Bake,
+  _renderer: THREE.WebGLRenderer | null,
+  quality = grassQuality(),
+  /** Tile culling on (off draws every tile: ?grasscull=off, to compare the look). */
+  culling = typeof location === `undefined` || new URLSearchParams(location.search).get(`grasscull`) !== `off`,
+): Grass {
+  const coverage = new GrassCoverage(bake.grid, bake.maskTex.image.data as Uint8Array, course.waterY, CONFIG.grass.coverageCell),
     layers: GrassLayer[] = quality === `off` ? [] : quality === `low` ? CONFIG.grass.low : CONFIG.grass.high,
     shared = {
       ...bakeUniforms(bake),
@@ -123,8 +164,10 @@ export function createGrass(course: Course, bake: Bake, _renderer: THREE.WebGLRe
       uWaterY: { value: course.waterY },
       uCenter: { value: new THREE.Vector2() },
       uPress: { value: Array.from({ length: PRESS_SLOTS }, () => new THREE.Vector4()) },
+      uPressN: { value: 0 },
     },
-    group = new THREE.Group();
+    group = new THREE.Group(),
+    drawn: { layer: TileLayer; geo: THREE.InstancedBufferGeometry; tiles: Float32Array; uTiles: THREE.Vector4[] }[] = [];
   layers.map((layer, i) => {
     const reach = (layer.n * layer.spacing) / 2,
       innerReach = (layers[0].n * layers[0].spacing) / 2;
@@ -134,8 +177,14 @@ export function createGrass(course: Course, bake: Bake, _renderer: THREE.WebGLRe
         i === 0
           ? new THREE.Vector4(reach * 0.6, reach * 0.95, -1, 0)
           : new THREE.Vector4(reach * 0.6, reach * 0.95, innerReach * 0.5, innerReach * 0.85),
+      tileK = Math.ceil(layer.n / CONFIG.grass.tilesPerSide),
+      tilesPerSide = Math.ceil(layer.n / tileK),
+      maxTiles = tilesPerSide * tilesPerSide,
+      uTiles = Array.from({ length: Math.ceil(maxTiles / 2) }, () => new THREE.Vector4()),
       uniforms = {
         ...shared,
+        uTiles: { value: uTiles },
+        uTileK: { value: tileK },
         uGridN: { value: layer.n },
         uSpacing: { value: layer.spacing },
         uBladeH: { value: layer.bladeH },
@@ -146,10 +195,12 @@ export function createGrass(course: Course, bake: Bake, _renderer: THREE.WebGLRe
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms);
       const head = `
-        uniform float uTime, uWindStr, uWaterY, uGridN, uSpacing, uBladeH, uBladeW;
+        uniform float uTime, uWindStr, uWaterY, uGridN, uSpacing, uBladeH, uBladeW, uTileK;
         uniform vec2 uWindDir, uCenter;
         uniform vec4 uFade;
+        uniform vec4 uTiles[${Math.ceil(maxTiles / 2)}];
         uniform vec4 uPress[${PRESS_SLOTS}];
+        uniform int uPressN;
         varying vec3 vGrassCol;
         ${BAKE_GLSL}
         ${NOISE_GLSL}
@@ -168,7 +219,8 @@ varying vec3 vGrassCol;`,
     };
     material.customProgramCacheKey = () => `grass${i}`;
     const geo = bladeGeometry();
-    geo.instanceCount = layer.n * layer.n;
+    geo.instanceCount = 0;
+    drawn.push({ layer: { n: layer.n, spacing: layer.spacing, tile: tileK, fade, bladeH: layer.bladeH }, geo, tiles: new Float32Array(maxTiles * 2), uTiles });
     const mesh = new THREE.Mesh(geo, material);
     mesh.frustumCulled = false;
     mesh.receiveShadow = false;
@@ -176,10 +228,15 @@ varying vec3 vGrassCol;`,
     return mesh;
   });
   let presses: Press[] = [];
-  const look = new THREE.Vector3();
+  const look = new THREE.Vector3(),
+    frustum = new THREE.Frustum(),
+    viewProj = new THREE.Matrix4(),
+    blades = layers.reduce((sum, l) => sum + l.n * l.n, 0),
+    stats: GrassStats = { blades, drawn: 0, triangles: 0, tiles: 0, tilesDrawn: 0 };
   return {
     group,
-    blades: layers.reduce((sum, l) => sum + l.n * l.n, 0),
+    blades,
+    stats,
     /** A press point; life Infinity stays until cleared (feet, ball at rest). */
     press(x, z, r, s, life = 1.2) {
       presses.push({ x, z, r, s, born: shared.uTime.value, life });
@@ -199,8 +256,23 @@ varying vec3 vGrassCol;`,
         camera.position.x + (look.x / flat) * CONFIG.grass.centreAhead,
         camera.position.z + (look.z / flat) * CONFIG.grass.centreAhead,
       );
+      // the tiles in view, over grass, inside the fade circle
+      camera.updateMatrixWorld();
+      viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(viewProj);
+      stats.drawn = stats.tilesDrawn = stats.tiles = 0;
+      for (const d of drawn) {
+        const n = culling ? visibleTiles(d.layer, shared.uCenter.value, frustum, coverage, d.tiles) : visibleTiles(d.layer, shared.uCenter.value, null, null, d.tiles, undefined, false);
+        for (let k = 0; k < n; k += 2) d.uTiles[k >> 1].set(d.tiles[k * 2], d.tiles[k * 2 + 1], d.tiles[k * 2 + 2] || 0, d.tiles[k * 2 + 3] || 0);
+        d.geo.instanceCount = n * d.layer.tile * d.layer.tile;
+        stats.drawn += d.geo.instanceCount;
+        stats.tilesDrawn += n;
+        stats.tiles += d.tiles.length / 2;
+      }
+      stats.triangles = stats.drawn * BLADE_TRIS;
       presses = presses.filter(p => t - p.born < p.life * 4);
       const slots = shared.uPress.value;
+      shared.uPressN.value = Math.min(PRESS_SLOTS, presses.length);
       for (let k = 0; k < PRESS_SLOTS; k++) {
         const p = presses[k];
         if (!p) {
