@@ -3,7 +3,9 @@
   "cup": { "radius": 0.054, "captureSpeed": 1.63 },
   "difficulty": {
     "default": "casual",
+    "firstVisit": "arcade",
     "storageKey": "golf.difficulty",
+    "tipKey": "golf.arcadeTip",
     "casual": { "cupRadius": 0.16, "captureSpeed": 2.4, "scaledPutt": true, "puttPowerRate": 0.45, "puttAccuracy": false, "gimme": true,
       "lies": { "rough": { "speed": 0.92, "spin": 0.7 } },
       "surfaces": { "fairway": { "rollDecel": 1 } }

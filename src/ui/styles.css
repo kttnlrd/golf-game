@@ -692,6 +692,31 @@ button.round {
 #diff-note {
   margin: 0 0 14px;
 }
+/* Arcade is new: a small flag-red badge on its segment, and its pitch reads a touch bolder */
+#difficulty #diff-arcade {
+  position: relative;
+}
+.badge-new {
+  font-family: var(--sans);
+  background: var(--flag);
+  color: #fff;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  position: absolute;
+  top: -9px;
+  right: -6px;
+  box-shadow: 0 1px 2px #0004;
+}
+body[data-difficulty="arcade"] #diff-note {
+  color: var(--ink);
+  font-weight: 600;
+}
 /* the card between holes: the next hole's number and par, and a loading bar, over a plain
    backdrop (the view is not drawn while the hole is built) */
 #hole-load {
