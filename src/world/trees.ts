@@ -8,6 +8,7 @@ import { mulberry32, type Rng } from '../game/rng';
 import { trackRenderTarget } from '../render/resources';
 import type { Course, Tree, XZ } from '../game/types';
 import { currentQuality } from '../render/quality';
+import { foliageFor } from '../game/style';
 
 const F = CONFIG.forest;
 
@@ -53,7 +54,7 @@ function wobble(g: THREE.BufferGeometry, noise: NoiseFunction3D, amount: number,
   return g;
 }
 
-function pineGeometry(rng: Rng, noise: NoiseFunction3D): THREE.BufferGeometry {
+function pineGeometry(rng: Rng, noise: NoiseFunction3D, leaf = `#2e5a2f`): THREE.BufferGeometry {
   const parts = [paint(new THREE.CylinderGeometry(0.14, 0.24, 2.4, 8).translate(0, 1.2, 0), `#5a3d26`, rng, 0.1, false)];
   for (const [radius, height, y] of [
     [2, 2.6, 2.4],
@@ -63,12 +64,12 @@ function pineGeometry(rng: Rng, noise: NoiseFunction3D): THREE.BufferGeometry {
   ]) {
     const cone = new THREE.ConeGeometry(radius, height, 14, 3, true).translate(0, y, 0);
     wobble(cone, noise, 0.08, 1.6);
-    parts.push(paint(cone, `#2e5a2f`, rng, 0.15));
+    parts.push(paint(cone, leaf, rng, 0.15));
   }
   return mergeGeometries(parts.map(flatten));
 }
 
-function roundGeometry(rng: Rng, noise: NoiseFunction3D): THREE.BufferGeometry {
+function roundGeometry(rng: Rng, noise: NoiseFunction3D, leaves = [`#4c7d33`, `#3f6f2c`]): THREE.BufferGeometry {
   const parts = [paint(new THREE.CylinderGeometry(0.16, 0.28, 2.8, 8).translate(0, 1.4, 0), `#5f4129`, rng, 0.1, false)];
   for (const [x, y, z, radius] of [
     [0, 4.1, 0, 1.9],
@@ -83,7 +84,27 @@ function roundGeometry(rng: Rng, noise: NoiseFunction3D): THREE.BufferGeometry {
     blob = mergeVertices(blob);
     wobble(blob, noise, 0.18, 1.3);
     blob.translate(x, y, z);
-    parts.push(paint(blob, rng() < 0.5 ? `#4c7d33` : `#3f6f2c`, rng, 0.12));
+    parts.push(paint(blob, rng() < 0.5 ? leaves[0] : leaves[1], rng, 0.12));
+  }
+  return mergeGeometries(parts.map(flatten));
+}
+
+/** A dead tree (the Badlands): a bare trunk with a few crooked limbs, each forking into twigs. */
+function deadGeometry(rng: Rng): THREE.BufferGeometry {
+  const bark = `#6e5d4b`,
+    parts = [paint(new THREE.CylinderGeometry(0.12, 0.26, 3.8, 7).translate(0, 1.9, 0), bark, rng, 0.12, false)],
+    Z = new THREE.Vector3(0, 0, 1),
+    Y = new THREE.Vector3(0, 1, 0);
+  /** A limb from `from`: its length, lean out from upright and turn round the trunk; returns its tip. */
+  const limb = (from: THREE.Vector3, len: number, lean: number, yaw: number, r: number): THREE.Vector3 => {
+    parts.push(paint(new THREE.CylinderGeometry(r * 0.45, r, len, 5).translate(0, len / 2, 0).rotateZ(lean).rotateY(yaw).translate(from.x, from.y, from.z), bark, rng, 0.12, false));
+    return new THREE.Vector3(0, len, 0).applyAxisAngle(Z, lean).applyAxisAngle(Y, yaw).add(from);
+  };
+  limb(new THREE.Vector3(0, 3.7, 0), 1.1, 0.15, rng() * 6.3, 0.08);
+  for (let k = 0; k < 5; k++) {
+    const yaw = (k / 5) * Math.PI * 2 + rng() * 0.8,
+      tip = limb(new THREE.Vector3(0, 1.9 + rng() * 1.7, 0), 1.3 + rng() * 1.2, 0.55 + rng() * 0.55, yaw, 0.09);
+    for (let j = 0; j < 2; j++) limb(tip, 0.5 + rng() * 0.6, 0.2 + rng() * 0.8, yaw + (rng() - 0.5) * 1.8, 0.04);
   }
   return mergeGeometries(parts.map(flatten));
 }
@@ -137,13 +158,21 @@ uniform vec2 uWindDir;`,
         gl_Position = projectionMatrix * mvPosition;`,
       );
   };
-  const geometries = { pine: pineGeometry(rng, noise), round: roundGeometry(rng, noise) },
+  // the hand-made trees' leaves, or the hole's style's; dead trees (built last, so the others'
+  // random numbers stay as they were) only on a hole that has them
+  const leaf = foliageFor(course.hole.style),
+    geometries: Partial<Record<Tree['kind'], THREE.BufferGeometry>> = {
+      pine: pineGeometry(rng, noise, leaf?.[0]),
+      round: roundGeometry(rng, noise, leaf ? [leaf[1], leaf[2] ?? leaf[1]] : undefined),
+    };
+  if (course.trees.some(t => t.kind === `dead`)) geometries.dead = deadGeometry(rng);
+  const
     group = new THREE.Group(),
     q = new THREE.Quaternion(),
     scale = new THREE.Vector3(),
     at = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0),
-    kinds = Object.entries(geometries).map(([kind, geo]) => {
+    kinds = (Object.entries(geometries) as [Tree['kind'], THREE.BufferGeometry][]).map(([kind, geo]) => {
       const list = course.trees.filter((t: Tree) => t.kind === kind),
         matrices = list.map(
           (t, i) => (

@@ -5,15 +5,20 @@ import { CONFIG } from '../config';
 import { ellipseDist, ellipseDistFn, lerp, polylineDist, smoothstep } from './math';
 import { bunkerLips } from './bunkerLip';
 import { mulberry32 } from './rng';
+import { terrainFor, treeMixFor } from './style';
 import type { Course, Hole, Surface, Tree } from './types';
 
-const T = CONFIG.terrain;
 const F = CONFIG.forest;
+const DEAD = CONFIG.arcade.generator.deadTree;
 
 /** The water level of a hole with no pond: far below any ground. */
 export const NO_WATER_Y = -1000;
 
 export function buildCourse(hole: Hole): Course {
+  // the terrain's values: config's terrain, or a style's over it (CONFIG.terrain itself for a
+  // hand-made hole, so it builds exactly as before)
+  const T = terrainFor(hole.style),
+    mix = treeMixFor(hole.style);
   const rng = mulberry32(hole.seed),
     noiseA = createNoise2D(rng),
     noiseB = createNoise2D(rng),
@@ -122,7 +127,9 @@ export function buildCourse(hole: Hole): Course {
   /** A tree at (x, z) with the next numbers from rand: scale, kind, turn. */
   const plant = (rand: () => number, x: number, z: number): void => {
     const s = F.minScale + rand() * F.scaleRange,
-      kind = rand() < F.pineChance ? 'pine' : 'round',
+      r = rand(),
+      // a style's mix (dead trees on the Badlands), else the hand-made pines and round trees
+      kind: Tree['kind'] = mix ? (r < mix.dead ? 'dead' : r < mix.dead + mix.pine ? 'pine' : 'round') : r < F.pineChance ? 'pine' : 'round',
       y = heightAt(x, z);
     trees.push({
       x,
@@ -136,7 +143,9 @@ export function buildCourse(hole: Hole): Course {
       canopy:
         kind === 'pine'
           ? { y: y + F.pineCanopyY * s, radius: F.pineCanopyRadius * s }
-          : { y: y + F.roundCanopyY * s, radius: F.roundCanopyRadius * s },
+          : kind === 'dead'
+            ? { y: y + DEAD.canopyY * s, radius: DEAD.canopyRadius * s }
+            : { y: y + F.roundCanopyY * s, radius: F.roundCanopyRadius * s },
     });
   };
   {

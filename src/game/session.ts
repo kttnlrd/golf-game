@@ -9,6 +9,7 @@ import { BallSim, type BallEvent, type BallEventData } from './ball';
 import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub, type Club } from './clubs';
 import { buildCourse } from './course';
 import { playRules, type Difficulty, type PlayRules } from './difficulty';
+import { windRangeFor } from './style';
 import { Flow, type FlowState } from './flow';
 import { HOLES } from './holes';
 import { bearing, ellipseEdgeDistance, yawDir } from './math';
@@ -450,10 +451,12 @@ export class Session {
     if (this.ball && this.aiming) this.pressFeet();
   }
 
-  /** A new wind each hole: 0 to max km/h, any direction, stored in m/s. */
+  /** A new wind each hole: 0 to max km/h (a styled hole: its style's range, the Links
+   * windier), any direction, stored in m/s. */
   private rollWind(): void {
     const rand = this.random.wind(),
-      kmh = rand() * CONFIG.wind.maxKmh,
+      range = windRangeFor(this.course.hole.style),
+      kmh = range ? range[0] + rand() * (range[1] - range[0]) : rand() * CONFIG.wind.maxKmh,
       dir = rand() * Math.PI * 2;
     this.wind = { x: (Math.sin(dir) * kmh) / 3.6, z: (-Math.cos(dir) * kmh) / 3.6 };
   }

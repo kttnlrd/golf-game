@@ -20,12 +20,15 @@ float cloudLight(vec2 xz) {
 `;
 
 /** The ground colour by surface: rough, fringe, striped fairway, checked green, sand, mud.
+ * The palette is uniforms (groundUniforms in world/terrain.ts: the hole's style, game/style.ts;
+ * the meadow's are the numbers this shader always had).
  * TERRAIN_DETAIL (the quality tier, render/quality.ts): 2 the full look; 1 without the dry
  * patches; 0 also without the edge jitter, the fine noise and the sand grain. */
 export const GROUND_COLOR_GLSL = `
 #ifndef TERRAIN_DETAIL
 #define TERRAIN_DETAIL 2
 #endif
+uniform vec3 uRough0, uRough1, uDry, uFair0, uFair1, uFringe, uSand0, uSand1;
 vec3 groundColor(vec3 wp) {
   vec2 xz = wp.xz;
 #if TERRAIN_DETAIL > 0
@@ -39,14 +42,14 @@ vec3 groundColor(vec3 wp) {
 #endif
   float macro = fbm(xz * 0.035);
 
-  vec3 rough = mix(vec3(0.24, 0.39, 0.13), vec3(0.31, 0.45, 0.16), macro);
+  vec3 rough = mix(uRough0, uRough1, macro);
 #if TERRAIN_DETAIL > 1
-  rough = mix(rough, vec3(0.36, 0.40, 0.17), smoothstep(0.62, 0.8, fbm(xz * 0.08 + 9.0)) * 0.6); // dry patches
+  rough = mix(rough, uDry, smoothstep(0.62, 0.8, fbm(xz * 0.08 + 9.0)) * 0.6); // dry patches
 #endif
   rough *= 0.92 + 0.12 * micro;
 
   float stripe = step(0.5, fract(xz.y / 12.0));
-  vec3 fairway = mix(vec3(0.33, 0.58, 0.18), vec3(0.38, 0.64, 0.21), stripe);
+  vec3 fairway = mix(uFair0, uFair1, stripe);
   fairway *= 0.94 + 0.1 * micro + 0.08 * (macro - 0.5);
 
   float check = step(0.5, fract(xz.y / 4.0)) * 0.5 + step(0.5, fract(xz.x / 4.0)) * 0.5;
@@ -55,14 +58,14 @@ vec3 groundColor(vec3 wp) {
   green *= 0.97 + 0.05 * vnoise(xz * 8.0);
 #endif
 
-  vec3 fringe = vec3(0.32, 0.56, 0.19) * (0.95 + 0.08 * micro);
+  vec3 fringe = uFringe * (0.95 + 0.08 * micro);
 
 #if TERRAIN_DETAIL > 0
   float grain = vnoise(xz * 22.0) * 0.6 + vnoise(xz * 5.0) * 0.4;
 #else
   float grain = 0.5;
 #endif
-  vec3 sand = mix(vec3(0.80, 0.71, 0.50), vec3(0.90, 0.82, 0.62), grain);
+  vec3 sand = mix(uSand0, uSand1, grain);
 
   vec3 c = rough;
   c = mix(c, fringe, smoothstep(0.2, 0.8, m.a));
