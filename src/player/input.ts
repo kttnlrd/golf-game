@@ -1,11 +1,19 @@
-// Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), V or the view
-// button (putting camera), Enter or
-// Space for Tee off, Next hole and Play again (and to skip the walk to the ball and the replay), the on-screen aim and club buttons, and on the 3D view a
-// drag to aim or a hold to swing. Pointer Events, so mouse, touch and pen share one path;
-// each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
+// Input: the game reads actions (src/input/): swing (hold, release, tap), aim, club, confirm
+// (Tee off, Next hole, Play again; skips the walk and the replay), skip, the putting view,
+// sound and the unplayable options, from the keyboard, a gamepad, or the on-screen buttons and
+// the 3D view: every one of them goes through the one router (src/input/router.ts), the
+// hook's key events too. The pads are read and the view's hold-to-swing is timed on the game's
+// step (poll), so a manual run (?manual=1) plays them the same at any speed. Keys and pad buttons are the
+// player's bindings (the controls panel rebinds them). On the 3D view a drag aims or a hold
+// swings. Pointer Events, so mouse, touch and pen share one path; each pointer is tracked by
+// its id, and a cancelled pointer lets go like a lifted one.
 import { CONFIG } from '../config';
 import type { Hud } from '../ui/hud';
 import type { Difficulty } from '../game/difficulty';
+import { bindings, openPanel, setPadReader } from '../input/hub';
+import { createPadReader } from '../input/gamepad';
+import { createRouter } from '../input/router';
+import { openPanelObject } from '../ui/panel';
 
 const FLOW = CONFIG.flow;
 
@@ -34,17 +42,57 @@ export interface InputActions {
   skip(): void;
   /** The scorecard's Replay button: the holing shot again. */
   replay(): void;
+  /** U (pad X): the unplayable options open or close. */
+  unplayable(): void;
 }
 
 export interface Input {
-  /** Keys held, by event.code. */
-  keys: Record<string, boolean>;
-  /** The on-screen aim button held: -1, 0 or 1. */
-  aimHold: number;
+  /** The aim held now, -1 (left) to 1 (right): the aim actions (keys, D-pad), the pad's stick
+   *  (as far as it is pushed) and the on-screen aim buttons. */
+  readonly aimHold: number;
+  /** One step of the game (dt seconds): reads the pads and times the view's hold-to-swing. */
+  poll(dt: number): void;
 }
 
 export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions): Input {
-  const input: Input = { keys: {}, aimHold: 0 };
+  const router = createRouter(act);
+  const pad = createPadReader({
+    getPads: () => (typeof navigator !== `undefined` && navigator.getGamepads ? navigator.getGamepads() : []),
+    bindings,
+    config: CONFIG.input,
+    handlers: {
+      down: a => {
+        // a settings panel open: B or Start closes it, the rest wait
+        if (openPanel()) {
+          if (a === `skip` || a === `confirm`) openPanelObject()?.close();
+          return;
+        }
+        router.down(a, { source: `pad` });
+      },
+      up: a => router.up(a, `pad`),
+      any: () => act.gesture(),
+    },
+  });
+  setPadReader(pad);
+  const input: Input = {
+    get aimHold() {
+      if (openPanel()) return 0;
+      return Math.max(-1, Math.min(1, router.aim() + pad.aim));
+    },
+    poll(dt) {
+      // the pads are read each step (the Gamepad API has no button events)
+      pad.poll();
+      // a still hold on the view: after flow.holdDelayMs of game time it swings
+      if (drag && !drag.moved && !drag.powering) {
+        drag.wait -= dt;
+        if (drag.wait <= 0) {
+          drag.powering = true;
+          router.down(`swing`, { source: VIEW, noStart: true });
+        }
+      }
+    },
+  };
+  const VIEW = `view`;
 
   // The Swing button: held by one pointer at a time; it lets go when that pointer lifts, is
   // cancelled (a system gesture) or loses its capture.
@@ -55,54 +103,47 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     if (swingPointer !== null) return;
     swingPointer = e.pointerId;
     swingBtn.setPointerCapture(e.pointerId);
-    act.press();
+    router.down(`swing`, { source: `pointer${e.pointerId}`, noStart: true });
   });
   const swingUp = (e: PointerEvent) => {
     if (e.pointerId !== swingPointer) return;
     e.preventDefault();
     swingPointer = null;
-    act.release();
+    router.up(`swing`, `pointer${e.pointerId}`);
   };
   for (const type of [`pointerup`, `pointercancel`, `lostpointercapture`] as const) swingBtn.addEventListener(type, swingUp);
-  hud.on(`club-prev`, () => act.changeClub(-1));
-  hud.on(`club-next`, () => act.changeClub(1));
+  hud.on(`club-prev`, () => router.tap(`clubUp`, { source: `club-prev` }));
+  hud.on(`club-next`, () => router.tap(`clubDown`, { source: `club-next` }));
 
-  // The aim buttons: each finger on one counts until that finger lifts or is cancelled, so
-  // lifting another finger never clears an aim still held.
-  const aimFingers = new Map<number, number>();
-  const aimNow = () => {
-    let sum = 0;
-    for (const d of aimFingers.values()) sum += d;
-    input.aimHold = Math.max(-1, Math.min(1, sum));
-  };
-  for (const [id, dir] of [
-    [`aim-left`, -1],
-    [`aim-right`, 1],
+  // The aim buttons: each finger on one holds its aim (a source of its own) until that finger
+  // lifts or is cancelled, so lifting another finger never clears an aim still held.
+  for (const [id, action] of [
+    [`aim-left`, `aimLeft`],
+    [`aim-right`, `aimRight`],
   ] as const) {
-    const btn = document.getElementById(id)!;
+    const btn = document.getElementById(id)!,
+      fingers = new Set<number>();
     btn.addEventListener(`pointerdown`, e => {
       e.preventDefault();
       e.stopPropagation();
-      aimFingers.set(e.pointerId, dir);
+      fingers.add(e.pointerId);
       try {
         btn.setPointerCapture(e.pointerId);
       } catch {
         // a synthetic pointer cannot be captured; its up still reaches the button
       }
-      aimNow();
+      router.down(action, { source: `pointer${e.pointerId}` });
     });
     const up = (e: PointerEvent) => {
-      if (aimFingers.get(e.pointerId) !== dir) return;
-      aimFingers.delete(e.pointerId);
-      aimNow();
+      if (!fingers.delete(e.pointerId)) return;
+      router.up(action, `pointer${e.pointerId}`);
     };
     for (const type of [`pointerup`, `pointercancel`, `lostpointercapture`] as const) btn.addEventListener(type, up);
   }
   // a window losing focus mid-hold (a call, a notification) lets go of everything
   window.addEventListener(`blur`, () => {
-    aimFingers.clear();
-    aimNow();
-    for (const k of Object.keys(input.keys)) input.keys[k] = false;
+    router.releaseAll();
+    pad.releaseAll();
   });
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
   for (const d of [`casual`, `real`] as const) document.getElementById(`diff-${d}`)!.addEventListener(`click`, () => act.setDifficulty(d));
@@ -113,64 +154,44 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   window.addEventListener(`pointerup`, () => act.gesture());
   window.addEventListener(`keydown`, e => {
     act.gesture();
-    if (e.code === `KeyM` && !e.repeat) act.toggleMute();
-    if (e.code === `KeyV` && !e.repeat) act.toggleView();
-    // Enter or Space on the title or the scorecard: Tee off / Play again
-    // (on a focused difficulty button Enter and Space choose it: the button's own click)
-    const onChooser = (e.target as HTMLElement | null)?.classList?.contains(`seg`);
-    if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart() && !onChooser) {
-      e.preventDefault();
-      if (!e.repeat) act.start();
-      return;
-    }
-    if ((e.code === `Enter` || e.code === `NumpadEnter`) && !e.repeat && !onChooser) act.skip();
-    if (e.code === `Space`) {
-      e.preventDefault();
-      if (!e.repeat) act.press();
-    }
-    // one club a press: a held key's repeats do not run through the bag
-    if (e.code === `ArrowUp` && !e.repeat) act.changeClub(-1);
-    if (e.code === `ArrowDown` && !e.repeat) act.changeClub(1);
-    input.keys[e.code] = true;
+    // a settings panel is open (it takes its own keys), or a key typed into a field
+    if (openPanel() || (e.target as HTMLElement | null)?.closest?.(`input, select, textarea`)) return;
+    // on a focused difficulty button Enter and Space choose it (the button's own click)
+    // (and on the title's Controls button, Enter opens the panel rather than teeing off)
+    const t = e.target as HTMLElement | null;
+    const onChooser = !!t?.classList?.contains(`seg`) || t?.id === `title-controls`;
+    let prevent = false;
+    for (const a of bindings.actionsFor(`key`, e.code)) prevent = router.down(a, { repeat: e.repeat, onChooser, source: e.code }) || prevent;
+    if (prevent) e.preventDefault();
   });
   // the sound button; it lets go of the focus so Space after it swings, not clicks it again
   document.getElementById(`mute`)?.addEventListener(`click`, e => {
-    act.toggleMute();
+    router.tap(`mute`, { source: `mute-btn` });
     (e.currentTarget as HTMLElement).blur();
   });
   // the putting view button, likewise
   document.getElementById(`view-btn`)?.addEventListener(`click`, e => {
-    act.toggleView();
+    router.tap(`toggleView`, { source: `view-btn` });
     (e.currentTarget as HTMLElement).blur();
   });
   window.addEventListener(`keyup`, e => {
-    input.keys[e.code] = false;
-    if (e.code === `Space`) act.release();
+    for (const a of bindings.actionsFor(`key`, e.code)) router.up(a, e.code);
   });
 
-  // On the view: one pointer at a time drags to aim, or holds still 180 ms to swing; other
-  // fingers are ignored until it lifts. Elsewhere (not aiming) a tap presses.
-  let drag: { id: number; x: number; moved: boolean; timer: ReturnType<typeof setTimeout>; powering?: boolean } | null = null;
+  // On the view: one pointer at a time drags to aim, or holds still flow.holdDelayMs (game
+  // time, counted in poll) to swing; other fingers are ignored until it lifts. Elsewhere (not
+  // aiming) a tap presses: skips the flyover, the walk or the replay, or taps accuracy.
+  let drag: { id: number; x: number; moved: boolean; wait: number; powering?: boolean } | null = null;
   canvas.addEventListener(`pointerdown`, e => {
     if (drag) return;
     if (act.canDragAim()) {
-      drag = {
-        id: e.pointerId,
-        x: e.clientX,
-        moved: false,
-        timer: setTimeout(() => {
-          if (drag && !drag.moved) {
-            drag.powering = true;
-            act.press();
-          }
-        }, FLOW.holdDelayMs),
-      };
+      drag = { id: e.pointerId, x: e.clientX, moved: false, wait: FLOW.holdDelayMs / 1000 };
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
         // a synthetic pointer cannot be captured
       }
-    } else act.press();
+    } else router.tap(`swing`, { source: `${VIEW}-tap`, noStart: true });
   });
   canvas.addEventListener(`pointermove`, e => {
     if (!drag || drag.id !== e.pointerId || drag.powering) return;
@@ -183,8 +204,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   });
   const end = (e: PointerEvent) => {
     if (drag && drag.id === e.pointerId) {
-      clearTimeout(drag.timer);
-      if (drag.powering) act.release();
+      if (drag.powering) router.up(`swing`, VIEW);
       drag = null;
     }
   };

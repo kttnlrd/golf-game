@@ -14,6 +14,7 @@ import { seededStreams } from './game/rng';
 import { Session, clockRandom } from './game/session';
 import { manual, params, seeded, seedFrom } from './hook';
 import { createHud } from './ui/hud';
+import { announceBuild } from './version';
 import { bindHud, bindSounds } from './view/hud';
 import { createPlayView } from './view/play';
 import { createStage } from './view/scene';
@@ -38,7 +39,8 @@ const session = new Session({
 // ---- The views and the sound ------------------------------------------------------------
 const stage = createStage(),
   hud = createHud(),
-  sound = createSound(),
+  // the sounds' variety (which recording, its pitch) from the seed too, when seeded
+  sound = createSound({ seed: streams ? Math.floor(streams(`sound`)() * 2 ** 32) : undefined }),
   soundStep = bindSounds(session, sound),
   hudView = bindHud(hud, session);
 
@@ -49,6 +51,7 @@ const loop = createLoop({
   ready: () => session.ready,
   update(dt) {
     // between holes the world is being rebuilt: nothing moves, nothing is drawn
+    input.poll(dt);
     if (session.state === `loading`) {
       session.update(dt);
       return;
@@ -67,7 +70,7 @@ const loop = createLoop({
 });
 const world = createWorld(stage, session, hud, { nextFrame: loop.nextFrame, allAtOnce: manual, booted: () => loop.start() }),
   play = createPlayView(stage, session, world),
-  input = bindControls(stage.canvas, hud, session, sound, world);
+  input = bindControls(stage.canvas, hud, hudView, session, sound, world);
 
 // ---- The tweak panel (dev server only; no build carries it) ------------------------------
 if (import.meta.env.DEV) void import('./dev/tune').then(m => m.openTune());
@@ -90,5 +93,6 @@ void import('./courseEngine').then(m =>
   }),
 );
 
+announceBuild();
 world.boot();
 installGameHook(session, loop);

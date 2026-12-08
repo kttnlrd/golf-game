@@ -1,6 +1,7 @@
 // The unplayable-ball button (eng/physics item 4): shown at address only where the lie is
-// unplayable-eligible (game/rules.ts unplayableEligible: in a bunker, among the trees). U or the
-// button opens the relief options; 1 to 4 or a click takes one, Escape or U closes them.
+// unplayable-eligible (game/rules.ts unplayableEligible: in a bunker, among the trees). The
+// unplayable action (U or pad X, through the input layer: toggle) or the button opens the
+// relief options; while open, 1 to 4 or a click takes one, Escape or U closes them.
 // Self-contained DOM with its own styles, so it adds nothing to hud.ts or styles.css.
 
 /** An option as the menu shows it. */
@@ -13,6 +14,8 @@ export interface UnplayableUi {
   show(options: readonly UnplayableChoice[] | null): void;
   /** Whether the button is on screen. */
   readonly visible: boolean;
+  /** Opens or closes the options (the unplayable action), when the button is on screen. */
+  toggle(): void;
 }
 
 const STYLE = `
@@ -61,8 +64,7 @@ export function createUnplayable(choose: (index: number) => void, parent: HTMLEl
   root.addEventListener(`pointerdown`, e => e.stopPropagation());
   window.addEventListener(`keydown`, e => {
     if (!options || e.repeat) return;
-    if (e.code === `KeyU`) setOpen(!root.classList.contains(`open`));
-    else if (e.code === `Escape`) setOpen(false);
+    if (e.code === `Escape`) setOpen(false);
     else if (root.classList.contains(`open`) && /^(Digit|Numpad)[1-9]$/.test(e.code)) pick(Number(e.code.slice(-1)) - 1);
   });
 
@@ -87,6 +89,9 @@ export function createUnplayable(choose: (index: number) => void, parent: HTMLEl
     },
     get visible() {
       return options !== null;
+    },
+    toggle() {
+      if (options) setOpen(!root.classList.contains(`open`));
     },
   };
 }

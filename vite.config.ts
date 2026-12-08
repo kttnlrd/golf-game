@@ -7,6 +7,18 @@ import { resolve } from 'node:path';
 import { runnerImport } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { execSync } from 'node:child_process';
+
+// The version (package.json) and build (short commit hash and date) the game shows: src/version.ts.
+const version: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
+function commit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return 'nogit';
+  }
+}
+const build = `${commit()} ${new Date().toISOString().slice(0, 10)}`;
 
 /** Checks every hole file (data/holes/*.json) against the format's schema and course rules
  * before a build: a broken hole fails the build. The dev server only warns, so the editor can
@@ -44,6 +56,10 @@ function validateHoles(): Plugin {
 export default defineConfig(({ mode }) => ({
   // Relative paths, so the build works from any folder, itch.io included.
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __BUILD__: JSON.stringify(build),
+  },
   // Assets are imported in the code (new URL('../assets/x.png', import.meta.url)),
   // so Vite hashes them and the single file inlines them. A public folder would
   // not be inlined, so there is none.

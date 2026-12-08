@@ -1,12 +1,17 @@
-// The player's input (player/input.ts) turned into the session's actions, with the two
-// choices kept on this device: the difficulty (localStorage, default Casual) and the sound
-// (audio/sound.ts keeps its own).
+// The player's input (player/input.ts: keys, pads, the on-screen buttons and the view, all
+// through the action layer in input/) turned into the session's actions, with the choices kept
+// on this device: the difficulty (localStorage, default Casual), the sound (audio/: the mixer
+// keeps its own) and the bindings (input/hub.ts). The settings panels (sound, controls) are
+// mounted here too.
+import { mountSoundPanel } from '../audio/soundPanel';
 import type { Sound } from '../audio/sound';
 import { CONFIG } from '../config';
 import { parseDifficulty, type Difficulty } from '../game/difficulty';
 import type { Session } from '../game/session';
+import { addTitleControlsButton, mountControlsPanel } from '../input/controlsPanel';
 import { bindInput, type Input } from '../player/input';
 import type { Hud } from '../ui/hud';
+import type { HudView } from '../view/hud';
 import type { World } from '../view/world';
 
 /** The difficulty kept from the last visit (default Casual). */
@@ -26,10 +31,10 @@ function storeDifficulty(d: Difficulty): void {
   }
 }
 
-/** The aim keys and buttons held: -1 (left) to 1 (right). */
-export const aimTurn = (input: Input): number => (input.keys.ArrowLeft ? -1 : 0) + +!!input.keys.ArrowRight + input.aimHold;
+/** The aim held: -1 (left) to 1 (right), from whichever key, pad or button holds it. */
+export const aimTurn = (input: Input): number => input.aimHold;
 
-export function bindControls(canvas: HTMLCanvasElement, hud: Hud, session: Session, sound: Sound, world: World): Input {
+export function bindControls(canvas: HTMLCanvasElement, hud: Hud, hudView: HudView, session: Session, sound: Sound, world: World): Input {
   const input = bindInput(canvas, hud, {
     press: () => session.pressSwing(),
     release: () => session.releaseSwing(),
@@ -55,7 +60,13 @@ export function bindControls(canvas: HTMLCanvasElement, hud: Hud, session: Sessi
     gesture: () => sound.start(),
     skip: () => session.skip(),
     replay: () => session.watchReplay(),
+    unplayable: () => hudView.unplayable.toggle(),
   });
   hud.setMuted(sound.muted);
+  // the settings panels: sound (mixer volumes; hold or double-click the sound button) and
+  // controls (rebinding; from the sound panel or the title card)
+  const controlsPanel = mountControlsPanel({ click: () => sound.click() });
+  mountSoundPanel(sound, { onMute: m => hud.setMuted(m), openControls: () => controlsPanel.open() });
+  addTitleControlsButton(() => controlsPanel.open());
   return input;
 }

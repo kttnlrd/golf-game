@@ -8,11 +8,13 @@ import { scoreCard } from '../game/scoring';
 import type { Session } from '../game/session';
 import { hintState, keyHints } from '../ui/hints';
 import type { Hud } from '../ui/hud';
-import { createUnplayable } from '../ui/unplayable';
+import { createUnplayable, type UnplayableUi } from '../ui/unplayable';
 
 export interface HudView {
   /** This step's readings. */
   update(): void;
+  /** The unplayable button and its options (the unplayable action toggles them). */
+  unplayable: UnplayableUi;
 }
 
 export function bindHud(hud: Hud, session: Session): HudView {
@@ -59,6 +61,7 @@ export function bindHud(hud: Hud, session: Session): HudView {
   );
 
   return {
+    unplayable,
     update() {
       unplayable.show(session.unplayable);
       if (!session.ball) return;

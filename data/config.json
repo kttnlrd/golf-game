@@ -409,7 +409,6 @@
     "coverageCell": 2
   },
   "audio": {
-    "master": 0.8,
     "strike": 0.9,
     "putt": 0.6,
     "land": 0.5,
@@ -425,15 +424,18 @@
     "birdGapMax": 11,
     "samplePitch": 0.06,
     "landFullSpeed": 20,
-    "grassSample": 1.2,
-    "greenSample": 1.4,
-    "stepSample": 1.6,
-    "puttSample": 1.2,
-    "cupSample": 1.5,
     "treeFullSpeed": 25,
     "treeMediumAt": 0.5,
-    "canopyKnock": 0.4
-  },
+    "canopyKnock": 0.4,
+    "level": {
+      "recorded": { "putt": 2.1, "grass": 2.45, "green": 4.7, "step": 5.4, "wood": 3.8, "tin": 2, "lipout": 1.12 },
+      "synth": { "strike": 5.2, "putt": 4.9, "landFairway": 18.6, "landRough": 16.3, "landGreen": 17.2, "landBunker": 3.2, "tree": 3, "leaves": 1.5, "step": 25, "cup": 0.68, "lipout": 3.1, "splash": 0.86 }
+    },
+    "uiClick": 0.95,
+    "bus": { "master": 0.8, "sfx": 1, "ambient": 0.72, "ui": 1 },
+    "limiter": { "thresholdDb": -3, "kneeDb": 0, "ratio": 20, "attack": 0.002, "release": 0.12 },
+    "panelLongPressMs": 500
+  },
   "validate": {
     "par3MaxM": 250,
     "par4MaxM": 470,
@@ -449,5 +451,11 @@
     "searchDirections": 29,
     "searchCell": 6,
     "searchBeam": 60
+  },
+  "input": {
+    "deadZone": 0.2,
+    "stickClubAt": 0.6,
+    "stickClubRelease": 0.35,
+    "padAimCurve": 1.6
   }
 }
