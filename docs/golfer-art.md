@@ -12,7 +12,7 @@ Sources, licences and hashes: `assets/provenance.yaml`; credits: `CREDITS.md`.
 ## Pipeline
 
 `tools/golfer/build.sh <tools dir> [first stage]` runs it all. The tools directory is outside
-the repo (here `C:\Users\HarrisonDell\code\_tools\golfer\`) and holds:
+the repo (here `../_tools/golfer/`, beside the checkout) and holds:
 
 | What | Where it came from |
 |---|---|
