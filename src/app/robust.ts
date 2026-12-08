@@ -125,7 +125,10 @@ export function installRobust(host: RobustHost): void {
   /** Reload into the last saved round, its hole from the tee (scores kept). */
   function restartHoleAndReload(): void {
     try {
-      sessionStorage.setItem(RB.autoContinueKey, `1`);
+      // localStorage, not sessionStorage: a page reloaded after its graphics context was lost
+      // for good can come back without the tab's session storage (seen on Linux Chromium);
+      // the flag holds for a minute, so a tab closed before the reload does not continue later
+      localStorage.setItem(RB.autoContinueKey, String(Date.now()));
     } catch {
       // storage refused: the reload starts at the title
     }
@@ -315,12 +318,13 @@ export function installRobust(host: RobustHost): void {
   requestAnimationFrame(hideOffTitle);
   // after Restart hole: straight back into the saved round
   try {
-    if (sessionStorage.getItem(RB.autoContinueKey)) {
-      sessionStorage.removeItem(RB.autoContinueKey);
-      tryContinue();
+    const at = Number(localStorage.getItem(RB.autoContinueKey));
+    if (at) {
+      localStorage.removeItem(RB.autoContinueKey);
+      if (Date.now() - at < 60_000) tryContinue();
     }
   } catch {
-    // no sessionStorage: the Continue button is there
+    // no storage: the Continue button is there
   }
 
   // ---- Fault injection (?fault=frame|error|promise) -------------------------------------

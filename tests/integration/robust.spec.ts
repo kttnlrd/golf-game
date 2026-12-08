@@ -86,10 +86,11 @@ test('context lost and restored mid-hole: paused, then resumes where it was, no 
 test('Continue round from the save; graphics never restored: Restart hole keeps the scores', async ({ page }) => {
   test.setTimeout(300_000);
   const errors = collect(page);
-  // a round saved on hole 2, stroke 3 (hole 1 scored 3), once per tab
+  // a round saved on hole 2, stroke 3 (hole 1 scored 3), once per browser context (the reload
+  // must not seed it again)
   await page.addInitScript(() => {
-    if (sessionStorage.getItem('seeded')) return;
-    sessionStorage.setItem('seeded', '1');
+    if (localStorage.getItem('seeded')) return;
+    localStorage.setItem('seeded', '1');
     localStorage.setItem(
       'golf.save',
       JSON.stringify({

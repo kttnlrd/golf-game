@@ -388,5 +388,5 @@ The quality tiers (`src/render/quality.ts`, `docs/robustness.md`). High is the l
 ## robust
 - `robust.saveKey`: the localStorage key of the save data (`src/game/save.ts`).
 - `robust.restoreTimeoutS`: a lost WebGL context not restored within this many seconds: the card offers Restart hole.
-- `robust.autoContinueKey`: the sessionStorage flag Restart hole sets so the reloaded page continues the saved round at once.
+- `robust.autoContinueKey`: the localStorage flag (a time) Restart hole sets when it must reload (graphics lost for good), so the reloaded page continues the saved round at once; honoured within a minute.
 - `robust.faultAfterFrames`: `?fault=frame` throws after this many frames at address.
