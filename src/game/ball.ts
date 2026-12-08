@@ -271,10 +271,15 @@ function rollStep(vel: XYZ, n: XYZ, surf: SurfacePhysics, dt: number): boolean {
   return false;
 }
 
-/** The ground speed below which a ball crossing the cup at offset d from its centre drops. */
-export function captureSpeed(d: number, radius = CUP_RADIUS): number {
+/**
+ * The ground speed below which a ball crossing the cup at offset d from its centre drops.
+ * Without `centre`, the real cup's cup.captureSpeed scaled by the radius (the original rule);
+ * with it, `centre` m/s over the middle of a cup of this radius (the casual cup's own value).
+ */
+export function captureSpeed(d: number, radius = CUP_RADIUS, centre?: number): number {
   const f = d / radius;
-  return f >= 1 ? 0 : CONFIG.cup.captureSpeed * Math.sqrt(1 - f * f) * (radius / CUP_RADIUS);
+  if (f >= 1) return 0;
+  return centre === undefined ? CONFIG.cup.captureSpeed * Math.sqrt(1 - f * f) * (radius / CUP_RADIUS) : centre * Math.sqrt(1 - f * f);
 }
 
 // ---- Trees ------------------------------------------------------------------------------
@@ -418,7 +423,8 @@ export interface Launch {
 export interface BallSimOptions {
   heightAt?: HeightFn;
   surfaceAt?: SurfaceFn;
-  cup?: XZ & { radius?: number };
+  /** The cup; captureSpeed (m/s over its centre) overrides the real cup's scaled rule. */
+  cup?: XZ & { radius?: number; captureSpeed?: number };
   wind?: Partial<XZ>;
   obstacles?: Tree[];
   random?: () => number;
@@ -438,7 +444,7 @@ const MOVING: BallPhase[] = ['flight', 'bounce', 'roll'];
 export class BallSim {
   heightAt: HeightFn;
   surfaceAt: SurfaceFn;
-  cup: (XZ & { radius: number }) | null;
+  cup: (XZ & { radius: number; captureSpeed?: number }) | null;
   wind: XZ;
   position: XYZ = { x: 0, y: 0, z: 0 };
   velocity: XYZ = { x: 0, y: 0, z: 0 };
@@ -467,7 +473,7 @@ export class BallSim {
   constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt }: BallSimOptions = {}) {
     this.heightAt = heightAt || (() => 0);
     this.surfaceAt = surfaceAt || (() => 'fairway');
-    this.cup = cup ? { x: cup.x, z: cup.z, radius: cup.radius ?? CUP_RADIUS } : null;
+    this.cup = cup ? { x: cup.x, z: cup.z, radius: cup.radius ?? CUP_RADIUS, captureSpeed: cup.captureSpeed } : null;
     this.wind = { x: wind?.x ?? 0, z: wind?.z ?? 0 };
     this.random = random || Math.random;
     if (waterY !== undefined && waterAt) {
@@ -727,7 +733,7 @@ export class BallSim {
     this._emit(first ? 'land' : 'bounce', { x: p.x, y: p.y, z: p.z, speed, surface });
     if (this.cup) {
       const d = this._cupDistance();
-      if (d < this.cup.radius && Math.hypot(v.x, v.z) < captureSpeed(d, this.cup.radius)) {
+      if (d < this.cup.radius && Math.hypot(v.x, v.z) < captureSpeed(d, this.cup.radius, this.cup.captureSpeed)) {
         this._hole();
         return;
       }
@@ -780,7 +786,7 @@ export class BallSim {
     const speed = Math.hypot(v.x, v.z),
       side = speed > 1e-9 ? (v.x * dz - v.z * dx) / speed : 0,
       offset = speed > 1e-9 ? Math.abs(side) : d,
-      capture = captureSpeed(offset, cup.radius);
+      capture = captureSpeed(offset, cup.radius, cup.captureSpeed);
     if (speed < capture) {
       this._hole();
       return true;

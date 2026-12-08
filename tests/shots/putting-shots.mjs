@@ -60,7 +60,7 @@ if (which === 'all' || which === 'tee') {
   await page.close();
 }
 if (which === 'all' || which === 'putt') {
-  const { page, errors } = await page_('?putt=7');
+  const { page, errors } = await page_('?putt=' + (process.env.PUTT || 7));
   await teeOff(page);
   await shot(page, 'putt-behind');
   await page.keyboard.down('Space');
@@ -71,7 +71,7 @@ if (which === 'all' || which === 'putt') {
   await page.waitForTimeout(200);
   console.log('putt errors so far', errors);
   await page.close();
-  const second = await page_('?putt=7');
+  const second = await page_('?putt=' + (process.env.PUTT || 7));
   await teeOff(second.page);
   await second.page.keyboard.press('KeyV');
   await second.page.waitForTimeout(2500);

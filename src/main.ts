@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CameraRig } from './camera/cameraRig';
 import { CONFIG } from './config';
-import { BallSim, BALL_RADIUS, CUP_RADIUS, type BallEvent, type BallEventData } from './game/ball';
+import { BallSim, BALL_RADIUS, type BallEvent, type BallEventData } from './game/ball';
+import { playRules, type PlayRules } from './game/difficulty';
 import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub } from './game/clubs';
 import { buildCourse } from './game/course';
 import { HOLE_1 } from './game/hole1';
@@ -126,6 +127,8 @@ const game: {
   holding: false,
 };
 let ball!: BallSim, previewCtl!: PreviewController;
+/** The round's rules (the difficulty). */
+let rules: PlayRules = playRules(`casual`);
 
 /** A new wind each round: 0 to max km/h, any direction, stored in m/s. */
 function rollWind(): void {
@@ -135,6 +138,10 @@ function rollWind(): void {
   game.wind = { x: (Math.sin(dir) * kmh) / 3.6, z: (-Math.cos(dir) * kmh) / 3.6 };
 }
 
+/** ?putt=<metres> (checks and screenshots): the round starts on the green that far from the
+ * pin, short and left of it, instead of on the tee. */
+const testPutt = Math.max(0, Number(new URLSearchParams(location.search).get(`putt`)) || 0);
+
 /** Tee off (and Play again): a fresh ball, wind and card, then the flyover. */
 function startRound(): void {
   if (game.state !== `title` && game.state !== `card`) return;
@@ -142,7 +149,7 @@ function startRound(): void {
   ball = new BallSim({
     heightAt: course.heightAt,
     surfaceAt: course.surfaceAt,
-    cup: { x: hole.pin.x, z: hole.pin.z, radius: CUP_RADIUS },
+    cup: { x: hole.pin.x, z: hole.pin.z, radius: rules.cup.radius, captureSpeed: rules.cup.captureSpeed },
     wind: game.wind,
     obstacles: course.trees,
     waterY: course.waterY,
@@ -151,10 +158,12 @@ function startRound(): void {
   ball.wind = game.wind;
   ball.onEvent = onBallEvent;
   ball.place(hole.tee.x, hole.tee.z);
-  previewCtl = new PreviewController(createPreview(course, game.wind), course.heightAt, accuracySpread);
+  if (testPutt) ball.place(hole.pin.x - testPutt * 0.6, hole.pin.z + testPutt * 0.8);
+  previewCtl = new PreviewController(createPreview(course, game.wind, rules.cup), course.heightAt, accuracySpread);
+  flag.setCupRadius(rules.cup.radius);
   drawnPreview = -1;
   game.stroke = 1;
-  game.lie = `tee`;
+  game.lie = testPutt ? course.surfaceAt(ballPos().x, ballPos().z) : `tee`;
   shotHistory = [];
   flightDots = [];
   hud.scorecard(false);

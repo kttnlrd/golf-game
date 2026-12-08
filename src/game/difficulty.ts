@@ -1,0 +1,33 @@
+// Difficulty: Casual (a big cup, gimmes, putts scaled to the hole, one press) or Real (the
+// original rules: the 108 mm cup, no gimme, the fixed 20 m putter, an accuracy tap on putts).
+// The values are in data/config.json under `difficulty`; Real is the original build's
+// behaviour, so the golden tests (which use the modules' defaults) still hold for it.
+// No browser in here.
+import { CONFIG } from '../config';
+
+export type Difficulty = 'casual' | 'real';
+export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real'];
+
+const D = CONFIG.difficulty;
+
+/** The rules a round is played under. */
+export interface PlayRules {
+  difficulty: Difficulty;
+  /** The cup: radius (m), and the speed over its centre that still drops (m/s); undefined
+   * keeps the real cup's rule (cup.captureSpeed scaled by the radius). */
+  cup: { radius: number; captureSpeed?: number };
+}
+
+/** The rules for a difficulty. */
+export function playRules(difficulty: Difficulty): PlayRules {
+  const p = D[difficulty];
+  return {
+    difficulty,
+    cup: { radius: p.cupRadius, captureSpeed: p.captureSpeed ?? undefined },
+  };
+}
+
+/** A stored or typed value as a difficulty; anything unknown is the default. */
+export function parseDifficulty(value: string | null | undefined): Difficulty {
+  return (DIFFICULTIES as readonly string[]).includes(value ?? ``) ? (value as Difficulty) : (D.default as Difficulty);
+}

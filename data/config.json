@@ -1,6 +1,12 @@
 {
   "ball": { "radius": 0.021335, "mass": 0.04593, "gravity": 9.81 },
   "cup": { "radius": 0.054, "captureSpeed": 1.63 },
+  "difficulty": {
+    "default": "casual",
+    "storageKey": "golf.difficulty",
+    "casual": { "cupRadius": 0.16, "captureSpeed": 2.4 },
+    "real": { "cupRadius": 0.054, "captureSpeed": null }
+  },
   "sim": {
     "substepsPerSecond": 240,
     "maxStepDt": 0.25,

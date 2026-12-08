@@ -8,6 +8,8 @@ import type { Course, XZ } from '../game/types';
 export interface Flag {
   group: THREE.Group;
   update(t: number, wind: XZ, cameraPos: THREE.Vector3): void;
+  /** The cup's radius in metres (the round's difficulty); the hole and its rim follow. */
+  setCupRadius(radius: number): void;
 }
 
 export function createFlag(course: Course): Flag {
@@ -15,10 +17,17 @@ export function createFlag(course: Course): Flag {
     y = course.heightAt(pin.x, pin.z),
     group = new THREE.Group();
   group.position.set(pin.x, y, pin.z);
-  const cup = new THREE.Mesh(new THREE.CircleGeometry(0.054, 20), new THREE.MeshBasicMaterial({ color: `#111` }));
-  cup.rotation.x = -Math.PI / 2;
+  // the cup: a unit hole and a pale rim round it, scaled to the cup radius (true size, not
+  // grown with distance like the flag); the stick stands in its middle
+  const cup = new THREE.Group(),
+    hole = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: `#111` })),
+    rim = new THREE.Mesh(new THREE.RingGeometry(1, 1.14, 32), new THREE.MeshBasicMaterial({ color: `#e9efe0` }));
+  hole.rotation.x = rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.001;
+  cup.add(hole, rim);
   cup.position.y = 0.012;
   group.add(cup);
+  let cupRadius = 0.054;
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.3, 6), new THREE.MeshLambertMaterial({ color: `#f4f4f4` }));
   stick.position.y = 1.15;
   stick.castShadow = true;
@@ -52,7 +61,11 @@ uniform float uTime, uSpeed;`)
       wave.uSpeed.value = speed;
       const d = cameraPos.distanceTo(group.position);
       group.scale.setScalar(Math.max(1, d / 45));
-      cup.scale.setScalar(1 / group.scale.x);
+      cup.scale.setScalar(cupRadius / group.scale.x);
+    },
+    setCupRadius(radius) {
+      cupRadius = radius;
+      cup.scale.setScalar(cupRadius / group.scale.x);
     },
   };
 }

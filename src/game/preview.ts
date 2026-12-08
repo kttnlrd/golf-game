@@ -17,12 +17,13 @@ export interface ShotPreview {
   run(from: XZ, clubId: string, power: number, accuracy: number, lie: Surface, aimYaw: number): PreviewResult;
 }
 
-export function createPreview(course: Course, wind: XZ): ShotPreview {
+/** The preview simulator for a course and wind; `cup` is the round's cup (default the real one). */
+export function createPreview(course: Course, wind: XZ, cup: { radius: number; captureSpeed?: number } = { radius: CUP_RADIUS }): ShotPreview {
   const { pin } = course.hole,
     sim = new BallSim({
       heightAt: course.heightAt,
       surfaceAt: course.surfaceAt,
-      cup: { x: pin.x, z: pin.z, radius: CUP_RADIUS },
+      cup: { x: pin.x, z: pin.z, radius: cup.radius, captureSpeed: cup.captureSpeed },
       wind,
       waterY: course.waterY,
       waterAt: course.waterAt,
