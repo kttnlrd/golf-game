@@ -314,8 +314,27 @@ class TreeGrid {
   }
 }
 
+/** A vertical cylinder the ball can hit: a trunk or the flagstick. */
+interface Pole {
+  x: number;
+  y: number;
+  z: number;
+  trunkRadius: number;
+  trunkHeight: number;
+}
+
+/** How a pole sends the ball back: restitution of the normal speed, share of the tangential
+ * speed (and of the vertical) kept, share of the spin kept. */
+interface PoleBounce {
+  restitution: number;
+  tangentKeep: number;
+  spinKeep: number;
+}
+
+const TRUNK_BOUNCE: PoleBounce = { restitution: TREE.trunkRestitution, tangentKeep: TREE.trunkTangentKeep, spinKeep: TREE.trunkSpinKeep };
+
 /** Swept ball against a trunk cylinder; on a hit, bounces vel and spin and moves pos out. */
-function hitTrunk(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ, vel: XYZ, spin: XYZ): boolean {
+function hitTrunk(tree: Pole, x0: number, y0: number, z0: number, pos: XYZ, vel: XYZ, spin: XYZ, how: PoleBounce = TRUNK_BOUNCE): boolean {
   const reach = (tree.trunkRadius ?? 0) + BALL_RADIUS;
   if (!(reach > BALL_RADIUS)) return false;
   const ox = x0 - tree.x,
@@ -346,14 +365,14 @@ function hitTrunk(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ, vel:
   }
   const vn = vel.x * nx + vel.z * nz;
   if (vn >= 0) return false;
-  const keep = TREE.trunkTangentKeep,
-    out = -TREE.trunkRestitution * vn;
+  const keep = how.tangentKeep,
+    out = -how.restitution * vn;
   vel.x = (vel.x - vn * nx) * keep + out * nx;
   vel.z = (vel.z - vn * nz) * keep + out * nz;
   vel.y *= keep;
-  spin.x *= TREE.trunkSpinKeep;
-  spin.y *= TREE.trunkSpinKeep;
-  spin.z *= TREE.trunkSpinKeep;
+  spin.x *= how.spinKeep;
+  spin.y *= how.spinKeep;
+  spin.z *= how.spinKeep;
   pos.x = tree.x + nx * (reach + 1e-4);
   pos.z = tree.z + nz * (reach + 1e-4);
   pos.y = y;
@@ -405,10 +424,20 @@ function throughCanopy(tree: Tree, pos: XYZ, vel: XYZ, spin: XYZ, random: () => 
   spin.z *= TREE.canopySpinKeep;
 }
 
+/**
+ * Rules of Golf 13.2c: a ball at rest against the flagstick in the hole is holed if any part
+ * of it is below the surface, i.e. it touches the stick (centre within a hair of stick radius
+ * plus ball radius) and part of its footprint lies over the hole.
+ */
+export function flagstickHoled(distance: number, stickRadius: number, cupRadius: number): boolean {
+  const touching = distance <= stickRadius + BALL_RADIUS + 1e-3;
+  return touching && distance - BALL_RADIUS < cupRadius;
+}
+
 // ---- The simulator ----------------------------------------------------------------------
 
 export type BallPhase = 'rest' | 'flight' | 'bounce' | 'roll' | 'holed' | 'water' | 'ob';
-export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob';
+export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob' | 'flagstick';
 /** An event's payload: where it happened, plus what the event adds (speed, surface...). */
 export type BallEventData = XYZ & { surface?: Surface; speed?: number; part?: string; obstacle?: Tree; [k: string]: unknown };
 
@@ -434,7 +463,19 @@ export interface BallSimOptions {
   waterAt?: (x: number, z: number) => boolean;
   /** Per-surface physics overrides (a difficulty's feel), merged over SURFACES. */
   surfaces?: SurfaceOverrides;
+  /** The flagstick in the cup (true: flagstick.* from the config). Off by default, so the
+   * original build's numbers hold; the game turns it on (setFlagstick). */
+  flagstick?: boolean | Partial<FlagstickSpec>;
 }
+
+/** The flagstick: a thin vertical cylinder standing in the middle of the cup. */
+export interface FlagstickSpec {
+  radius: number;
+  height: number;
+}
+
+const STICK = CONFIG.flagstick;
+const STICK_BOUNCE: PoleBounce = { restitution: STICK.restitution, tangentKeep: STICK.tangentKeep, spinKeep: STICK.spinKeep };
 
 /** Overrides for some surfaces' physics, e.g. { fairway: { rollDecel: 1 } }. */
 export type SurfaceOverrides = Partial<Record<keyof typeof SURFACES, Partial<SurfacePhysics>>>;
@@ -476,8 +517,10 @@ export class BallSim {
   private _crossing: XZ | null = null;
   /** The surfaces' physics this simulator uses: SURFACES with any overrides merged. */
   private _surfaces: Record<string, SurfacePhysics> = SURFACES;
+  /** The flagstick as a pole (base on the ground at the cup), or null for none. */
+  private _stick: Pole | null = null;
 
-  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces }: BallSimOptions = {}) {
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces, flagstick }: BallSimOptions = {}) {
     if (surfaces && Object.keys(surfaces).length) {
       const merged: Record<string, SurfacePhysics> = { ...SURFACES };
       for (const [k, o] of Object.entries(surfaces)) merged[k] = { ...merged[k], ...o };
@@ -493,7 +536,33 @@ export class BallSim {
       this.waterAt = waterAt;
     }
     this.setObstacles(obstacles || []);
+    this.setFlagstick(flagstick ?? false);
     this.place(0, 0);
+  }
+
+  /**
+   * Puts the flagstick in the cup (true: flagstick.* from the config, or a given size) or
+   * takes it out (false). It deflects a ball in flight or rolling; a slow ball that hits it
+   * low over the cup drops; a ball at rest against it is holed (Rules of Golf 13.2c).
+   */
+  setFlagstick(stick: boolean | Partial<FlagstickSpec>): void {
+    if (!stick || !this.cup) {
+      this._stick = null;
+      return;
+    }
+    const spec = stick === true ? {} : stick;
+    this._stick = {
+      x: this.cup.x,
+      z: this.cup.z,
+      y: this.heightAt(this.cup.x, this.cup.z),
+      trunkRadius: spec.radius ?? STICK.radius,
+      trunkHeight: spec.height ?? STICK.height,
+    };
+  }
+
+  /** The flagstick, when in: centre, base height, radius and height. */
+  get flagstick(): Readonly<Pole> | null {
+    return this._stick;
   }
 
   /** Puts the ball at rest on the ground at (x, z). */
@@ -719,6 +788,7 @@ export class BallSim {
       above0 = y0 - BALL_RADIUS - this.heightAt(x0, z0);
     flightStep(p, v, this.spin, this.wind, dt);
     this._treeCollide(x0, y0, z0, true);
+    if (this._stick && this._stickCollide(x0, y0, z0)) return;
     if (p.y - BALL_RADIUS < this.waterY && this.waterAt) {
       // below the water surface: a splash where the path met it, if that is over the pond
       const d0 = y0 - BALL_RADIUS - this.waterY,
@@ -781,10 +851,48 @@ export class BallSim {
     p.z += v.z * dt;
     p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
     if (this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    if (this._stick && this._stickCollide(x0, y0, z0)) return;
     if (!(this.cup && this._cupCheck()) && stopped) {
-      if (this.cup && this._cupDistance() < this.cup.radius) this._hole();
+      if (this.cup && (this._cupDistance() < this.cup.radius || this._againstStick())) this._hole();
       else this._finish('rest', 'stop');
     }
+  }
+
+  /**
+   * The ball against the flagstick this substep: a swept test as for a trunk. After a hit low
+   * over the cup (the ball's bottom within flagstick.dropHeight of the ground), a ball that hit
+   * at no more than flagstick.dropImpactSpeed and is left slower than the cup's capture speed
+   * for its offset drops. Returns true when the ball was holed.
+   */
+  _stickCollide(x0: number, y0: number, z0: number): boolean {
+    const stick = this._stick!,
+      p = this.position,
+      v = this.velocity,
+      impact = Math.hypot(v.x, v.z);
+    if (!hitTrunk(stick, x0, y0, z0, p, v, this.spin, STICK_BOUNCE)) return false;
+    const ground = this.heightAt(p.x, p.z);
+    if (p.y < ground + BALL_RADIUS) p.y = ground + BALL_RADIUS;
+    this._emit('flagstick', { x: p.x, y: p.y, z: p.z, speed: impact });
+    const cup = this.cup!,
+      d = this._cupDistance();
+    if (d < cup.radius && p.y - BALL_RADIUS - ground <= STICK.dropHeight && impact <= STICK.dropImpactSpeed) {
+      if (Math.hypot(v.x, v.z) < captureSpeed(d, cup.radius, cup.captureSpeed)) {
+        this._hole();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether the ball touches the flagstick with part of it below the lip of the hole (Rules
+   * of Golf 13.2c: such a ball at rest against the flagstick is holed).
+   */
+  _againstStick(): boolean {
+    const stick = this._stick;
+    if (!stick || !this.cup) return false;
+    const d = Math.hypot(this.position.x - stick.x, this.position.z - stick.z);
+    return flagstickHoled(d, stick.trunkRadius, this.cup.radius);
   }
 
   /** A rolling ball over the cup: drops when slow enough for its line, else lips out. */

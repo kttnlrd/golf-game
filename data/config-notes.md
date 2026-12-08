@@ -180,6 +180,16 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `drop.angleSteps`: points tried on each ring.
 - `drop.minAboveWater`: a drop spot's ground must be at least this far (m) above the water surface, and outside the pond's outline.
 
+## flagstick
+The pin in the cup (`src/game/ball.ts`, eng/physics item 1). Off in the simulator unless asked for (the golden numbers are the original build's, which had no stick); the game puts it in for both difficulties.
+- `flagstick.radius`: the stick's radius in metres (6 mm).
+- `flagstick.height`: the stick's height above the ground in metres.
+- `flagstick.restitution`: share of the speed into the stick that comes back out.
+- `flagstick.tangentKeep`: share of the speed along the stick's surface (and of the vertical speed) kept.
+- `flagstick.spinKeep`: share of the spin kept.
+- `flagstick.dropImpactSpeed`: a ball that hits the stick no faster than this (m/s, ground speed), low over the cup and left slower than the cup's capture speed, drops.
+- `flagstick.dropHeight`: "low": the ball's bottom no more than this (m) above the ground when it hits.
+
 ## golfer
 The golfer built in code (src/player/golfer.ts), posed with two-bone IK each frame (course/golf-1 item 5).
 - `golfer.shirt`, `golfer.trousers`, `golfer.cap`: colours.

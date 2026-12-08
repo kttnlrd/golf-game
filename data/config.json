@@ -151,6 +151,15 @@
     "angleSteps": 36,
     "minAboveWater": 0.15
   },
+  "flagstick": {
+    "radius": 0.006,
+    "height": 2.1,
+    "restitution": 0.3,
+    "tangentKeep": 0.85,
+    "spinKeep": 0.5,
+    "dropImpactSpeed": 2.5,
+    "dropHeight": 0.08
+  },
   "golfer": {
     "shirt": "#2f6fb5",
     "trousers": "#cdbf9c",
