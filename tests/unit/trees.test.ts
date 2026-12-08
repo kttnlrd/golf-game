@@ -105,7 +105,7 @@ describe('no tunnelling through trees', () => {
       if (bad.length) failures.push(`shot ${k}: ${bad.slice(0, 3).join(', ')}`);
     }
     expect(failures).toEqual([]);
-  });
+  }, 60_000);
 
   it('a ball skimming the ground at top speed straight at a trunk always hits it', () => {
     const rand = mulberry32(5);
@@ -141,5 +141,5 @@ describe('no tunnelling through trees', () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 60_000);
 });

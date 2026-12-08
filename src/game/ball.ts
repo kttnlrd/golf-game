@@ -504,6 +504,8 @@ export interface FlagstickSpec {
 }
 
 const STICK = CONFIG.flagstick;
+/** The fastest launch the simulator takes (m/s): far above any club, a guard against bad input. */
+const SIM_GUARD = { maxSpeed: 150 };
 const LIP = CONFIG.bunkerLip;
 const STICK_BOUNCE: PoleBounce = { restitution: STICK.restitution, tangentKeep: STICK.tangentKeep, spinKeep: STICK.spinKeep };
 
@@ -602,11 +604,13 @@ export class BallSim {
     return this._stick;
   }
 
-  /** Puts the ball at rest on the ground at (x, z). */
+  /** Puts the ball at rest on the ground at (x, z) (a non-finite coordinate keeps the old one). */
   place(x: number, z: number): void {
+    if (!Number.isFinite(x)) x = Number.isFinite(this.position.x) ? this.position.x : 0;
+    if (!Number.isFinite(z)) z = Number.isFinite(this.position.z) ? this.position.z : 0;
     this.position.x = x;
     this.position.z = z;
-    this.position.y = this.heightAt(x, z) + BALL_RADIUS;
+    this.position.y = this._groundY(x, z);
     this._zero(this.velocity);
     this._zero(this.spin);
     this.phase = 'rest';
@@ -620,9 +624,15 @@ export class BallSim {
   }
 
   launch(shot: Launch): void {
-    const { speed, launchAngle = 0, yaw = 0, backspinRpm = 0, sidespinRpm = 0 } = shot,
+    // a launch with a missing or non-finite value takes 0 for it (no NaN gets into the sim)
+    const fin = (v: number | undefined): number => (v !== undefined && Number.isFinite(v) ? v : 0),
+      speed = Math.min(SIM_GUARD.maxSpeed, Math.max(0, fin(shot.speed))),
+      launchAngle = fin(shot.launchAngle),
+      yaw = fin(shot.yaw),
+      backspinRpm = fin(shot.backspinRpm),
+      sidespinRpm = fin(shot.sidespinRpm),
       p = this.position;
-    p.y = Math.max(p.y, this.heightAt(p.x, p.z) + BALL_RADIUS);
+    p.y = Math.max(p.y, this._groundY(p.x, p.z));
     this.lastSafe = { x: p.x, z: p.z };
     this.waterEntry = null;
     this._crossing = null;
@@ -670,16 +680,49 @@ export class BallSim {
   /** Advances the ball by dt seconds of real time, in fixed substeps. */
   step(dt: number): void {
     if (this._moving() && dt > 0) {
+      if (!Number.isFinite(this.wind.x) || !Number.isFinite(this.wind.z)) this.wind = { x: 0, z: 0 };
       for (this._acc += Math.min(dt, SIM.maxStepDt); this._acc >= SUBSTEP && this._moving(); ) {
         this._acc -= SUBSTEP;
         this._shotTime += SUBSTEP;
+        const p = this.position,
+          gx = p.x,
+          gy = p.y,
+          gz = p.z;
         if (this.phase === 'roll') this._rollSubstep(SUBSTEP);
         else this._airSubstep(SUBSTEP);
+        this._guard(gx, gy, gz);
         this._record();
         if (this._moving() && this._shotTime > SIM.maxShotTime) this._finish('rest', 'stop');
       }
       if (!this._moving()) this._acc = 0;
     }
+  }
+
+  /** The ball's centre resting on the ground at (x, z); a non-finite height counts as 0. */
+  _groundY(x: number, z: number): number {
+    const h = this.heightAt(x, z);
+    return (Number.isFinite(h) ? h : 0) + BALL_RADIUS;
+  }
+
+  /**
+   * After each substep: nothing non-finite survives (the ball goes back to where the substep
+   * started and comes to rest there), and the ball is never below the ground.
+   */
+  _guard(x0: number, y0: number, z0: number): void {
+    const p = this.position,
+      v = this.velocity,
+      w = this.spin;
+    if (!(Number.isFinite(p.x + p.y + p.z) && Number.isFinite(v.x + v.y + v.z) && Number.isFinite(w.x + w.y + w.z))) {
+      p.x = x0;
+      p.z = z0;
+      p.y = Number.isFinite(y0) ? y0 : this._groundY(x0, z0);
+      this._zero(v);
+      this._zero(w);
+      if (this._moving()) this._finish('rest', 'stop');
+    }
+    if (this.phase === 'water') return; // at the water surface, over the pond bed
+    const ground = this._groundY(p.x, p.z);
+    if (p.y < ground) p.y = ground;
   }
 
   /** Adds the ball's ground position to the track. */
