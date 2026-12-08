@@ -47,7 +47,7 @@ export class EntityWorld {
   time = 0;
   /** The types the hole named that nobody registered (left out). */
   readonly ignored: string[] = [];
-  readonly ctx: EntityCtx & { golfer: GolferBody | null; restingBall: XZ | null; ball: BallBody | null; time: number };
+  readonly ctx: EntityCtx & { golfer: GolferBody | null; restingBall: XZ | null; ball: BallBody | null; restBall: BallBody | null; time: number; knock?: () => void };
 
   constructor(defs: readonly HoleEntity[], opts: EntityWorldOptions) {
     const world = this;
@@ -58,6 +58,7 @@ export class EntityWorld {
       golfer: null,
       restingBall: null,
       ball: null,
+      restBall: null,
       wear: opts.wear ? c => opts.wear!(c) : undefined,
       emit: opts.emit,
       others: type => world.live.filter(l => l.def.type === type),

@@ -48,6 +48,10 @@ export interface EntityCtx {
   readonly restingBall: XZ | null;
   /** The ball while it is moving (a blast in update() reaches it), else null. */
   readonly ball: BallBody | null;
+  /** The ball at rest as a body (a blast may knock it), else null. */
+  readonly restBall: BallBody | null;
+  /** A hazard set the ball at rest moving (the session plays it on, no stroke). */
+  knock?(): void;
   /** Durability loss for the club in hand (the run branch injects it; absent: nothing). */
   wear?(cause: WearCause): void;
   /** Tells the views (sounds, particles, banners). */

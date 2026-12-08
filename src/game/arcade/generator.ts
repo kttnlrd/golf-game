@@ -429,10 +429,10 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
   for (let k = 0; k < n.barrel; k++) {
     // the odd barrel by the green; the rest along the fairway's edges
     const p = k === 1 ? byGreen([3, 7], dry) : near([70, sMax], [halfWidth * 0.5, halfWidth * 1.3], dry);
-    add('barrel', p, { radius: r2(between(rng, E.barrel.radius)) });
+    add('barrel', p, { blastRadius: r2(between(rng, E.barrel.blastRadius)) });
   }
   for (let k = 0; k < n.trampoline; k++)
-    add('trampoline', near([90, Math.max(100, sMax - 12)], [0, halfWidth * 0.9], dry, 8), { power: r2(between(rng, E.trampoline.power)) }, rng() * Math.PI * 2);
+    add('trampoline', near([90, Math.max(100, sMax - 12)], [0, halfWidth * 0.9], dry, 8), { restitution: r2(between(rng, E.trampoline.restitution)) }, rng() * Math.PI * 2);
   for (let k = 0; k < n.sprinkler; k++)
     add('sprinkler', byGreen([2, 4], dry), { radius: r2(between(rng, E.sprinkler.radius)), strength: r2(between(rng, E.sprinkler.strength)), period: r2(between(rng, E.sprinkler.period)) });
 

@@ -85,11 +85,15 @@ A boss hole (`params.boss`) always has a silly green, one hazard more than its a
 `enemy_spawn` of its act's `bossEnemy` behind the green (`params.boss: true`); the Badlands boss
 is the groundskeeper.
 
-Entities follow `design/arcade-contracts.md`. Their parameters: `barrel` `radius` (blast, m);
-`trampoline` `power`; `sprinkler` `radius`, `strength` (m/s), `period` (s); `gust_zone` `radius`,
+Entities follow `design/arcade-contracts.md`, with the hazard runtime's parameter names and
+units (`docs/hazards.md`): `barrel` `blastRadius` (m); `trampoline` `restitution`; `sprinkler`
+`radius`, `strength` (m/s² push), `period` (s); `gust_zone` `radius`,
 `strength`, `period`; `car_road` `path`, `speed`, `cars`; `pickup` `kind` (and `item` for a
-`ball`: a special ball id); `enemy_spawn` `kind`. The generator only places them: the hazards,
-walk and enemies branches give them behaviour.
+`ball`: a special ball id); `enemy_spawn` `kind`. The generator only places them. In a run the
+hazard runtime (`src/game/entities/`, `docs/hazards.md`) plays the hazards and the silly green;
+pickups and enemy spawns stay inert until the walk and enemies branches register them. The
+run's cursed hazard factor (Lucky Charm: `hazards` x2) scales the hazards' strength in play,
+not where they are placed, so a seed (and the daily run) is the same course for everyone.
 
 ## Act styles
 

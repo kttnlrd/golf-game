@@ -2,6 +2,7 @@
 // sprinklers' spray, the gusts' leaves. Made once for the game (not per hole); dead particles
 // are parked out of sight. Looks only: nothing here touches the game.
 import * as THREE from 'three';
+import { CONFIG } from '../../config';
 
 export interface Particles {
   object: THREE.Points;
@@ -33,6 +34,10 @@ function dot(): THREE.DataTexture {
   return DOT;
 }
 
+/** The most of the screen's height a particle may cover, and how near the camera one is
+ * still drawn (m): a leaf blown past the putting view's camera must not fill it. */
+const P = CONFIG.arcade.hazards.particles;
+
 /** A pool of `max` particles of a world size (m); additive for fire, normal for the rest. */
 export function createParticles(max: number, size: number, additive = false): Particles {
   const pos = new Float32Array(max * 3).fill(PARK),
@@ -59,6 +64,14 @@ export function createParticles(max: number, size: number, additive = false): Pa
       sizeAttenuation: true,
     }),
     object = new THREE.Points(geo, mat);
+  // the size on screen capped (a share of the view's height) and none drawn right by the camera
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uMaxShare = { value: P.maxScreenShare };
+    shader.uniforms.uNear = { value: P.nearCull };
+    shader.vertexShader = shader.vertexShader
+      .replace('uniform float scale;', 'uniform float scale;\nuniform float uMaxShare;\nuniform float uNear;')
+      .replace('#include <logdepthbuf_vertex>', 'gl_PointSize = min(gl_PointSize, uMaxShare * 2.0 * scale);\n\tif (-mvPosition.z < uNear) gl_PointSize = 0.0;\n\t#include <logdepthbuf_vertex>');
+  };
   object.frustumCulled = false;
   object.renderOrder = 3;
   let next = 0,

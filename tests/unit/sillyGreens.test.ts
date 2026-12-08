@@ -128,12 +128,69 @@ describe('the putt preview on a moving green', () => {
       const ball = new BallSim({ heightAt: field.heightAt, surfaceAt: course.surfaceAt, cup: { x: 4, z: -150, radius: CONFIG.cup.radius }, waterY: course.waterY, waterAt: course.waterAt });
       ball.place(from.x, from.z);
       ball.launch(shotParams({ clubId: 'putter', power, accuracy: 0, lie: 'green', aimYaw: yaw }));
-      for (let i = 0; i < 2000 && ['roll', 'flight', 'bounce'].includes(ball.phase); i++) field.advance(1 / 60, ball, true, null, wind);
+      // a substep at a time, so the ball is read the moment it stops (a turntable then carries it)
+      for (let i = 0; i < 8000 && ['roll', 'flight', 'bounce'].includes(ball.phase); i++) field.advance(1 / 240, ball, true, null, wind);
       expect(timed.rest.x).toBeCloseTo(ball.position.x, 9);
       expect(timed.rest.z).toBeCloseTo(ball.position.z, 9);
       // a preview that ignored the moving green would be off
       expect(Math.hypot(frozen.rest.x - ball.position.x, frozen.rest.z - ball.position.z)).toBeGreaterThan(0.01);
     });
+});
+
+describe('a ball at rest on the hazards', () => {
+  it('a turntable carries a resting ball round the cup, its distance from the cup kept', () => {
+    const course = buildCourse(withGreen('turntable')),
+      field = new HazardField(course, { emit: () => {} }),
+      pin = course.hole.pin,
+      ball = new BallSim({ heightAt: field.heightAt, surfaceAt: course.surfaceAt, cup: { x: pin.x, z: pin.z, radius: CONFIG.cup.radius }, waterY: course.waterY, waterAt: course.waterAt });
+    ball.place(pin.x + 3, pin.z);
+    expect(ball.phase).toBe('rest');
+    const r0 = Math.hypot(ball.position.x - pin.x, ball.position.z - pin.z);
+    field.advance(2, ball, false, null, { x: 0, z: 0 });
+    const a = Math.atan2(ball.position.z - pin.z, ball.position.x - pin.x);
+    expect(Math.abs(a)).toBeGreaterThan(0.05);
+    expect(Math.hypot(ball.position.x - pin.x, ball.position.z - pin.z)).toBeCloseTo(r0, 6);
+    // by the cup (the flat middle) it stays put
+    ball.place(pin.x + 0.5, pin.z);
+    field.advance(2, ball, false, null, { x: 0, z: 0 });
+    expect(ball.position.x).toBeCloseTo(pin.x + 0.5, 9);
+  });
+
+  it("a barrel's blast knocks a ball at rest within its radius (once, told to the session)", () => {
+    const hole: Hole = { ...withGreen('waves'), greenModifier: undefined, entities: [{ id: 'b', type: 'barrel', x: 10, z: -100 }] },
+      course = buildCourse(hole),
+      field = new HazardField(course, { emit: () => {} }),
+      ball = new BallSim({ heightAt: field.heightAt, surfaceAt: course.surfaceAt, cup: { x: hole.pin.x, z: hole.pin.z, radius: CONFIG.cup.radius }, waterY: course.waterY, waterAt: course.waterAt });
+    ball.place(12, -100);
+    // the golfer walks into the barrel: it goes off beside the resting ball
+    field.advance(1 / 60, ball, false, { x: 10.2, z: -100, reach: 0.35 }, { x: 0, z: 0 });
+    expect(ball.phase).toBe('flight');
+    expect(ball.velocity.x).toBeGreaterThan(0);
+    expect(field.takeKnock()).toBe(true);
+    expect(field.takeKnock()).toBe(false);
+  });
+});
+
+describe('a knock in play', () => {
+  it('a blast that knocks the ball at address: it flies, then it is played from there with no stroke added', () => {
+    const tee = HOLES[0].tee,
+      hole: Hole = { ...HOLES[0], entities: [{ id: 'b', type: 'barrel', x: tee.x + 1.8, z: tee.z - 2 }] },
+      s = new Session({ difficulty: 'arcade', holes: [hole] });
+    s.setArcade({ noRun: true });
+    s.worldReady();
+    s.start();
+    while (s.state === 'flyover') s.pressSwing(), s.update(1 / 60);
+    expect(s.state).toBe('address');
+    expect(s.stroke).toBe(1);
+    // its fuse lit (as a chain from a neighbour would)
+    (s.hazards!.entities.live[0].state as { fuse: number }).fuse = 0.01;
+    s.update(1 / 60);
+    expect(s.state).toBe('flight');
+    for (let i = 0; i < 4000 && !s.flow.is('address', 'walk'); i++) s.update(1 / 60);
+    expect(s.flow.is('address', 'walk')).toBe(true);
+    expect(s.stroke).toBe(1);
+    expect(Math.hypot(s.ballPos.x - tee.x, s.ballPos.z - tee.z)).toBeGreaterThan(0.5);
+  });
 });
 
 describe('Arcade only', () => {

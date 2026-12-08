@@ -521,3 +521,46 @@ describe('a run in the session', () => {
     expect(s.club.carry).toBe(140);
   });
 });
+
+// ---- the run's holes through the hazard runtime ------------------------------------------------
+describe('a run hole plays its generated hazards and silly green', () => {
+  it('a Badlands boss hole: its barrels, roads and trampolines live in the session, its green moving; Lucky Charm doubles their strength', () => {
+    // a seed whose hole 9 has a road, barrels and a moving green
+    let seed = 1;
+    const wanted = (h: ReturnType<typeof generatedHoleForRun>) =>
+      ['barrel', 'car_road'].every(t => h.entities?.some(e => e.type === t)) && !!h.greenModifier && h.greenModifier !== 'ice';
+    while (!wanted(generatedHoleForRun(seed, 9))) seed++;
+    const s = arcadeSession(seed);
+    s.setArcade({ firstHole: 9 });
+    s.start();
+    load(s);
+    expect(s.hole.style).toBe('badlands');
+    expect(s.runSnapshot()).toMatchObject({ holeNumber: 9, boss: true, holeStyle: 'badlands' });
+    const live = s.hazards!.entities.live.map(l => l.def.type);
+    for (const t of ['barrel', 'car_road']) expect(live).toContain(t);
+    // pickups and enemy spawns are placed but inert until their branches
+    expect(s.hazards!.entities.ignored.every(t => t === 'pickup' || t === 'enemy_spawn')).toBe(true);
+    expect(s.hazards!.timedGreen).toBe(true);
+    const snap = () => JSON.stringify(s.hazards!.snapshot().entities.filter(e => e.type === 'car_road'));
+    const before = snap(),
+      t0 = s.hazards!.t;
+    for (let i = 0; i < 60; i++) s.update(1 / 60);
+    expect(s.hazards!.t).toBeGreaterThan(t0);
+    expect(snap()).not.toBe(before);
+    // a blast's wear (ctx.wear) is the run's wear(club, 'explosion') on the club in hand
+    while (s.state !== 'address') s.update(1 / 60), s.flow.is('flyover') && s.pressSwing();
+    const slot = s.slot,
+      d0 = s.run!.bag[slot].durability;
+    s.hazards!.entities.ctx.wear!('explosion');
+    expect(s.run!.bag[slot].durability).toBe(d0 - CONFIG['arcade.items'].wear.explosion);
+    // the cursed factor: the same hole with Lucky Charm, each barrel's strength x2
+    const strength = (x: Session) => x.hazards!.entities.live.filter(l => l.def.type === 'barrel').map(l => l.def.params?.strength as number);
+    const c = arcadeSession(seed);
+    c.setArcade({ firstHole: 9 });
+    c.start();
+    c.run!.upgrades.push('lucky-charm');
+    load(c);
+    expect(strength(s).every(v => v === undefined)).toBe(true);
+    expect(strength(c)).toEqual(strength(s).map(() => CONFIG.arcade.hazards.barrel.strength * 2));
+  });
+});

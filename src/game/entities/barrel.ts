@@ -59,7 +59,8 @@ export function blastImpulse(c: XYZ, p: XYZ, spec: ReturnType<typeof barrelSpec>
   return { x: (ux * horiz * mag) / len, y: (vy * mag) / len, z: (uz * horiz * mag) / len };
 }
 
-/** Sets the barrel off: the blast on the moving ball and the golfer, the chain to others. */
+/** Sets the barrel off: the blast on the ball (moving, or at rest: knocked on its way) and
+ * the golfer, the chain to others. */
 function explode(s: BarrelState, e: HoleEntity, ctx: EntityCtx): void {
   if (s.gone) return;
   s.gone = true;
@@ -68,10 +69,11 @@ function explode(s: BarrelState, e: HoleEntity, ctx: EntityCtx): void {
     c = { x: e.x, y: s.y + spec.height / 2, z: e.z },
     turn = (ctx.rng() * 2 - 1) * spec.jitter;
   ctx.emit({ type: 'explosion', id: e.id, x: c.x, y: c.y, z: c.z, strength: spec.strength });
-  const ball = ctx.ball;
+  const ball = ctx.ball ?? ctx.restBall;
   if (ball) {
     const dv = blastImpulse(c, ball.position, spec, turn);
     if (dv.x || dv.y || dv.z) {
+      if (!ctx.ball) ctx.knock?.();
       ball.velocity.x += dv.x;
       ball.velocity.y += dv.y;
       ball.velocity.z += dv.z;

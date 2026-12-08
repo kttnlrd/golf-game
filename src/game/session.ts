@@ -249,6 +249,8 @@ export class Session {
   private relief: { key: string; options: UnplayableRelief[] } | null = null;
   /** Arcade: the hazards were stepped this update; when the putt preview was last run afresh. */
   private arcadeStepped = false;
+  /** Arcade: the ball in play was knocked from rest by a hazard: no stroke when it stops. */
+  private knocked = false;
   private previewAt = -Infinity;
 
   constructor(opts: SessionOptions) {
@@ -575,7 +577,10 @@ export class Session {
     // Arcade: the hole's hazards and silly green, on the session's seeded stream
     const hazards = (this.hazards =
       rules.difficulty === `arcade`
-        ? new HazardField(course, { rng: this.random.entities?.(), emit: event => this.emit({ type: `hazard`, event }), wear: cause => (this.wear ? this.wear(cause) : void this.wearClub(cause)) })
+        ? new HazardField(course, { rng: this.random.entities?.(), emit: event => this.emit({ type: `hazard`, event }), wear: cause => (this.wear ? this.wear(cause) : void this.wearClub(cause)),
+            // a cursed upgrade's hazard factor (runStats hazards, e.g. Lucky Charm x2): stronger hazards
+            strength: this.run ? runStats(this.run).hazards : 1,
+          })
         : null);
     const surfaces = hazards ? hazards.surfaces(rules.surfaces) : rules.surfaces;
     const ball = new BallSim({
@@ -774,12 +779,15 @@ export class Session {
   /** The ball settled: holed (result, then the replay), or penalties and the next shot. */
   private endShot(): void {
     const ball = this.ball!,
-      phase = ball.phase;
+      phase = ball.phase,
+      // knocked from rest by a hazard: no stroke was played (penalties still count)
+      knocked = this.knocked;
+    this.knocked = false;
     // Arcade: a tilting green tilts again after each putt
     if (this.putting) this.hazards?.afterPutt();
     if (phase === `holed`) {
       // the score first: whoever hears the flow go to holed reads it on the card (the autosave)
-      this.scores[this.holeIndex] = this.stroke;
+      this.scores[this.holeIndex] = knocked ? Math.max(1, this.stroke - 1) : this.stroke;
       if (this.run) this.runHoleDone();
       this.flow.go(`holed`);
       this.emit({ type: `banner`, text: resultName(this.stroke, this.hole.par), seconds: 2.5 });
@@ -789,15 +797,15 @@ export class Session {
     }
     if (phase === `water`) {
       this.emit({ type: `banner`, text: `Water! +1 penalty`, seconds: 2 });
-      this.stroke += 2;
+      this.stroke += knocked ? 1 : 2;
       const drop = waterDrop(this.course, ball.waterCrossing() || ball.lastSafe, ball.lastSafe);
       ball.place(drop.x, drop.z);
     } else if (phase === `ob`) {
       // out of bounds, or lost (ballStep): stroke and distance
       this.emit({ type: `banner`, text: ball.lost ? `Lost ball! +1` : `Out of bounds! +1`, seconds: 2 });
-      this.stroke += 2;
+      this.stroke += knocked ? 1 : 2;
       ball.place(ball.lastSafe.x, ball.lastSafe.z);
-    } else this.stroke += 1;
+    } else if (!knocked) this.stroke += 1;
     this.lie = this.course.surfaceAt(this.ballPos.x, this.ballPos.z);
     // Arcade: the putter broke with no spare: the run is over
     if (this.run && this.run.status === `over`) {
@@ -1280,6 +1288,37 @@ export class Session {
     if (f.state === `flyover`) this.fly.t += dt;
     // Arcade: the hazards and the green move on whatever the ball is doing
     if (this.hazards && !this.arcadeStepped) this.hazards.advance(dt, this.ball, false, this.golferBody(), this.wind);
+    if (this.hazards) this.afterHazards();
+  }
+
+  /** Arcade, after the hazards' step: a ball at rest that a blast knocked is played on (no
+   * stroke: from the flyover, address, the walk or the swing it flies; in settle the shot
+   * goes on); one the turntable carried takes the golfer's stance with it at address. */
+  private afterHazards(): void {
+    const f = this.flow,
+      ball = this.ball!;
+    if (this.hazards!.takeKnock() && ball.phase !== `rest` && f.is(`flyover`, `address`, `swing`, `walk`, `settle`)) {
+      if (!f.is(`settle`)) {
+        this.knocked = true;
+        this.walk = null;
+        this.holding = false;
+        this.pending = null;
+        this.meter.reset();
+        this.shotSlot = -1;
+        this.shotBall = null;
+      }
+      this.emit({ type: `banner`, text: `Knocked by the blast!`, seconds: 1.6 });
+      f.go(`flight`);
+      this.timer = 0;
+      return;
+    }
+    const st = this.stance,
+      p = this.ballPos;
+    if (f.state === `address` && this.meter.state === `idle` && Math.hypot(p.x - st.x, p.z - st.z) > 0.01) {
+      // turned round the cup: stand at the ball again, the aim as it was
+      this.takeStance();
+      this.preview!.invalidate();
+    }
   }
 
   /** Arcade: where the golfer is for the hazards (walking, or standing at the ball). */

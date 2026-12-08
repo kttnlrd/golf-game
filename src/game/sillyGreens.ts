@@ -33,6 +33,9 @@ export interface GreenField {
   timed: boolean;
   /** No point of the surface moves further than this from the course's height (m). */
   maxAmp: number;
+  /** A turntable's carry: where a ball at rest at (x, z) is dt seconds on (turned round the
+   * cup with the ridges, by the same radial weight and mask). Absent for the others. */
+  carry?(x: number, z: number, dt: number): { x: number; z: number };
   /** 0 to 1: how much of the modifier a point takes. */
   mask(x: number, z: number): number;
   /** The modifier's shape at a point and time, before the mask (m). */
@@ -122,6 +125,16 @@ export function createGreenField(kind: GreenModifierKind, course: Course): Green
       return {
         ...base,
         maxAmp: R.amp,
+        carry(x, z, dt) {
+          const dx = x - pin.x,
+            dz = z - pin.z,
+            r = Math.hypot(dx, dz);
+          if (r <= R.innerRadius * 0.5) return { x, z };
+          const a = w * dt * base.mask(x, z) * smoothstep(R.innerRadius * 0.5, R.outerRadius, r),
+            c = Math.cos(a),
+            s = Math.sin(a);
+          return { x: pin.x + dx * c - dz * s, z: pin.z + dx * s + dz * c };
+        },
         offset(x, z, t) {
           const dx = x - pin.x,
             dz = z - pin.z,

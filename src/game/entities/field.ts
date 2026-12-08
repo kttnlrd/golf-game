@@ -10,8 +10,8 @@ import { mulberry32, type Rng } from '../rng';
 import { createGreenField, timedHeight, type GreenField } from '../sillyGreens';
 import type { Course, XZ } from '../types';
 import './index';
-import { EntityWorld } from './registry';
-import type { EntityEvent, GolferBody, WearCause } from './types';
+import { EntityWorld, numParam } from './registry';
+import type { EntityEvent, GolferBody, HoleEntity, WearCause } from './types';
 
 /** The fixed substep (the ball simulator's). */
 export const SUBSTEP = 1 / CONFIG.sim.substepsPerSecond;
@@ -23,6 +23,22 @@ export interface HazardFieldOptions {
   emit(e: EntityEvent): void;
   wear?(cause: WearCause): void;
   warn?(message: string): void;
+  /** The run's hazard factor (a cursed upgrade's x2): each barrel's, sprinkler's and gust's
+   * strength times this (default 1). Where they stand is the hole's, whatever the run. */
+  strength?: number;
+}
+
+/** The types whose `strength` the run's hazard factor scales. */
+const SCALED = ['barrel', 'sprinkler', 'gust_zone'] as const;
+
+/** The hole's entities with their strength times k (the config's default where none is set). */
+export function scaleHazards(entities: readonly HoleEntity[], k: number): HoleEntity[] {
+  if (k === 1) return [...entities];
+  return entities.map(e =>
+    (SCALED as readonly string[]).includes(e.type)
+      ? { ...e, params: { ...e.params, strength: numParam(e, 'strength', CONFIG.arcade.hazards[e.type as (typeof SCALED)[number]].strength) * k } }
+      : e,
+  );
 }
 
 export class HazardField {
@@ -35,6 +51,8 @@ export class HazardField {
   /** The course's height at any time (the putt preview simulates ahead). */
   readonly heightAtTime: (x: number, z: number, t: number) => number;
   private acc = 0;
+  /** A hazard knocked the ball at rest on its way since the last takeKnock(). */
+  private knocked = false;
   private readonly wind: XZ = { x: 0, z: 0 };
   private readonly gust: XZ = { x: 0, z: 0 };
   private readonly from = { x: 0, y: 0, z: 0 };
@@ -48,13 +66,23 @@ export class HazardField {
     const timed = this.green ? timedHeight(course, this.green) : null;
     this.heightAtTime = timed ?? ((x, z) => course.heightAt(x, z));
     this.heightAt = timed ? (x, z) => timed(x, z, this.t) : course.heightAt;
-    this.entities = new EntityWorld(hole.entities ?? [], {
+    this.entities = new EntityWorld(scaleHazards(hole.entities ?? [], opts.strength ?? 1), {
       rng: opts.rng ?? mulberry32(hole.seed ^ 0x5eed),
       heightAt: course.heightAt,
       emit: opts.emit,
       wear: opts.wear,
       warn: opts.warn,
     });
+    this.entities.ctx.knock = () => {
+      this.knocked = true;
+    };
+  }
+
+  /** Whether a hazard set the ball at rest moving (once: the flag is cleared). */
+  takeKnock(): boolean {
+    const k = this.knocked;
+    this.knocked = false;
+    return k;
   }
 
   /** Whether the green moves (the mesh and the preview follow it). */
@@ -83,6 +111,13 @@ export class HazardField {
       ctx.golfer = golfer;
       ctx.ball = live ? ball : null;
       ctx.restingBall = ball && !live && ball.phase === 'rest' ? ball.position : null;
+      ctx.restBall = ball && !live && ball.phase === 'rest' ? ball : null;
+      // a turntable carries the ball at rest round the cup
+      if (ctx.restBall && this.green?.carry) {
+        const q = this.green.carry(ball!.position.x, ball!.position.z, SUBSTEP);
+        ball!.position.x = q.x;
+        ball!.position.z = q.z;
+      }
       this.entities.update(SUBSTEP);
       if (golfer) this.entities.golferContact(golfer);
       if (!live || !ball || !MOVING.has(ball.phase)) continue;
@@ -113,6 +148,7 @@ export class HazardField {
     ctx.golfer = g;
     ctx.ball = MOVING.has(ball.phase) ? ball : null;
     ctx.restingBall = null;
+    ctx.restBall = null;
     this.entities.golferContact(g);
   }
 

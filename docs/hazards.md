@@ -1,9 +1,11 @@
 # Arcade hazards and silly greens
 
-Arcade only: they exist when the round's difficulty is `arcade` (`?mode=arcade`). Casual and Real
-ignore a hole's `entities` and `greenModifier`, so the shipped holes and the golden tests are
-unchanged. Test holes: `?mode=arcade&hole=test1` (also `test2`, `test3`, in
-`data/arcade-test/`); `&green=<modifier|none>` overrides the hole's green.
+Arcade only: they exist when the round's difficulty is `arcade`. Casual and Real ignore a hole's
+`entities` and `greenModifier`, so the shipped holes and the golden tests are unchanged. In a
+run, every generated hole's entities and silly green (`docs/generator.md`) play through this
+runtime. Test holes: `?mode=arcade&hole=test1` (also `test2`, `test3`, in `data/arcade-test/`),
+played as a plain Arcade round without a run; `&green=<modifier|none>` overrides the hole's
+green.
 
 ## How it fits together
 
@@ -18,8 +20,18 @@ unchanged. Test holes: `?mode=arcade&hole=test1` (also `test2`, `test3`, in
 - **Unknown types** (`pickup`, `enemy_spawn` until another branch registers them) are skipped
   with a dev warning (`EntityWorld.ignored` lists them); the schema still checks their params.
 - **Wear**: hazards never touch durability. They call `ctx.wear?.(cause)` (`'explosion'` today);
-  the session passes `GameSession.wear`, which the run branch sets.
-- **View** (`src/view/entities/`): meshes, particles, the golfer's knock stagger, the green's
+  the session passes it to the run's `wear()` on the club in hand (`Session.wearClub`).
+- **The run's hazard factor**: a cursed upgrade's `hazards` stat (Lucky Charm x2) multiplies each
+  barrel's, sprinkler's and gust's `strength` in play (`scaleHazards`, `field.ts`). Placement is
+  the generator's from the seed alone, so a seed and the daily run are the same course for all.
+- **A ball at rest**: a barrel's blast reaches it too and knocks it on its way (`ctx.knock`);
+  the session plays it on from the flyover, address, the walk or the swing with no stroke
+  counted (penalties still are), and in settle the shot simply goes on. A turntable carries a
+  ball at rest round the cup with its ridges (`GreenField.carry`); at address the golfer's
+  stance follows it.
+- **View** (`src/view/entities/`): meshes, particles (each capped at
+  `arcade.hazards.particles.maxScreenShare` of the view's height and not drawn within
+  `nearCull` m of the camera, so a leaf by the putting camera is no blob), the golfer's knock stagger, the green's
   moving mesh, the "Silly green" chip and the sounds (through the mixer's sfx bus).
 - **Snapshot** (`window.__game`): Arcade adds `entities` (each one's state), `greenModifier` and
   `arcadeTime`.
