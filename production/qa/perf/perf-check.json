@@ -1,6 +1,6 @@
 {
   "note": "Headless Chromium with SwiftShader (software WebGL on the CPU). Frame times are NOT representative of real GPUs: compare tiers and commits on the same machine only. Draw calls and triangles are exact.",
-  "date": "2026-12-08T09:24:45.219Z",
+  "date": "2026-12-08T10:30:43.795Z",
   "viewport": {
     "width": 1280,
     "height": 720
@@ -9,13 +9,13 @@
   "tiers": {
     "low": {
       "title": {
-        "frames": 30,
-        "seconds": 3.1,
-        "fps": 9.7,
+        "frames": 31,
+        "seconds": 3.02,
+        "fps": 10.3,
         "frameMs": {
-          "mean": 103.33,
+          "mean": 97.31,
           "p50": 100,
-          "p95": 116.7,
+          "p95": 116.6,
           "max": 116.7
         },
         "drawCalls": {
@@ -23,8 +23,8 @@
           "max": 52
         },
         "triangles": {
-          "mean": 250323,
-          "max": 251340
+          "mean": 250389,
+          "max": 251635
         },
         "geometries": 52,
         "textures": 6,
@@ -32,14 +32,14 @@
         "pixelRatio": 1
       },
       "address": {
-        "frames": 17,
+        "frames": 21,
         "seconds": 4.07,
-        "fps": 4.2,
+        "fps": 5.2,
         "frameMs": {
-          "mean": 239.21,
-          "p50": 249.9,
-          "p95": 250,
-          "max": 250
+          "mean": 193.64,
+          "p50": 199.9,
+          "p95": 200.1,
+          "max": 216.7
         },
         "drawCalls": {
           "mean": 52,
@@ -57,22 +57,22 @@
     },
     "medium": {
       "title": {
-        "frames": 14,
-        "seconds": 3.03,
-        "fps": 4.6,
+        "frames": 19,
+        "seconds": 3.07,
+        "fps": 6.2,
         "frameMs": {
-          "mean": 216.66,
-          "p50": 216.7,
-          "p95": 233.4,
-          "max": 233.4
+          "mean": 161.4,
+          "p50": 166.6,
+          "p95": 183.3,
+          "max": 183.3
         },
         "drawCalls": {
           "mean": 61,
           "max": 61
         },
         "triangles": {
-          "mean": 296291,
-          "max": 297327
+          "mean": 296534,
+          "max": 297722
         },
         "geometries": 52,
         "textures": 8,
@@ -80,14 +80,14 @@
         "pixelRatio": 1
       },
       "address": {
-        "frames": 10,
-        "seconds": 4.42,
-        "fps": 2.3,
+        "frames": 11,
+        "seconds": 4.13,
+        "fps": 2.7,
         "frameMs": {
-          "mean": 441.66,
-          "p50": 449.9,
-          "p95": 450.1,
-          "max": 450.1
+          "mean": 375.74,
+          "p50": 383.3,
+          "p95": 383.4,
+          "max": 383.4
         },
         "drawCalls": {
           "mean": 86,
@@ -106,13 +106,13 @@
     "high": {
       "title": {
         "frames": 8,
-        "seconds": 3.37,
+        "seconds": 3.4,
         "fps": 2.4,
         "frameMs": {
-          "mean": 420.81,
-          "p50": 416.7,
-          "p95": 449.9,
-          "max": 449.9
+          "mean": 424.99,
+          "p50": 433.3,
+          "p95": 433.3,
+          "max": 433.3
         },
         "drawCalls": {
           "mean": 61,
@@ -128,14 +128,14 @@
         "pixelRatio": 1
       },
       "address": {
-        "frames": 4,
-        "seconds": 4.2,
-        "fps": 1,
+        "frames": 5,
+        "seconds": 4.33,
+        "fps": 1.2,
         "frameMs": {
-          "mean": 1049.95,
-          "p50": 1050,
-          "p95": 1083.2,
-          "max": 1083.2
+          "mean": 866.64,
+          "p50": 866.6,
+          "p95": 866.7,
+          "max": 866.7
         },
         "drawCalls": {
           "mean": 86,
