@@ -321,3 +321,14 @@ The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter
 - `audio.treeFullSpeed`: m/s at which a tree hit is at full volume.
 - `audio.treeMediumAt`: above this fraction of full volume a tree hit uses the heavier wood knock (impactWood_medium), below it the light one.
 - `audio.canopyKnock`: a hit through the canopy knocks at this fraction of a trunk hit (with a synthesised leaf rustle).
+- `validate.par3MaxM`, `validate.par4MaxM`: the hole validator's par lines: a par 3 is up to 250 m, a par 4 up to 470 m, a par 5 beyond (length along tee, fairway points and pin).
+- `validate.pinGreenMax`: the pin must sit within this share of the green's radii from its centre (0.85: not on the outline's last 15 %), and on the putting surface.
+- `validate.teeHazardClear`: the tee must be at least this many radii from every bunker's and the pond's centre (1.5: half a radius clear of the edge).
+- `validate.fairwayInsetShare`: every fairway point, and the centre line between them, must stay this share of the fairway's half width inside the OB line.
+- `validate.greenWaterMax`: the most of the green's outline open water may cover (hole 1's pond laps about 7 %).
+- `validate.minPuttingShare`: the least of the green's outline that must stay putting surface after bunkers' lips and the pond's bank.
+- `validate.bunkerWaterMax`: the most of a bunker that may lie in the pond (0: none).
+- `validate.treeCentreClear`: no tree's trunk within this many metres (or its canopy radius, if larger) of the play line (tee, fairway points, pin).
+- `validate.carryFractions`: the playability search's shots: each club's carry times each of these.
+- `validate.searchFanDeg`, `validate.searchDirections`: the search's directions: this many, fanned this many degrees either side of the line to the pin.
+- `validate.searchCell`, `validate.searchBeam`: the search merges landing spots within one cell (metres) and keeps this many nearest the pin after each shot.
