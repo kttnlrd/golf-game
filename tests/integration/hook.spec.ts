@@ -55,7 +55,7 @@ test('manual: nothing moves until stepped; Tee off, a full swing, the ball flies
   expect(errors).toEqual([]);
 });
 
-test('without ?manual the game runs by itself and window.game still reads it', async ({ page }) => {
+test('without ?manual the game runs by itself and window.game still reads it @hook', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = await open(page, '');
   await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });

@@ -1,0 +1,63 @@
+# Every push and pull request, on every branch: types, unit tests, the single-file build,
+# then the Playwright boot and hook-driven checks in Chromium (WebGL in software). The
+# single build is kept as an artifact. No deploy.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Types
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Single-file build
+        run: npm run build:single
+
+      - name: Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Boot and hook-driven checks
+        run: npx playwright test --grep "@boot|@hook"
+
+      - name: Keep the single build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golf-single
+          path: dist-single/index.html
+          if-no-files-found: error
+
+      - name: Keep the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore
