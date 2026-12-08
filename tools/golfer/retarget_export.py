@@ -116,7 +116,39 @@ def apply_align(S, A):
     return {f: {n: (A @ M, A @ h, A @ t) for n, (M, h, t) in fr.items()} for f, fr in S.items()}
 
 # ---- the rig's T-pose (matching the source's) -------------------------------------------------
+# The bones turned onto the source's direction in its T-pose: the limbs only (the rig stands in an
+# A pose, CMU in a T pose). The trunk, neck, head, hip joints, clavicles, feet and hands keep the
+# rig's own rest shape: CMU's offsets for them are estimates of joint centres (its root is 10 cm
+# above the hip joints, its hip-joint bones point down, its spine and head lean), and turning the
+# rig's bones onto them bent the rest shape itself: 55 degrees at each hip joint (the seat of the
+# trousers pulled up the back in every pose), 31 at the chest, 37 at the head (a sway back).
+ALIGNED = {'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm'}
+
 def build_tref(ST):
+    """The rig in the source's T-pose: the whole rig turned about Z to face as the source does
+    (the hip line's heading), then each limb bone swung onto the source bone's direction."""
+    lat_s = horiz(ST['LeftUpLeg'][1] - ST['RightUpLeg'][1])
+    lat_t = horiz(REST['LeftUpLeg'].translation - REST['RightUpLeg'].translation)
+    yaw = math.atan2(lat_s.y, lat_s.x) - math.atan2(lat_t.y, lat_t.x)
+    pivot = REST['Hips'].translation.copy()
+    Y = Matrix.Translation(pivot) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Translation(-pivot)
+    P = {}
+    def cur(m):
+        if m in P: return P[m]
+        p = PARENT[m]
+        return Y @ REST[m] if p is None else cur(p) @ REST[p].inverted() @ REST[m]
+    for n in ORDER:
+        M = cur(n)
+        if n in ALIGNED:
+            head = M.translation.copy()
+            (_, tb), _, _ = spec(n)
+            dt = cur(tb).translation - head
+            ds = ST[tb][1] - ST[SRC_NAME[n]][1]
+            M = Matrix.Translation(head) @ rot_between(dt, ds).to_4x4() @ Matrix.Translation(-head) @ M
+        P[n] = M
+    return P
+
+def build_tref_old(ST):
     P = {}
     def cur(m):
         if m in P: return P[m]
@@ -480,8 +512,10 @@ def frames_of(clip, step, src_last):
         out.append(f); f += step
     return out
 
+ONLY = [c for c in os.environ.get('GOLFER_ONLY', '').split(',') if c]
 for clip in CLIPS:
     name, fps = clip['name'], clip['fps']
+    if ONLY and name not in ONLY and not any(c['name'] in ONLY and c.get('same_as') == name for c in CLIPS): continue
     path = os.path.join(BVH_DIR, clip['file'])
     src = load_bvh(path)
     last = int(src.animation_data.action.frame_range[1])
@@ -530,6 +564,18 @@ for clip in CLIPS:
     S = apply_align(S, A)
     STa = apply_align({1: ST}, A)[1]
     Tref = build_tref(STa)
+    if os.environ.get('GOLFER_DIAG'):
+        for n in ORDER:
+            if n in Tref and n not in CLUB_BONES:
+                p = PARENT[n]
+                if p is None: continue
+                lr = (REST[p].inverted() @ REST[n]).to_quaternion()
+                lt = (Tref[p].inverted() @ Tref[n]).to_quaternion()
+                d = lr.rotation_difference(lt)
+                # swing (of the bone's y axis) and twist about it
+                y = Vector((0, 1, 0)); y2 = d @ y
+                sw = math.degrees(y.angle(y2))
+                print('TREF', name, n, 'total', round(math.degrees(d.angle), 1), 'swing', round(sw, 1))
     speed = None
     if clip['mode'] == 'walk':
         # in place: the hips' progress along the walk taken out (a straight line through the cycle)
