@@ -177,8 +177,7 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `preview.minPower`: lowest power previewed.
 - `preview.dotSpacing`: metres between preview dots (7; was 3, cut for clutter).
 - `preview.puttDotSpacing`: metres between putt preview dots (0.6; was 0.25).
-- `preview.puttMinLength`: shortest putt preview line.
-- `preview.puttLengthFactor`: putt preview length per metre of putt.
+- `preview.puttFadeTo`: the putt preview draws the whole roll to rest (or into the cup), so the break reads all the way to the hole; its dots fade from full to this opacity at the end. (The original showed only 40 % of the roll, at least 1.5 m.)
 - `preview.spreadRefresh`: seconds the aim must stay still before the two dispersion markers (where a missed tap lands, hooked and sliced) are simulated again (until then the last ones are turned round the ball to the new aim). The full-power ghost dots and the dispersion arc's dots are gone.
 - `preview.powerStep`: the preview simulates power in steps of this (1%), so a power already seen (the meter rises and falls) is never simulated again.
 - `preview.aimStep`: aim (radians) is simulated in steps of this (0.06°, about 15 cm at 150 m).

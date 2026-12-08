@@ -322,7 +322,8 @@ function drawPreview(time: number): void {
   if (show) {
     if (drawnPreview !== previewCtl.version) {
       drawnPreview = previewCtl.version;
-      carryDots.set(pv.path);
+      // a putt's line runs to rest and fades toward its end
+      carryDots.set(pv.path, undefined, putting() ? CONFIG.preview.puttFadeTo : 1);
       spreadDots.set(pv.spread);
       if (pv.land) {
         const s = Math.max(1.2, Math.hypot(pv.land.x - ballPos().x, pv.land.z - ballPos().z) / 45);

@@ -7,6 +7,11 @@ import { playRules, parseDifficulty } from '../../src/game/difficulty';
 import { SwingMeter } from '../../src/game/meter';
 import { pinPower, puttRange } from '../../src/game/putting';
 import { CONFIG } from '../../src/config';
+import { accuracySpread } from '../../src/game/clubs';
+import { buildCourse } from '../../src/game/course';
+import { HOLE_1 } from '../../src/game/hole1';
+import { createPreview } from '../../src/game/preview';
+import { PreviewController } from '../../src/game/previewController';
 
 const GREEN = SURFACES.green.rollDecel;
 const flatGreen = () => ({ heightAt: () => 0, surfaceAt: () => 'green' as const });
@@ -162,5 +167,28 @@ describe('one-press putting', () => {
     expect(m.state).toBe('accuracy');
     expect(playRules('real').puttAccuracy).toBe(true);
     expect(playRules('casual').puttAccuracy).toBe(false);
+  });
+});
+
+describe('the putt preview: the whole break line', () => {
+  it('draws the roll all the way to rest, every preview.puttDotSpacing metres', () => {
+    const course = buildCourse(HOLE_1),
+      rules = playRules('casual'),
+      pin = HOLE_1.pin,
+      from = { x: pin.x - 4.8, z: pin.z + 6.4 },
+      dist = Math.hypot(pin.x - from.x, pin.z - from.z),
+      opts = { cup: rules.cup, puttRange: (f: { x: number; z: number }) => puttRange(rules, Math.hypot(pin.x - f.x, pin.z - f.z)) },
+      ctl = new PreviewController(createPreview(course, { x: 0, z: 0 }, opts), course.heightAt, accuracySpread),
+      // a putt that stops short of the hole, aimed left of it
+      power = 0.5 * pinPower(puttRange(rules, dist), dist),
+      yaw = Math.round(Math.atan2(pin.x - from.x, -(pin.z - from.z)) / CONFIG.preview.aimStep) * CONFIG.preview.aimStep;
+    ctl.update({ from, clubId: 'putter', lie: 'green', yaw, meterState: 'power', power, time: 0 });
+    const direct = createPreview(course, { x: 0, z: 0 }, opts).run(from, 'putter', Math.round(power / CONFIG.preview.powerStep) * CONFIG.preview.powerStep, 0, 'green', yaw);
+    const rolled = direct.path.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - direct.path[i].x, p.z - direct.path[i].z), 0);
+    expect(ctl.view.path.length).toBe(Math.floor(rolled / CONFIG.preview.puttDotSpacing));
+    const last = ctl.view.path[ctl.view.path.length - 1];
+    expect(Math.hypot(last.x - direct.rest.x, last.z - direct.rest.z)).toBeLessThan(CONFIG.preview.puttDotSpacing);
+    // the carry readout is the strength in metres on this putt's meter
+    expect(ctl.view.carry).toBeCloseTo(power * puttRange(rules, dist), 9);
   });
 });

@@ -127,10 +127,10 @@ export class PreviewController {
     // the carry dots: the run at this power and aim (or the last one shown, if over budget)
     const main = this.get(pq, 0, yq, budget) || this.shownMain;
     if (main && (main !== this.shownMain || putt !== this.shownPutt)) {
-      const maxLength = putt ? Math.max(t.puttMinLength, Math.hypot(main.rest.x - from.x, main.rest.z - from.z) * t.puttLengthFactor) : Infinity;
+      // a putt: the whole roll to rest (or into the cup), so the break reads to the hole
       this.view = {
         ...this.view,
-        path: resamplePath(main.path, putt ? t.puttDotSpacing : t.dotSpacing, this.heightAt, maxLength),
+        path: resamplePath(main.path, putt ? t.puttDotSpacing : t.dotSpacing, this.heightAt),
         land: putt ? null : main.land,
       };
       this.shownMain = main;

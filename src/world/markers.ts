@@ -6,7 +6,8 @@ import type { XYZ } from '../game/types';
 export interface Dots {
   object: THREE.Points;
   material: THREE.ShaderMaterial;
-  set(points: XYZ[], lift?: number): void;
+  /** The dots at points, raised by lift; fadeTo < 1 fades them from full to that opacity. */
+  set(points: XYZ[], lift?: number, fadeTo?: number): void;
   setViewport(height: number): void;
 }
 
@@ -17,6 +18,7 @@ export function createDots(
 ): Dots {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute(`position`, new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute(`alpha`, new THREE.BufferAttribute(new Float32Array(max).fill(1), 1));
   geo.setDrawRange(0, 0);
   const material = new THREE.ShaderMaterial({
       transparent: true,
@@ -29,19 +31,23 @@ export function createDots(
       },
       vertexShader: `
       uniform float uSize, uScale;
+      attribute float alpha;
+      varying float vAlpha;
       void main() {
+        vAlpha = alpha;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp(uSize * uScale / -mv.z, 3.0, 28.0);
       }`,
       fragmentShader: `
       uniform vec3 uColor; uniform float uOpacity;
+      varying float vAlpha;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         float a = 1.0 - smoothstep(0.75, 1.0, d);
         float rim = smoothstep(0.55, 0.8, d) * (1.0 - smoothstep(0.8, 1.0, d));
         if (a <= 0.0) discard;
-        gl_FragColor = vec4(mix(uColor, vec3(0.1, 0.2, 0.12), rim * 0.6), a * uOpacity);
+        gl_FragColor = vec4(mix(uColor, vec3(0.1, 0.2, 0.12), rim * 0.6), a * uOpacity * vAlpha);
       }`,
     }),
     object = new THREE.Points(geo, material);
@@ -50,12 +56,19 @@ export function createDots(
   return {
     object,
     material,
-    set(points, lift = 0.07) {
+    set(points, lift = 0.07, fadeTo = 1) {
       const arr = geo.attributes.position.array as Float32Array,
+        alpha = geo.attributes.alpha.array as Float32Array,
         n = Math.min(points.length, max);
-      for (let i = 0; i < n; i++) arr.set([points[i].x, points[i].y + lift, points[i].z], i * 3);
+      for (let i = 0; i < n; i++) {
+        arr[i * 3] = points[i].x;
+        arr[i * 3 + 1] = points[i].y + lift;
+        arr[i * 3 + 2] = points[i].z;
+        alpha[i] = n > 1 ? 1 - (1 - fadeTo) * (i / (n - 1)) : 1;
+      }
       geo.setDrawRange(0, n);
       geo.attributes.position.needsUpdate = true;
+      geo.attributes.alpha.needsUpdate = true;
     },
     setViewport(height) {
       material.uniforms.uScale.value = height * 1.1;
