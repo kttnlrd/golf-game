@@ -186,6 +186,39 @@ def under_cap(co):
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if under_cap(f.calc_center_median())], context='FACES')
 bm.to_mesh(hair.data); bm.free()
 
+# skin under the clothes is never seen, but in a full swing it pokes through the polo and the
+# trousers: a body face goes when every vertex is weighted to a covered bone and a ray along its
+# normal meets the clothes within 6 cm
+from mathutils.bvhtree import BVHTree
+COVERED = {'Hips', 'LowerBack', 'Spine', 'Spine1', 'LHipJoint', 'RHipJoint', 'LeftUpLeg', 'RightUpLeg',
+           'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase',
+           'LeftShoulder', 'RightShoulder', 'LeftArm', 'RightArm'}
+cloth_parts = ('namuhekam_male_polo_shirt', 'toigo_wool_pants', 'shoes05')
+cbm = bmesh.new()
+for o in meshes:
+    if part_of(o) in cloth_parts:
+        t = bmesh.new(); t.from_mesh(o.data); t.transform(o.matrix_world)
+        tm = bpy.data.meshes.new('tmp'); t.to_mesh(tm); t.free(); cbm.from_mesh(tm); bpy.data.meshes.remove(tm)
+cloth_tree = BVHTree.FromBMesh(cbm); cbm.free()
+bone_names = {b.name for b in arm.data.bones}
+gnames = {g.index: g.name for g in body.vertex_groups if g.name in bone_names}
+def covered(v):
+    ws = [(g.weight, gnames[g.group]) for g in v.groups if g.group in gnames]
+    if not ws: return False
+    w, name = max(ws)
+    if name not in COVERED: return False
+    co = body.matrix_world @ v.co
+    nrm = (body.matrix_world.to_3x3() @ v.normal).normalized()
+    hit = cloth_tree.ray_cast(co - nrm * 0.005, nrm, 0.06)
+    return hit[0] is not None
+flag = [covered(v) for v in body.data.vertices]
+bm = bmesh.new(); bm.from_mesh(body.data)
+gone = [f for f in bm.faces if all(flag[v.index] for v in f.verts)]
+bmesh.ops.delete(bm, geom=gone, context='FACES_ONLY')
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+bm.to_mesh(body.data); bm.free()
+print('hidden body faces', len(gone))
+
 # the face and the bare hand keep more of their triangles when decimating
 pose = {b.name: arm.matrix_world @ b.head_local for b in arm.data.bones}
 neck_z = (pose['Neck'].z + pose['Head'].z) / 2

@@ -1,0 +1,280 @@
+{
+ "clips": {
+  "swing": {
+   "fps": 60,
+   "frames": 145,
+   "duration": 2.4,
+   "loop": false,
+   "source": "64_04.bvh",
+   "bvhFrames": [
+    112,
+    400.0
+   ],
+   "markers": {
+    "takeaway": 0.1,
+    "top": 0.8417,
+    "impact": 1.2833,
+    "finish": 1.7583
+   },
+   "feet": [
+    -0.7545,
+    -0.1033
+   ],
+   "check": {
+    "leadFootDrift": 0.051,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.148,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.008
+   }
+  },
+  "address": {
+   "fps": 30,
+   "frames": 25,
+   "duration": 0.8,
+   "loop": true,
+   "source": "64_04.bvh",
+   "bvhFrames": [
+    20,
+    116.0
+   ],
+   "feet": [
+    -0.7547,
+    -0.103
+   ],
+   "check": {
+    "leadFootDrift": 0.006,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.037,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.002
+   }
+  },
+  "putt": {
+   "fps": 30,
+   "frames": 80,
+   "duration": 2.6333,
+   "loop": false,
+   "source": "64_13.bvh",
+   "bvhFrames": [
+    104,
+    420.0
+   ],
+   "markers": {
+    "takeaway": 0.1333,
+    "top": 0.6667,
+    "impact": 1.2167,
+    "finish": 2.4
+   },
+   "feet": [
+    -0.522,
+    -0.0566
+   ],
+   "check": {
+    "leadFootDrift": 0.012,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.018,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.003
+   }
+  },
+  "putt_address": {
+   "fps": 30,
+   "frames": 23,
+   "duration": 0.7333,
+   "loop": true,
+   "source": "64_13.bvh",
+   "bvhFrames": [
+    20,
+    108.0
+   ],
+   "feet": [
+    -0.5219,
+    -0.0561
+   ],
+   "check": {
+    "leadFootDrift": 0.002,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.018,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.001
+   }
+  },
+  "idle": {
+   "fps": 30,
+   "frames": 151,
+   "duration": 5.0,
+   "loop": true,
+   "source": "77_02.bvh",
+   "bvhFrames": [
+    100,
+    700.0
+   ],
+   "feet": [
+    -0.0,
+    -0.0
+   ],
+   "check": {
+    "leadFootDrift": 0.023,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.0,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.008
+   }
+  },
+  "walk": {
+   "fps": 30,
+   "frames": 33,
+   "duration": 1.0667,
+   "loop": true,
+   "source": "07_01.bvh",
+   "bvhFrames": [
+    102.0,
+    232.0
+   ],
+   "speed": 1.5302,
+   "feet": [
+    -0.028,
+    -0.0062
+   ],
+   "check": {
+    "leadFootDrift": 0.486,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.0,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": 0.0
+   }
+  },
+  "walk_slow": {
+   "fps": 30,
+   "frames": 43,
+   "duration": 1.4,
+   "loop": true,
+   "source": "07_04.bvh",
+   "bvhFrames": [
+    244.0,
+    413.0
+   ],
+   "speed": 1.0636,
+   "feet": [
+    -0.0483,
+    0.0168
+   ],
+   "check": {
+    "leadFootDrift": 0.739,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.0,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.0
+   }
+  },
+  "place_tee": {
+   "fps": 30,
+   "frames": 136,
+   "duration": 4.5,
+   "loop": false,
+   "source": "64_16.bvh",
+   "bvhFrames": [
+    60,
+    600.0
+   ],
+   "markers": {
+    "low": 2.7
+   },
+   "feet": [
+    -0.0,
+    0.0
+   ],
+   "handLow": [
+    0.838,
+    0.0116,
+    0.2097
+   ],
+   "check": {
+    "leadFootDrift": 0.039,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.0,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.016
+   }
+  },
+  "place_ball": {
+   "fps": 30,
+   "frames": 118,
+   "duration": 3.9,
+   "loop": false,
+   "source": "64_22.bvh",
+   "bvhFrames": [
+    45,
+    513.0
+   ],
+   "markers": {
+    "low": 1.9167
+   },
+   "feet": [
+    -0.0,
+    0.0
+   ],
+   "handLow": [
+    0.9114,
+    -0.0418,
+    0.266
+   ],
+   "check": {
+    "leadFootDrift": 0.051,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.0,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.012
+   }
+  },
+  "pick_up": {
+   "fps": 30,
+   "frames": 114,
+   "duration": 3.7667,
+   "loop": false,
+   "source": "64_30.bvh",
+   "bvhFrames": [
+    150,
+    602.0
+   ],
+   "markers": {
+    "low": 1.4667
+   },
+   "feet": [
+    -0.0,
+    0.0
+   ],
+   "handLow": [
+    0.6967,
+    -0.0275,
+    0.2541
+   ],
+   "check": {
+    "leadFootDrift": 0.544,
+    "ikShortFeet": 0.0,
+    "ikShortHands": 0.0,
+    "trunkMove": 0.0,
+    "lowestAnkleAboveRest": -0.011
+   }
+  }
+ },
+ "rig": {
+  "legLength": 0.8887573480606079,
+  "height": 1.810507893562317
+ },
+ "club": {
+  "club": {
+   "length": 1.0295,
+   "gripEnd": 0.06,
+   "spacing": 0.09,
+   "fitError": 0.0742
+  },
+  "putter": {
+   "length": 0.9234,
+   "gripEnd": 0.06,
+   "spacing": 0.09,
+   "fitError": 0.006
+  }
+ }
+}
