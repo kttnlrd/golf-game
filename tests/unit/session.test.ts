@@ -180,3 +180,16 @@ describe('save data: the round state and resume (eng/robust, engine 2)', () => {
     expect(s.rules.difficulty).toBe('real');
   });
 });
+
+describe('the score is on the card when the flow goes to holed', () => {
+  it('a listener on holed reads the hole\'s strokes (the autosave records the hole)', () => {
+    const s = seededSession(3);
+    let seen: number | null | undefined;
+    s.flow.on(to => {
+      if (to === 'holed') seen = s.scores[s.holeIndex];
+    });
+    playHole(s);
+    expect(seen).toBe(s.scores[0]);
+    expect(typeof seen).toBe('number');
+  });
+});

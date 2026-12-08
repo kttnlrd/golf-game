@@ -629,8 +629,9 @@ export class Session {
     const ball = this.ball!,
       phase = ball.phase;
     if (phase === `holed`) {
-      this.flow.go(`holed`);
+      // the score first: whoever hears the flow go to holed reads it on the card (the autosave)
       this.scores[this.holeIndex] = this.stroke;
+      this.flow.go(`holed`);
       this.emit({ type: `banner`, text: resultName(this.stroke, this.hole.par), seconds: 2.5 });
       // the replay starts flow.scorecardDelayMs later
       this.timer = 0;

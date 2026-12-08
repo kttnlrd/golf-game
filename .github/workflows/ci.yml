@@ -1,5 +1,7 @@
-# Every push and pull request, on every branch: types, unit tests, the single-file build,
-# then the Playwright boot and hook-driven checks in Chromium (WebGL in software). The
+# Every push and pull request, on every branch: types, unit tests (the hole validator's
+# included), the single-file build (which fails on a broken hole), then the Playwright boot and
+# hook-driven checks in Chromium (WebGL in software: a full seeded round twice, the walk and
+# replay, the action layer), the course engine's resource cycle and the robustness checks. The
 # single build is kept as an artifact. No deploy.
 name: CI
 
@@ -45,6 +47,9 @@ jobs:
 
       - name: Boot and hook-driven checks
         run: npx playwright test --grep "@boot|@hook"
+
+      - name: Course engine and robustness checks
+        run: npx playwright test courseEngine.spec robust.spec
 
       - name: Keep the single build
         if: always()
