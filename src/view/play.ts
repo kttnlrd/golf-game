@@ -9,6 +9,7 @@ import { BALL_RADIUS } from '../game/ball';
 import type { FlowState } from '../game/flow';
 import type { Session } from '../game/session';
 import { createGolfer, type Golfer } from '../player/golfer';
+import { poseCombat } from './enemies/attackPose';
 import { createBallSprite, createDots, createLandingRing } from '../world/markers';
 import { createTracer } from '../world/tracer';
 import type { Stage } from './scene';
@@ -56,7 +57,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
   session.flow.on((to: FlowState, from: FlowState) => {
     // a shot's or the replay's trail ends with it
     if (from === `settle` || from === `replay`) tracer.clear();
-    if (from === `walk`) placed.x = NaN;
+    if (from === `walk` || from === `combat`) placed.x = NaN;
     switch (to) {
       case `flyover`:
         world.flag.setCupRadius(session.rules.cup.radius);
@@ -98,6 +99,13 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     if (session.state === `walk` && w) {
       golfer.walk(w.at, w.yaw, w.at.y, w.phase);
       rig.setWalk(walkAt.set(w.at.x, w.at.y, w.at.z), w.yaw);
+      return;
+    }
+    // Arcade: a fight on the walk: he stands and swings at the enemy (the camera stays behind)
+    if (session.state === `combat`) {
+      const g = session.golfer;
+      poseCombat(golfer, session);
+      rig.setWalk(walkAt.set(g.x, session.groundAt(g.x, g.z), g.z), g.heading);
       return;
     }
     const st = session.stance;

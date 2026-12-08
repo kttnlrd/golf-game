@@ -41,6 +41,10 @@ export interface Golfer {
   /** Walking: between the feet at `at`, heading `yaw` (0 = toward -z), the stride's phase
    * in radians (one full cycle = two steps). */
   walk(at: XZ, yaw: number, groundY: number, phase: number): void;
+  /** Arcade's attack (a horizontal swing at an enemy): standing at `at`, facing `heading`
+   * (0 = toward -z), the swing's phase k: 1 wound back, 0 the club through in front, -1 the
+   * finish. One small function (poseAttack) a model-based golfer can replace. */
+  attack(at: XZ, heading: number, groundY: number, k: number): void;
   /** 1 opaque; less fades the figure (the camera close behind it). */
   setOpacity(opacity: number): void;
   /** A point on the golfer's chest, in world space (for the camera's fade). */
@@ -363,6 +367,41 @@ export function createGolfer(): Golfer {
     apply();
   }
 
+  // ---- attacking (Arcade) ---------------------------------------------------------------
+  /** A horizontal swing, as with a bat: feet wide, the club held out at chest height and swung
+   * round on a level arc, the shoulders turning with it. k: 1 wound back (to the trail side),
+   * 0 through in front, -1 the finish (the lead side). */
+  function poseAttack(k: number): void {
+    const { a } = s;
+    p.facing.set(1, 0, 0);
+    p.hip.set(-0.02, G.walk.hipHeight - 0.05, 0);
+    p.up.set(0.1, 1, 0).normalize();
+    p.shoulder.copy(p.hip).addScaledVector(p.up, G.spine);
+    const turn = k * 0.7;
+    s.q.setFromAxisAngle(Y, turn);
+    p.shoulderLine.set(0, 0, 1).applyQuaternion(s.q);
+    p.leadShoulder.copy(p.shoulder).addScaledVector(p.shoulderLine, -G.shoulderHalf);
+    p.trailShoulder.copy(p.shoulder).addScaledVector(p.shoulderLine, G.shoulderHalf);
+    p.hipLine.set(Math.sin(turn * 0.35), 0, Math.cos(turn * 0.35));
+    p.leadHip.copy(p.hip).addScaledVector(p.hipLine, -G.hipHalf);
+    p.trailHip.copy(p.hip).addScaledVector(p.hipLine, G.hipHalf);
+    p.leadFoot.set(0.04, G.ankle, -0.26);
+    p.trailFoot.set(-0.04, G.ankle + 0.03 * Math.max(0, -k), 0.26);
+    p.kneePole.set(2, 0.5, 0);
+    // the hands on a level arc round the chest; the club lags behind them on the way through
+    const ang = k * 1.45,
+      lag = 0.55 * k;
+    p.gripAt.set(p.shoulder.x + Math.cos(ang) * 0.42, p.shoulder.y - 0.3, p.shoulder.z + Math.sin(ang) * 0.42);
+    p.clubDir.set(Math.cos(ang + lag), -0.12, Math.sin(ang + lag)).normalize();
+    p.leadHand.copy(p.gripAt).addScaledVector(p.clubDir, 0.03);
+    p.trailHand.copy(p.gripAt).addScaledVector(p.clubDir, 0.12);
+    p.leadElbowPole.copy(p.leadShoulder).add(a.set(0, -0.6, -0.4));
+    p.trailElbowPole.copy(p.trailShoulder).add(a.set(0, -0.6, 0.4));
+    p.look.set(4, 1.2, 0);
+    clubLen = putting ? G.putt.clubLength : G.full.clubLength;
+    apply();
+  }
+
   // ---- fading ---------------------------------------------------------------------------
   let opacity = 1;
   const chestLocal = v();
@@ -393,6 +432,11 @@ export function createGolfer(): Golfer {
       // local +x along the heading (sin yaw, -cos yaw)
       root.rotation.y = Math.PI / 2 - yaw;
       poseWalk(phase);
+    },
+    attack(at, heading, groundY, k) {
+      root.position.set(at.x, groundY, at.z);
+      root.rotation.y = Math.PI / 2 - heading;
+      poseAttack(k);
     },
     setOpacity(o) {
       if (Math.abs(o - opacity) < 0.005) return;
