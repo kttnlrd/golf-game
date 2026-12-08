@@ -16,6 +16,7 @@ export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): 
   const pond = course.hole.water;
   if (!pond) return null;
   const
+    // (the square nearWater's: course.ts's waterBox)
     half = Math.max(pond.rx, pond.rz) * 1.6,
     geo = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1).rotateX(-Math.PI / 2),
     uniforms = THREE.UniformsUtils.merge([

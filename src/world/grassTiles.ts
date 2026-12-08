@@ -24,7 +24,7 @@ export class GrassCoverage {
    * input); waterY: no blade grows under it. A coarse cell has grass when any
    * sample in it or next to it could grow a blade (green under half, sand under 0.45).
    */
-  constructor(grid: BakeGrid, mask: Uint8Array, waterY: number, cell = 2) {
+  constructor(grid: BakeGrid, mask: Uint8Array, waterY: number, cell = 2, box: readonly number[] = [-Infinity, -Infinity, Infinity, Infinity]) {
     const per = Math.max(1, Math.round(cell / grid.res));
     this.cell = per * grid.res;
     this.x0 = grid.x0;
@@ -40,7 +40,10 @@ export class GrassCoverage {
           y = grid.heights[k];
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
-        if (mask[k * 4 + 1] >= 128 || mask[k * 4 + 2] >= 115 || y < waterY) continue;
+        const x = grid.x0 + i * grid.res,
+          z = grid.z0 + j * grid.res,
+          wet = y < waterY && x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3];
+        if (mask[k * 4 + 1] >= 128 || mask[k * 4 + 2] >= 115 || wet) continue;
         // this sample can grow a blade: mark its cell and the neighbours (texture filtering
         // and the blade's own jitter reach a little past the sample)
         const ci = Math.floor(i / per),

@@ -14,6 +14,22 @@ const DEAD = CONFIG.arcade.generator.deadTree;
 /** The water level of a hole with no pond: far below any ground. */
 export const NO_WATER_Y = -1000;
 
+/** The pond's square (the water surface's mesh, world/water.ts): `[minX, minZ, maxX, maxZ]`, an
+ * empty box for a dry hole. Ground under the water's level counts as under water only inside it
+ * (on a sloping hole, ground far from the pond may lie lower than its level). */
+export function waterBox(hole: Hole): [number, number, number, number] {
+  const w = hole.water;
+  if (!w) return [1, 1, -1, -1];
+  const half = Math.max(w.rx, w.rz) * 1.6;
+  return [w.x - half, w.z - half, w.x + half, w.z + half];
+}
+
+/** Whether (x, z) is in the pond's square (see waterBox). */
+export function nearWater(hole: Hole, x: number, z: number): boolean {
+  const [x0, z0, x1, z1] = waterBox(hole);
+  return x >= x0 && x <= x1 && z >= z0 && z <= z1;
+}
+
 /** A rock's collision sphere: its centre sits this share of its radius below the ground. A
  * scattered rock is a squat lump (its top about 0.47 r up); a placed boulder stands taller
  * (drawn half as tall again, its top about 0.75 r up). */

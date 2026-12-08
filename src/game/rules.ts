@@ -3,6 +3,7 @@
 // No browser in here.
 import { CONFIG } from '../config';
 import { GRAVITY, surfacePhysics, type SurfaceOverrides } from './ball';
+import { nearWater } from './course';
 import { ellipseDist } from './math';
 import type { Course, Surface, XZ } from './types';
 
@@ -57,7 +58,7 @@ export function dropAllowed(course: Course, x: number, z: number, limit: number)
   const { pin, water } = course.hole;
   if (Math.hypot(x - pin.x, z - pin.z) < limit - 1e-9) return false;
   if (!DROP_OK.has(course.surfaceAt(x, z))) return false;
-  if ((water && ellipseDist(water, x, z) < 1) || course.heightAt(x, z) < course.waterY + D.minAboveWater) return false;
+  if ((water && ellipseDist(water, x, z) < 1) || (nearWater(course.hole, x, z) && course.heightAt(x, z) < course.waterY + D.minAboveWater)) return false;
   return true;
 }
 
@@ -171,7 +172,7 @@ function reliefArea(course: Course, inBunker: boolean): (x: number, z: number) =
     const s = course.surfaceAt(x, z);
     if (inBunker ? s !== 'bunker' : !DROP_OK.has(s)) return false;
     const { water } = course.hole;
-    return !(water && ellipseDist(water, x, z) < 1) && course.heightAt(x, z) >= course.waterY + D.minAboveWater;
+    return !(water && ellipseDist(water, x, z) < 1) && !(nearWater(course.hole, x, z) && course.heightAt(x, z) < course.waterY + D.minAboveWater);
   };
 }
 

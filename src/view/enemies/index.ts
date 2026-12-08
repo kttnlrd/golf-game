@@ -178,9 +178,10 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
         const e = meshFor(id, b),
           gy = ground(b.x, b.z);
         e.mesh.update(b, time, ground);
-        // the marker: over a live enemy that is far off and in sight (a gopher only while up)
+        // the marker: over a live enemy that is far off and in sight (a gopher only while up; a
+        // gaggle's first goose, or the first still standing)
         e.mark.position.set(b.x, gy + b.y + MARK.lift, b.z);
-        e.mark.visible = !b.defeated && !b.gone && (b.kind !== `gopher` || b.mode === `up` || b.mode === `dive`) && camera.position.distanceTo(e.mark.position) > MARK.near;
+        e.mark.visible = s.bodies.findIndex(o => !o.defeated && !o.gone) === i && !b.defeated && !b.gone && (b.kind !== `gopher` || b.mode === `up` || b.mode === `dive`) && camera.position.distanceTo(e.mark.position) > MARK.near;
         if (b.kind === `groundskeeper` && !b.defeated && !b.gone) mower = { b, s };
       });
     }

@@ -74,7 +74,9 @@ vec3 groundColor(vec3 wp) {
   c = mix(c, sand, smoothstep(0.35, 0.65, m.b));
 
   // underwater: muddy and darker with depth
-  float depth = uWaterY - wp.y;
+  // (only in the pond's square: on a sloping hole, ground far off may lie below its level)
+  float inPond = step(uWaterBox.x, wp.x) * step(wp.x, uWaterBox.z) * step(uWaterBox.y, wp.z) * step(wp.z, uWaterBox.w);
+  float depth = mix(-1.0, uWaterY - wp.y, inPond);
   c = mix(c, vec3(0.23, 0.24, 0.14), smoothstep(-0.05, 0.25, depth));
   c *= 1.0 - smoothstep(0.0, 1.5, depth) * 0.5;
   return c;
