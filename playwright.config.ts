@@ -31,6 +31,9 @@ function bash(): string {
 export default defineConfig({
   testDir: 'tests/integration',
   forbidOnly: !!process.env.CI,
+  // One browser at a time: software WebGL is CPU-bound, and parallel workers
+  // starve each other into timeouts.
+  workers: 1,
   use: {
     viewport: { width: 1280, height: 720 },
     launchOptions: {
