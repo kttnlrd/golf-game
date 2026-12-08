@@ -20,6 +20,8 @@ Chosen on the title card, kept in localStorage. Real is the original build's rul
 - `difficulty.casual.scaledPutt`: true: the putt meter's 100 % is fitted to the putt (see `putting`), not the fixed 20 m.
 - `difficulty.casual.puttPowerRate`: the meter's fill per second on a putt (0.45; full swings keep `meter.powerRate`), so the right strength is easier to catch.
 - `difficulty.casual.puttAccuracy`: false: a putt is one press (hold for strength, release to putt, dead on the aim line); no accuracy tap.
+- `difficulty.casual.gimme`: true: a ball at rest within `putting.gimmeRadius` of the cup is holed (the tap-in counted).
+- `difficulty.real.gimme`: false: every putt is holed out.
 - `difficulty.real.puttAccuracy`: true: a putt has the accuracy tap, as in the original.
 - `difficulty.real.scaledPutt`: false: 100 % is `shot.putterMaxDistance` (20 m) as in the original.
 - `difficulty.real.puttPowerRate`: 0.75, the original fill rate (the same as `meter.powerRate`).
@@ -133,6 +135,7 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `putting.arrowSpacing`: the top-down view's slope arrows are on a grid this many metres apart over the green.
 - `putting.arrowMinSlope`: no arrow where the green is flatter than this (rise over run).
 - `putting.arrowMinLength`, `putting.arrowLengthPerSlope`, `putting.arrowMaxLength`: an arrow's length in metres is min(max, min length + slope x per-slope); a 1 % slope gives 0.75 m. Arrows point downhill and warm from white to orange toward a 4 % slope.
+- `putting.gimmeRadius`: with gimmes on, a ball that comes to rest within this many metres of the cup's centre (0.5) is holed automatically; the tap-in is counted as a stroke and the banner says Gimme.
 - `putting.rangeFactor`: with a scaled putt meter, 100 % rolls this many times the distance to the hole (1.5) on flat green, so the hole sits at two thirds of the meter (the pin mark) with room for uphill putts.
 
 ## meter

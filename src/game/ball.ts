@@ -809,6 +809,16 @@ export class BallSim {
     return false;
   }
 
+  /** A ball at rest given as holed (a gimme): it goes into the cup with no event. */
+  holeOut(): void {
+    if (!this.cup || this.phase !== 'rest') return;
+    const p = this.position;
+    p.x = this.cup.x;
+    p.z = this.cup.z;
+    p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    this.phase = 'holed';
+  }
+
   _hole(): void {
     const p = this.position,
       cup = this.cup!;

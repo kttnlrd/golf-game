@@ -19,7 +19,7 @@ import { SwingMeter, type SwingResult } from './game/meter';
 import { createPreview } from './game/preview';
 import { PreviewController } from './game/previewController';
 import { mulberry32 } from './game/rng';
-import { waterDrop } from './game/rules';
+import { isGimme, waterDrop } from './game/rules';
 import { resultName, strikeFeel } from './game/scoring';
 import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
@@ -524,6 +524,13 @@ function frame(): void {
       const last = flightDots[flightDots.length - 1];
       if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) flightDots.push({ x: p.x, z: p.z });
       if (SHOT_OVER.has(ball.phase) && game.state === `flight`) {
+        // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
+        if (ball.phase === `rest` && isGimme(ball.position, hole.pin, rules.gimmeRadius)) {
+          ball.holeOut();
+          game.stroke += 1;
+          hud.banner(`Gimme`, 1.4);
+          sound.cup();
+        }
         game.state = `settle`;
         game.timer = 0;
         rig.setHold();

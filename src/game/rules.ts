@@ -1,5 +1,5 @@
-// The rules of play that are not ball physics: where a ball is dropped after water.
-// No browser in here.
+// The rules of play that are not ball physics: where a ball is dropped after water, and the
+// gimme. No browser in here.
 import { CONFIG } from '../config';
 import { ellipseDist } from './math';
 import type { Course, Surface, XZ } from './types';
@@ -51,4 +51,12 @@ export function dropAllowed(course: Course, x: number, z: number, limit: number)
   if (!DROP_OK.has(course.surfaceAt(x, z))) return false;
   if (ellipseDist(water, x, z) < 1 || course.heightAt(x, z) < course.waterY + D.minAboveWater) return false;
   return true;
+}
+
+/**
+ * A gimme: a ball at rest within `radius` metres of the cup's centre is holed without being
+ * played (the tap-in still counts as a stroke). A radius of 0 gives none.
+ */
+export function isGimme(rest: XZ, cup: XZ, radius: number): boolean {
+  return radius > 0 && Math.hypot(rest.x - cup.x, rest.z - cup.z) <= radius;
 }

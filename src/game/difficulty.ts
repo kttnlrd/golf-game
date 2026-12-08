@@ -22,6 +22,8 @@ export interface PlayRules {
   puttPowerRate: number;
   /** Whether a putt has the accuracy tap (Real) or is one press: hold, release (Casual). */
   puttAccuracy: boolean;
+  /** A ball at rest this close to the cup (m) is holed, the tap-in counted; 0: no gimmes. */
+  gimmeRadius: number;
 }
 
 /** The rules for a difficulty. */
@@ -33,6 +35,7 @@ export function playRules(difficulty: Difficulty): PlayRules {
     scaledPutt: p.scaledPutt,
     puttPowerRate: p.puttPowerRate,
     puttAccuracy: p.puttAccuracy,
+    gimmeRadius: p.gimme ? CONFIG.putting.gimmeRadius : 0,
   };
 }
 

@@ -5,6 +5,7 @@ import { BallSim, SURFACES, captureSpeed } from '../../src/game/ball';
 import { shotParams } from '../../src/game/clubs';
 import { playRules, parseDifficulty } from '../../src/game/difficulty';
 import { SwingMeter } from '../../src/game/meter';
+import { isGimme } from '../../src/game/rules';
 import { pinPower, puttRange } from '../../src/game/putting';
 import { CONFIG } from '../../src/config';
 import { accuracySpread } from '../../src/game/clubs';
@@ -265,5 +266,44 @@ describe('the putting camera and slope arrows', () => {
     rig.setAddress({ x: 0, y: course.heightAt(0, -140), z: -140 }, 0, true, true);
     rig.update(0, { x: 0, y: 0, z: 0 });
     expect(rig.pos.y - course.heightAt(0, -140)).toBeLessThan(2);
+  });
+});
+
+describe('gimmes', () => {
+  const casual = playRules('casual'),
+    real = playRules('real'),
+    cup = { x: 0, z: -4 };
+
+  it('Casual: at rest within putting.gimmeRadius (0.5 m) of the cup is a gimme; Real has none', () => {
+    expect(casual.gimmeRadius).toBe(0.5);
+    expect(real.gimmeRadius).toBe(0);
+    expect(isGimme({ x: 0.3, z: -4.3 }, cup, casual.gimmeRadius)).toBe(true);
+    expect(isGimme({ x: 0, z: -3.5 }, cup, casual.gimmeRadius)).toBe(true);
+    expect(isGimme({ x: 0, z: -3.49 }, cup, casual.gimmeRadius)).toBe(false);
+    expect(isGimme({ x: 0.3, z: -4.3 }, cup, real.gimmeRadius)).toBe(false);
+  });
+
+  it('a putt that dies 0.3 m short is holed by holeOut, with no holed event', () => {
+    const sim = new BallSim({ ...flatGreen(), cup: { ...cup, ...casual.cup } }),
+      events: string[] = [];
+    sim.onEvent = t => events.push(t);
+    sim.place(0, 0);
+    sim.launch({ speed: Math.sqrt(2 * GREEN * 3.7) });
+    for (let i = 0; i < 60 * 30 && sim.phase === 'roll'; i++) sim.step(1 / 60);
+    expect(sim.phase).toBe('rest');
+    expect(isGimme(sim.position, cup, casual.gimmeRadius)).toBe(true);
+    sim.holeOut();
+    expect(sim.phase).toBe('holed');
+    expect(sim.position.x).toBe(0);
+    expect(sim.position.z).toBe(-4);
+    expect(events).not.toContain('holed');
+  });
+
+  it('holeOut does nothing to a moving ball', () => {
+    const sim = new BallSim({ ...flatGreen(), cup: { ...cup, ...casual.cup } });
+    sim.place(0, 0);
+    sim.launch({ speed: 2 });
+    sim.holeOut();
+    expect(sim.phase).toBe('roll');
   });
 });
