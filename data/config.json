@@ -685,9 +685,9 @@
       "hp": 1, "circleRadius": 6, "circleHeight": 4.5, "circleSpeed": 5, "aggro": 24, "swoopSpeed": 9, "swoopHeight": 1.2, "contact": 0.9,
       "knock": 2, "cooldown": 4, "hitHeight": 2.6, "peckRange": 22, "peckTime": 0.9, "peckMax": 1, "peckCooldown": 12, "landSpeed": 7, "fleeSeconds": 3
     },
-    "gopher": { "hp": 1, "range": 30, "tunnelSpeed": 5, "popTime": 2.2, "diveTime": 0.6, "moveMin": 2, "moveMax": 5, "cooldown": 10, "bonkSeconds": 1.2, "tries": 16, "pinClear": 1.5 },
+    "gopher": { "hp": 1, "range": 30, "triggerRange": 28, "tunnelSpeed": 5, "popTime": 2.4, "diveTime": 0.6, "moveMin": 2, "moveMax": 5, "cooldown": 14, "bonkSeconds": 1.2, "tries": 16, "pinClear": 1.5 },
     "goose": {
-      "hp": 2, "count": [2, 3], "aggro": 20, "leash": 45, "speed": 3.4, "reach": 0.9, "windup": 0.45, "strikeReach": 1.4, "knock": 4,
+      "hp": 2, "count": [2, 3], "aggro": 24, "leash": 50, "speed": 4.6, "reach": 0.9, "windup": 0.45, "strikeReach": 1.4, "knock": 4,
       "cooldown": 2.4, "spacing": 1.1, "fleeSeconds": 3, "fleeSpeed": 6, "spread": 1.6
     },
     "groundskeeper": {

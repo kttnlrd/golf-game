@@ -75,7 +75,18 @@ export function updateGopher(b: EnemyBody, dt: number, host: EnemyHost, id: stri
         setMode(b, 'hidden');
         break;
       }
-      if (moveToward(b, b.tx, b.tz, G.tunnelSpeed, dt) < 0.02) {
+      if (moveToward(b, b.tx, b.tz, G.tunnelSpeed, dt) < 0.02) setMode(b, 'lurk');
+      break;
+    }
+    case 'lurk': {
+      if (!host.aggressive || !ball || Math.hypot(ball.x - b.x, ball.z - b.z) > 1.5) {
+        b.homeX = b.x;
+        b.homeZ = b.z;
+        setMode(b, 'hidden');
+        break;
+      }
+      const g = host.golfer;
+      if (Math.hypot(g.x - b.x, g.z - b.z) < G.triggerRange) {
         b.y = 0;
         b.heading = headingTo(b.x, b.z, ball.x, ball.z);
         setMode(b, 'up');

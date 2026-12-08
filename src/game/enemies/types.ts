@@ -97,7 +97,6 @@ export type EnemyEvent =
   | { type: 'moveBall'; id: string; x: number; z: number }
   | { type: 'honk'; id: string; x: number; z: number }
   | { type: 'goose'; id: string; x: number; z: number }
-  | { type: 'mow'; id: string; x: number; z: number }
   | { type: 'runOver'; id: string; x: number; z: number }
   /** The club came through and hit nothing. */
   | { type: 'whiff'; x: number; z: number }

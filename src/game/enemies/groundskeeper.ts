@@ -89,7 +89,7 @@ export function updateKeeper(b: EnemyBody, dt: number, host: EnemyHost, id: stri
   if (b.phase >= K.cutStep) {
     b.phase = 0;
     const lane = Math.max(0, Math.floor((b.aux - 1) / Math.max(1, (pts - 1) / K.lanes.length)));
-    if (host.mow.cut(b.x, b.z, K.deck, (lane % 2) as 0 | 1)) host.event({ type: 'mow', id, x: b.x, z: b.z });
+    host.mow.cut(b.x, b.z, K.deck, (lane % 2) as 0 | 1);
   }
   // the golfer in the way: run over (knocked aside, no wear)
   const g = host.golfer;

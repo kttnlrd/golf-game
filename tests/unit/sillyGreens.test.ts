@@ -247,7 +247,7 @@ describe('the test holes and the validator', () => {
     expect(arcadeTestCourse('2')).toBeNull();
     const c = arcadeTestCourse('test2', 'molehills')!;
     expect(c.first).toBe(1);
-    expect(c.holes.map(h => h.greenModifier)).toEqual(['molehills', 'molehills', 'molehills']);
+    expect(c.holes.map(h => h.greenModifier)).toEqual(ARCADE_TEST_HOLES.map(() => 'molehills'));
     expect(arcadeTestCourse('test3', 'none')!.holes[2].greenModifier).toBeUndefined();
   });
 
