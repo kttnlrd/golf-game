@@ -17,7 +17,7 @@ import { createPreview } from './preview';
 import { PreviewController } from './previewController';
 import { pinPower, puttRange } from './putting';
 import { mulberry32, type Rng } from './rng';
-import { isGimme, waterDrop } from './rules';
+import { isGimme, isLostBall, maxStrokes, mustPickUp, unplayableEligible, unplayableOptions, waterDrop, type UnplayableRelief } from './rules';
 import { resultName, strikeFeel } from './scoring';
 import { stanceFeet } from './stance';
 import type { Course, Hole, Surface, XYZ, XZ } from './types';
@@ -34,6 +34,8 @@ export type SessionEvent =
   | { type: 'tree'; part: string | undefined; speed: number }
   | { type: 'land'; surface: Surface; speed: number }
   | { type: 'lipout'; speed: number }
+  /** The ball struck the flagstick or a bunker's lip. */
+  | { type: 'hit'; what: 'flagstick' | 'lip'; speed: number }
   | { type: 'footstep'; surface: Surface }
   | { type: 'banner'; text: string; seconds: number }
   /** Grass pressed flat at a point (radius, strength, seconds; Infinity stays). */
@@ -152,11 +154,15 @@ export class Session {
   flightDots: XZ[] = [];
   /** Seconds since the start. */
   time = 0;
+  /** The hole was given up at the maximum score (double par): the card follows, no replay. */
+  pickedUp = false;
 
   private readonly listeners: ((e: SessionEvent) => void)[] = [];
   private readonly random: RandomSource;
   private readonly testPutt: number;
   private lastPress: XZ | null = null;
+  /** The unplayable options worked out for the ball where it lies (key: where, and the stroke). */
+  private relief: { key: string; options: UnplayableRelief[] } | null = null;
 
   constructor(opts: SessionOptions) {
     this.holes = opts.holes ?? HOLES;
@@ -201,6 +207,23 @@ export class Session {
   /** The last hole of the round is being played. */
   get lastHole(): boolean {
     return this.holeIndex >= this.holes.length - 1;
+  }
+
+  /** The unplayable-ball options (Rules 19.2/19.3) open now: at address with the meter idle,
+   * the ball at rest where the lie allows it (a bunker, among the trees); else null. Worked
+   * out once per spot and stroke. */
+  get unplayable(): UnplayableRelief[] | null {
+    const ball = this.ball;
+    if (this.flow.state !== `address` || this.meter.state !== `idle` || !ball || ball.phase !== `rest`) return null;
+    const p = ball.position,
+      key = `${p.x},${p.z},${this.stroke}`;
+    if (this.relief?.key !== key) {
+      const eligible = unplayableEligible(this.course, p),
+        // stroke and distance: from where the last stroke was played
+        previous = this.shotHistory[this.shotHistory.length - 1] ?? ball.lastSafe;
+      this.relief = { key, options: eligible ? unplayableOptions(this.course, p, previous, this.rules.surfaces) : [] };
+    }
+    return this.relief.options.length ? this.relief.options : null;
   }
 
   /** Listens to the session's events; returns the way to stop. */
@@ -293,6 +316,20 @@ export class Session {
     this.emit({ type: `club` });
   }
 
+  /** Takes unplayable option i (U, then 1 to 4): the penalty, the ball dropped or placed
+   * there, and the next shot from it. Only at address with the meter idle. */
+  takeRelief(i: number): boolean {
+    const r = this.unplayable?.[i];
+    if (!r) return false;
+    this.stroke += r.penalty;
+    this.ball!.place(r.spot.x, r.spot.z);
+    this.lie = this.course.surfaceAt(r.spot.x, r.spot.z);
+    this.emit({ type: `banner`, text: `Unplayable +${r.penalty}`, seconds: 1.6 });
+    this.relief = null;
+    this.prepareShot();
+    return true;
+  }
+
   /** Turns the aim by radians (a drag). */
   aimBy(radians: number): void {
     this.yaw += radians;
@@ -311,7 +348,7 @@ export class Session {
 
   /** The card's Replay button: the holing shot again. */
   watchReplay(): void {
-    if (this.flow.is(`card`, `finished`)) this.startReplay();
+    if (this.flow.is(`card`, `finished`) && this.record.length >= 2 && !this.pickedUp) this.startReplay();
   }
 
   // ---- The round and its holes ------------------------------------------------------------
@@ -378,6 +415,9 @@ export class Session {
       waterAt: course.waterAt,
       surfaces: rules.surfaces,
       random: this.random.ball,
+      // the flagstick stays in (R 13.2) and the bunkers have lips
+      flagstick: true,
+      bunkerLips: course.bunkerLips ?? [],
     });
     this.ball = ball;
     ball.wind = this.wind;
@@ -392,11 +432,14 @@ export class Session {
       ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
     }
     this.preview = new PreviewController(
-      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
+      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
       course.heightAt,
       accuracySpread,
     );
     this.stroke = 1;
+    this.pickedUp = false;
+    this.relief = null;
+    this.record.length = 0;
     this.lie = this.testPutt ? course.surfaceAt(this.ballPos.x, this.ballPos.z) : `tee`;
     this.shotHistory = [];
     this.flightDots = [];
@@ -494,6 +537,7 @@ export class Session {
       this.emit({ type: `cup` });
     }
     if (type === `water`) this.emit({ type: `splash` });
+    if ((type === `flagstick` || type === `lip`) && data) this.emit({ type: `hit`, what: type, speed: data.speed ?? 0 });
     if (type === `tree`) this.emit({ type: `tree`, part: data?.part, speed: Math.hypot(v.x, v.y, v.z) });
     if ((type === `land` || type === `bounce`) && data) this.emit({ type: `land`, surface: data.surface!, speed: data.speed ?? 0 });
     if (type === `lipout`) {
@@ -527,15 +571,33 @@ export class Session {
       const drop = waterDrop(this.course, ball.waterCrossing() || ball.lastSafe, ball.lastSafe);
       ball.place(drop.x, drop.z);
     } else if (phase === `ob`) {
-      this.emit({ type: `banner`, text: `Out of bounds! +1`, seconds: 2 });
+      // out of bounds, or lost (ballStep): stroke and distance
+      this.emit({ type: `banner`, text: ball.lost ? `Lost ball! +1` : `Out of bounds! +1`, seconds: 2 });
       this.stroke += 2;
       ball.place(ball.lastSafe.x, ball.lastSafe.z);
     } else this.stroke += 1;
     this.lie = this.course.surfaceAt(this.ballPos.x, this.ballPos.z);
+    // the maximum score (double par, penalties included) reached without holing: pick up
+    if (mustPickUp(this.stroke - 1, this.hole.par, false)) {
+      this.pickUp();
+      return;
+    }
     // the golfer walks from where he played to his stance at the ball
     const from = stanceFeet(this.stance, this.stance.yaw, this.swing, this.putting);
     this.prepareShot();
     this.flow.go(this.startWalk(from) ? `walk` : `address`);
+  }
+
+  /** Picks up at the maximum score: the hole is scored at double par, then the card (no
+   * replay: the last shot did not hole). */
+  private pickUp(): void {
+    const max = maxStrokes(this.hole.par);
+    this.pickedUp = true;
+    this.scores[this.holeIndex] = max;
+    this.record.length = 0;
+    this.emit({ type: `banner`, text: `Picked up: max ${max}`, seconds: 2.5 });
+    this.flow.go(`holed`);
+    this.timer = 0;
   }
 
   // ---- The walk to the ball ---------------------------------------------------------------
@@ -647,7 +709,10 @@ export class Session {
     if (f.state === `walk`) this.walkStep(dt);
     if (f.state === `holed`) {
       this.timer += dt;
-      if (this.timer * 1000 >= FLOW.scorecardDelayMs) this.startReplay();
+      if (this.timer * 1000 >= FLOW.scorecardDelayMs) {
+        if (this.pickedUp) this.showCard();
+        else this.startReplay();
+      }
     }
     if (f.state === `replay`) this.replayStep(dt);
     if (f.state === `downswing`) {
@@ -695,8 +760,10 @@ export class Session {
     if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) this.flightDots.push({ x: p.x, z: p.z });
     const moving = f.is(`flight`, `rolling`);
     if (moving && SHOT_OVER.has(ball.phase)) {
+      // a ball at rest that cannot be found (deep in the woods): lost, stroke and distance
+      if (ball.phase === `rest` && isLostBall(this.course, ball.position)) ball.declareLost();
       // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
-      if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.rules.gimmeRadius)) {
+      else if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.rules.gimmeRadius)) {
         ball.holeOut();
         this.stroke += 1;
         this.emit({ type: `banner`, text: `Gimme`, seconds: 1.4 });

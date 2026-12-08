@@ -1,5 +1,6 @@
 // Scoring words. No browser in here.
 import type { Grade } from './meter';
+import { maxStrokes } from './rules';
 
 /** The result named from strokes and par: Hole in one!, Birdie!, Par, Bogey... */
 export function resultName(strokes: number, par: number): string {
@@ -40,6 +41,10 @@ export interface CardHole {
   result: string | null;
   /** Strokes against par (null when not played). */
   toPar: number | null;
+  /** The hole's maximum score (double par: the player picks up there). */
+  max: number;
+  /** Whether the score is the maximum (picked up, or holed on the last stroke allowed). */
+  capped: boolean;
 }
 
 /** The running scorecard: each hole, and the totals over the holes played so far. */
@@ -62,8 +67,18 @@ export interface Card {
 /** The scorecard from the holes' pars and the strokes taken on each (null: not played). */
 export function scoreCard(holes: readonly { number: number; par: number }[], scores: readonly (number | null)[]): Card {
   const rows: CardHole[] = holes.map((h, i) => {
-    const s = scores[i] ?? null;
-    return { number: h.number, par: h.par, strokes: s, result: s === null ? null : resultName(s, h.par), toPar: s === null ? null : s - h.par };
+    const max = maxStrokes(h.par),
+      s = scores[i] === null || scores[i] === undefined ? null : Math.min(scores[i]!, max),
+      capped = s !== null && s >= max;
+    return {
+      number: h.number,
+      par: h.par,
+      strokes: s,
+      result: s === null ? null : capped ? `Max ${max}` : resultName(s, h.par),
+      toPar: s === null ? null : s - h.par,
+      max,
+      capped,
+    };
   });
   const played = rows.filter(r => r.strokes !== null),
     parPlayed = played.reduce((sum, r) => sum + r.par, 0),

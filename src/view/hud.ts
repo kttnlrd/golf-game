@@ -8,6 +8,7 @@ import { scoreCard } from '../game/scoring';
 import type { Session } from '../game/session';
 import { hintState, keyHints } from '../ui/hints';
 import type { Hud } from '../ui/hud';
+import { createUnplayable } from '../ui/unplayable';
 
 export interface HudView {
   /** This step's readings. */
@@ -48,6 +49,8 @@ export function bindHud(hud: Hud, session: Session): HudView {
     // a club change shows at once, not at the next step
     if (e.type === `club`) hud.setClub(session.club);
   });
+  // the unplayable button (U, then 1 to 4): shown while the session offers relief
+  const unplayable = createUnplayable(i => session.takeRelief(i));
   hud.setDifficulty(session.difficulty);
   hud.courseFacts(
     session.holes.length,
@@ -57,6 +60,7 @@ export function bindHud(hud: Hud, session: Session): HudView {
 
   return {
     update() {
+      unplayable.show(session.unplayable);
       if (!session.ball) return;
       const s = session,
         aiming = s.aiming,
@@ -89,6 +93,8 @@ export function bindSounds(session: Session, sound: Sound): () => void {
     else if (e.type === `tree`) sound.tree(e.part, e.speed);
     else if (e.type === `land`) sound.land(e.surface, e.speed);
     else if (e.type === `lipout`) sound.lipout(e.speed);
+    // the flagstick or a bunker's lip: a knock, as a trunk's
+    else if (e.type === `hit`) sound.tree(`trunk`, e.speed);
     else if (e.type === `footstep`) sound.footstep(e.surface);
   });
   return () => sound.update(session.wind);

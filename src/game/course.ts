@@ -3,6 +3,7 @@
 import { createNoise2D } from 'simplex-noise';
 import { CONFIG } from '../config';
 import { ellipseDist, ellipseDistFn, lerp, polylineDist, smoothstep } from './math';
+import { bunkerLips } from './bunkerLip';
 import { mulberry32 } from './rng';
 import type { Course, Hole, Surface, Tree } from './types';
 
@@ -185,5 +186,5 @@ export function buildCourse(hole: Hole): Course {
     for (const p of forest.trees ?? []) plant(rand, p.x, p.z);
   }
 
-  return { hole, heightAt, surfaceAt, waterAt, waterY, corridorDist, trees, seed: hole.seed };
+  return { hole, heightAt, surfaceAt, waterAt, waterY, corridorDist, trees, seed: hole.seed, bunkerLips: bunkerLips(hole.bunkers) };
 }

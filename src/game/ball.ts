@@ -2,6 +2,7 @@
 // and a 108 mm cup with capture speed and lip-outs. Fixed 1/240 s substeps, trapezoid
 // position update. Pure: no browser, no three.js, so Vitest runs it in Node.
 import { CONFIG, DEG } from '../config';
+import { canRollUp, lipCrossing, type BunkerLip } from './bunkerLip';
 import type { HeightFn, Surface, SurfaceFn, Tree, XYZ, XZ } from './types';
 
 const SIM = CONFIG.sim;
@@ -314,8 +315,27 @@ class TreeGrid {
   }
 }
 
+/** A vertical cylinder the ball can hit: a trunk or the flagstick. */
+interface Pole {
+  x: number;
+  y: number;
+  z: number;
+  trunkRadius: number;
+  trunkHeight: number;
+}
+
+/** How a pole sends the ball back: restitution of the normal speed, share of the tangential
+ * speed (and of the vertical) kept, share of the spin kept. */
+interface PoleBounce {
+  restitution: number;
+  tangentKeep: number;
+  spinKeep: number;
+}
+
+const TRUNK_BOUNCE: PoleBounce = { restitution: TREE.trunkRestitution, tangentKeep: TREE.trunkTangentKeep, spinKeep: TREE.trunkSpinKeep };
+
 /** Swept ball against a trunk cylinder; on a hit, bounces vel and spin and moves pos out. */
-function hitTrunk(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ, vel: XYZ, spin: XYZ): boolean {
+function hitTrunk(tree: Pole, x0: number, y0: number, z0: number, pos: XYZ, vel: XYZ, spin: XYZ, how: PoleBounce = TRUNK_BOUNCE): boolean {
   const reach = (tree.trunkRadius ?? 0) + BALL_RADIUS;
   if (!(reach > BALL_RADIUS)) return false;
   const ox = x0 - tree.x,
@@ -331,8 +351,11 @@ function hitTrunk(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ, vel:
     const disc = b * b - a * c;
     if (disc < 0 || ((t = (-b - Math.sqrt(disc)) / a), t > 1)) return false;
   }
-  const y = y0 + (pos.y - y0) * t;
-  if (y > tree.y + (tree.trunkHeight ?? 0) + BALL_RADIUS || y < tree.y - BALL_RADIUS) return false;
+  const y = y0 + (pos.y - y0) * t,
+    top = tree.y + (tree.trunkHeight ?? 0) + BALL_RADIUS;
+  // above the top where it meets the cylinder, but down onto it by the end of the move: a ball
+  // dropping onto the trunk from above (inside a canopy) hits it too
+  if ((y > top && pos.y > top) || y < tree.y - BALL_RADIUS) return false;
   let nx = ox + dx * t,
     nz = oz + dz * t;
   const nl = Math.hypot(nx, nz);
@@ -346,18 +369,40 @@ function hitTrunk(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ, vel:
   }
   const vn = vel.x * nx + vel.z * nz;
   if (vn >= 0) return false;
-  const keep = TREE.trunkTangentKeep,
-    out = -TREE.trunkRestitution * vn;
+  const keep = how.tangentKeep,
+    out = -how.restitution * vn;
   vel.x = (vel.x - vn * nx) * keep + out * nx;
   vel.z = (vel.z - vn * nz) * keep + out * nz;
   vel.y *= keep;
-  spin.x *= TREE.trunkSpinKeep;
-  spin.y *= TREE.trunkSpinKeep;
-  spin.z *= TREE.trunkSpinKeep;
+  spin.x *= how.spinKeep;
+  spin.y *= how.spinKeep;
+  spin.z *= how.spinKeep;
   pos.x = tree.x + nx * (reach + 1e-4);
   pos.z = tree.z + nz * (reach + 1e-4);
   pos.y = y;
   return true;
+}
+
+/**
+ * Whether the move from (x0, y0, z0) to pos passed through the canopy sphere anywhere along
+ * it (not only at its end): at the top speed a substep moves about 0.3 m, more than the
+ * chord through a canopy's edge, so testing the end point alone let balls slip through.
+ */
+function sweptCanopy(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ): boolean {
+  const c = tree.canopy;
+  if (!c || !(c.radius > 0)) return false;
+  const dx = pos.x - x0,
+    dy = pos.y - y0,
+    dz = pos.z - z0,
+    l2 = dx * dx + dy * dy + dz * dz,
+    ox = tree.x - x0,
+    oy = c.y - y0,
+    oz = tree.z - z0,
+    t = l2 > 0 ? Math.max(0, Math.min(1, (ox * dx + oy * dy + oz * dz) / l2)) : 0,
+    ex = ox - dx * t,
+    ey = oy - dy * t,
+    ez = oz - dz * t;
+  return ex * ex + ey * ey + ez * ez < c.radius * c.radius;
 }
 
 function inCanopy(tree: Tree, pos: XYZ): boolean {
@@ -405,10 +450,20 @@ function throughCanopy(tree: Tree, pos: XYZ, vel: XYZ, spin: XYZ, random: () => 
   spin.z *= TREE.canopySpinKeep;
 }
 
+/**
+ * Rules of Golf 13.2c: a ball at rest against the flagstick in the hole is holed if any part
+ * of it is below the surface, i.e. it touches the stick (centre within a hair of stick radius
+ * plus ball radius) and part of its footprint lies over the hole.
+ */
+export function flagstickHoled(distance: number, stickRadius: number, cupRadius: number): boolean {
+  const touching = distance <= stickRadius + BALL_RADIUS + 1e-3;
+  return touching && distance - BALL_RADIUS < cupRadius;
+}
+
 // ---- The simulator ----------------------------------------------------------------------
 
 export type BallPhase = 'rest' | 'flight' | 'bounce' | 'roll' | 'holed' | 'water' | 'ob';
-export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob';
+export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob' | 'flagstick' | 'lip';
 /** An event's payload: where it happened, plus what the event adds (speed, surface...). */
 export type BallEventData = XYZ & { surface?: Surface; speed?: number; part?: string; obstacle?: Tree; [k: string]: unknown };
 
@@ -434,7 +489,25 @@ export interface BallSimOptions {
   waterAt?: (x: number, z: number) => boolean;
   /** Per-surface physics overrides (a difficulty's feel), merged over SURFACES. */
   surfaces?: SurfaceOverrides;
+  /** The flagstick in the cup (true: flagstick.* from the config). Off by default, so the
+   * original build's numbers hold; the game turns it on (setFlagstick). */
+  flagstick?: boolean | Partial<FlagstickSpec>;
+  /** The bunkers' lips (course.bunkerLips). None by default, so the original build's numbers
+   * hold; the game sets them (setBunkerLips). */
+  bunkerLips?: BunkerLip[];
 }
+
+/** The flagstick: a thin vertical cylinder standing in the middle of the cup. */
+export interface FlagstickSpec {
+  radius: number;
+  height: number;
+}
+
+const STICK = CONFIG.flagstick;
+/** The fastest launch the simulator takes (m/s): far above any club, a guard against bad input. */
+const SIM_GUARD = { maxSpeed: 150 };
+const LIP = CONFIG.bunkerLip;
+const STICK_BOUNCE: PoleBounce = { restitution: STICK.restitution, tangentKeep: STICK.tangentKeep, spinKeep: STICK.spinKeep };
 
 /** Overrides for some surfaces' physics, e.g. { fairway: { rollDecel: 1 } }. */
 export type SurfaceOverrides = Partial<Record<keyof typeof SURFACES, Partial<SurfacePhysics>>>;
@@ -476,8 +549,11 @@ export class BallSim {
   private _crossing: XZ | null = null;
   /** The surfaces' physics this simulator uses: SURFACES with any overrides merged. */
   private _surfaces: Record<string, SurfacePhysics> = SURFACES;
+  /** The flagstick as a pole (base on the ground at the cup), or null for none. */
+  private _stick: Pole | null = null;
+  private _lips: BunkerLip[] = [];
 
-  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces }: BallSimOptions = {}) {
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces, flagstick, bunkerLips }: BallSimOptions = {}) {
     if (surfaces && Object.keys(surfaces).length) {
       const merged: Record<string, SurfacePhysics> = { ...SURFACES };
       for (const [k, o] of Object.entries(surfaces)) merged[k] = { ...merged[k], ...o };
@@ -493,18 +569,53 @@ export class BallSim {
       this.waterAt = waterAt;
     }
     this.setObstacles(obstacles || []);
+    this.setFlagstick(flagstick ?? false);
+    this.setBunkerLips(bunkerLips ?? []);
     this.place(0, 0);
   }
 
-  /** Puts the ball at rest on the ground at (x, z). */
+  /** The bunkers' lips the ball must clear (course.bunkerLips); [] for none. */
+  setBunkerLips(lips: readonly BunkerLip[]): void {
+    this._lips = lips.filter(l => l.height > 0);
+  }
+
+  /**
+   * Puts the flagstick in the cup (true: flagstick.* from the config, or a given size) or
+   * takes it out (false). It deflects a ball in flight or rolling; a slow ball that hits it
+   * low over the cup drops; a ball at rest against it is holed (Rules of Golf 13.2c).
+   */
+  setFlagstick(stick: boolean | Partial<FlagstickSpec>): void {
+    if (!stick || !this.cup) {
+      this._stick = null;
+      return;
+    }
+    const spec = stick === true ? {} : stick;
+    this._stick = {
+      x: this.cup.x,
+      z: this.cup.z,
+      y: this.heightAt(this.cup.x, this.cup.z),
+      trunkRadius: spec.radius ?? STICK.radius,
+      trunkHeight: spec.height ?? STICK.height,
+    };
+  }
+
+  /** The flagstick, when in: centre, base height, radius and height. */
+  get flagstick(): Readonly<Pole> | null {
+    return this._stick;
+  }
+
+  /** Puts the ball at rest on the ground at (x, z) (a non-finite coordinate keeps the old one). */
   place(x: number, z: number): void {
+    if (!Number.isFinite(x)) x = Number.isFinite(this.position.x) ? this.position.x : 0;
+    if (!Number.isFinite(z)) z = Number.isFinite(this.position.z) ? this.position.z : 0;
     this.position.x = x;
     this.position.z = z;
-    this.position.y = this.heightAt(x, z) + BALL_RADIUS;
+    this.position.y = this._groundY(x, z);
     this._zero(this.velocity);
     this._zero(this.spin);
     this.phase = 'rest';
     this.lastSafe = { x, z };
+    this.lost = false;
     this._acc = 0;
   }
 
@@ -514,10 +625,17 @@ export class BallSim {
   }
 
   launch(shot: Launch): void {
-    const { speed, launchAngle = 0, yaw = 0, backspinRpm = 0, sidespinRpm = 0 } = shot,
+    // a launch with a missing or non-finite value takes 0 for it (no NaN gets into the sim)
+    const fin = (v: number | undefined): number => (v !== undefined && Number.isFinite(v) ? v : 0),
+      speed = Math.min(SIM_GUARD.maxSpeed, Math.max(0, fin(shot.speed))),
+      launchAngle = fin(shot.launchAngle),
+      yaw = fin(shot.yaw),
+      backspinRpm = fin(shot.backspinRpm),
+      sidespinRpm = fin(shot.sidespinRpm),
       p = this.position;
-    p.y = Math.max(p.y, this.heightAt(p.x, p.z) + BALL_RADIUS);
+    p.y = Math.max(p.y, this._groundY(p.x, p.z));
     this.lastSafe = { x: p.x, z: p.z };
+    this.lost = false;
     this.waterEntry = null;
     this._crossing = null;
     this._trackN = 0;
@@ -564,16 +682,49 @@ export class BallSim {
   /** Advances the ball by dt seconds of real time, in fixed substeps. */
   step(dt: number): void {
     if (this._moving() && dt > 0) {
+      if (!Number.isFinite(this.wind.x) || !Number.isFinite(this.wind.z)) this.wind = { x: 0, z: 0 };
       for (this._acc += Math.min(dt, SIM.maxStepDt); this._acc >= SUBSTEP && this._moving(); ) {
         this._acc -= SUBSTEP;
         this._shotTime += SUBSTEP;
+        const p = this.position,
+          gx = p.x,
+          gy = p.y,
+          gz = p.z;
         if (this.phase === 'roll') this._rollSubstep(SUBSTEP);
         else this._airSubstep(SUBSTEP);
+        this._guard(gx, gy, gz);
         this._record();
         if (this._moving() && this._shotTime > SIM.maxShotTime) this._finish('rest', 'stop');
       }
       if (!this._moving()) this._acc = 0;
     }
+  }
+
+  /** The ball's centre resting on the ground at (x, z); a non-finite height counts as 0. */
+  _groundY(x: number, z: number): number {
+    const h = this.heightAt(x, z);
+    return (Number.isFinite(h) ? h : 0) + BALL_RADIUS;
+  }
+
+  /**
+   * After each substep: nothing non-finite survives (the ball goes back to where the substep
+   * started and comes to rest there), and the ball is never below the ground.
+   */
+  _guard(x0: number, y0: number, z0: number): void {
+    const p = this.position,
+      v = this.velocity,
+      w = this.spin;
+    if (!(Number.isFinite(p.x + p.y + p.z) && Number.isFinite(v.x + v.y + v.z) && Number.isFinite(w.x + w.y + w.z))) {
+      p.x = x0;
+      p.z = z0;
+      p.y = Number.isFinite(y0) ? y0 : this._groundY(x0, z0);
+      this._zero(v);
+      this._zero(w);
+      if (this._moving()) this._finish('rest', 'stop');
+    }
+    if (this.phase === 'water') return; // at the water surface, over the pond bed
+    const ground = this._groundY(p.x, p.z);
+    if (p.y < ground) p.y = ground;
   }
 
   /** Adds the ball's ground position to the track. */
@@ -693,7 +844,7 @@ export class BallSim {
       if (hitTrunk(t, x0, y0, z0, p, v, this.spin)) {
         hit = true;
         this._emit('tree', { x: p.x, y: p.y, z: p.z, part: 'trunk', obstacle: t });
-      } else if (canopies && !this._canopyHit.has(t) && inCanopy(t, p)) {
+      } else if (canopies && !this._canopyHit.has(t) && (inCanopy(t, p) || sweptCanopy(t, x0, y0, z0, p))) {
         this._canopyHit.add(t);
         throughCanopy(t, p, v, this.spin, this.random);
         hit = true;
@@ -719,6 +870,8 @@ export class BallSim {
       above0 = y0 - BALL_RADIUS - this.heightAt(x0, z0);
     flightStep(p, v, this.spin, this.wind, dt);
     this._treeCollide(x0, y0, z0, true);
+    if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    if (this._lips.length) this._lipCollide(x0, y0, z0, false);
     if (p.y - BALL_RADIUS < this.waterY && this.waterAt) {
       // below the water surface: a splash where the path met it, if that is over the pond
       const d0 = y0 - BALL_RADIUS - this.waterY,
@@ -781,10 +934,111 @@ export class BallSim {
     p.z += v.z * dt;
     p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
     if (this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    if (this._lips.length && this._lipCollide(x0, y0, z0, true) && this.phase !== 'roll') return;
     if (!(this.cup && this._cupCheck()) && stopped) {
-      if (this.cup && this._cupDistance() < this.cup.radius) this._hole();
+      if (this.cup && (this._cupDistance() < this.cup.radius || this._againstStick())) this._hole();
       else this._finish('rest', 'stop');
     }
+  }
+
+  /**
+   * The ball against the flagstick this substep: a swept test as for a trunk. After a hit low
+   * over the cup (the ball's bottom within flagstick.dropHeight of the ground), a ball that hit
+   * at no more than flagstick.dropImpactSpeed and is left slower than the cup's capture speed
+   * for its offset drops. Returns true when the ball was holed.
+   */
+  _stickCollide(x0: number, y0: number, z0: number): boolean {
+    const stick = this._stick!,
+      p = this.position,
+      v = this.velocity,
+      impact = Math.hypot(v.x, v.z);
+    if (!hitTrunk(stick, x0, y0, z0, p, v, this.spin, STICK_BOUNCE)) return false;
+    const ground = this.heightAt(p.x, p.z);
+    if (p.y < ground + BALL_RADIUS) p.y = ground + BALL_RADIUS;
+    this._emit('flagstick', { x: p.x, y: p.y, z: p.z, speed: impact });
+    const cup = this.cup!,
+      d = this._cupDistance();
+    if (d < cup.radius && p.y - BALL_RADIUS - ground <= STICK.dropHeight && impact <= STICK.dropImpactSpeed) {
+      if (Math.hypot(v.x, v.z) < captureSpeed(d, cup.radius, cup.captureSpeed)) {
+        this._hole();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The ball against a bunker's lip this substep (at most one). In the air, or rolling out of
+   * the bunker up a lip it cannot climb, the ball meets the wall: its speed into the wall comes
+   * back at bunkerLip.restitution, the rest at bunkerLip.tangentKeep, and it stays on its side.
+   * Rolling out up a lip it can climb, it loses the speed the climb takes. Rolling in, it must
+   * have the speed to crest the lip or it is turned back; faster than bunkerLip.kickSpeed it is
+   * kicked into the air. Returns true when the lip changed the ball's motion.
+   */
+  _lipCollide(x0: number, y0: number, z0: number, rolling: boolean): boolean {
+    const p = this.position,
+      v = this.velocity;
+    for (const lip of this._lips) {
+      const c = lipCrossing(lip, x0, z0, p.x, p.z);
+      if (!c) continue;
+      const ground = this.heightAt(c.x, c.z),
+        yc = y0 + (p.y - y0) * c.t;
+      if (!rolling && yc - BALL_RADIUS >= ground + lip.height) continue; // over the top
+      const side = c.outward ? 1 : -1,
+        vn = v.x * c.nx + v.z * c.nz,
+        into = vn * side; // speed toward the wall
+      if (into <= 0) continue;
+      if (rolling) {
+        const climbs = c.outward ? canRollUp(into, lip.height, BALL_RADIUS, GRAVITY) : 0.7 * into * into > GRAVITY * lip.height;
+        if (climbs) {
+          if (c.outward) {
+            // up the step: the climb's energy comes off the speed into it
+            const after = Math.sqrt(Math.max(0, into * into - (GRAVITY * lip.height) / 0.7)),
+              dv = (after - into) * side;
+            v.x += dv * c.nx;
+            v.z += dv * c.nz;
+            return true;
+          }
+          if (into > LIP.kickSpeed) {
+            // over the crest fast: kicked up into the bunker
+            v.y += into * LIP.kick;
+            this.phase = 'flight';
+            this._emit('lip', { x: c.x, y: p.y, z: c.z, speed: into });
+            return true;
+          }
+          continue; // over the crest and down: no net change
+        }
+      }
+      // the wall: back off it on this side
+      const out = -LIP.restitution * vn,
+        keep = LIP.tangentKeep;
+      v.x = (v.x - vn * c.nx) * keep + out * c.nx;
+      v.z = (v.z - vn * c.nz) * keep + out * c.nz;
+      v.y *= keep;
+      this.spin.x *= LIP.spinKeep;
+      this.spin.y *= LIP.spinKeep;
+      this.spin.z *= LIP.spinKeep;
+      const back = 2e-3 * side;
+      p.x = c.x - back * c.nx;
+      p.z = c.z - back * c.nz;
+      p.y = Math.max(yc, this.heightAt(p.x, p.z) + BALL_RADIUS);
+      if (rolling) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+      this._emit('lip', { x: p.x, y: p.y, z: p.z, speed: into });
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether the ball touches the flagstick with part of it below the lip of the hole (Rules
+   * of Golf 13.2c: such a ball at rest against the flagstick is holed).
+   */
+  _againstStick(): boolean {
+    const stick = this._stick;
+    if (!stick || !this.cup) return false;
+    const d = Math.hypot(this.position.x - stick.x, this.position.z - stick.z);
+    return flagstickHoled(d, stick.trunkRadius, this.cup.radius);
   }
 
   /** A rolling ball over the cup: drops when slow enough for its line, else lips out. */
@@ -824,6 +1078,19 @@ export class BallSim {
       this._emit('lipout', { x: p.x, y: p.y, z: p.z, speed });
     }
     return false;
+  }
+
+  /** Set when a ball at rest was declared lost (declareLost); cleared by the next launch or place. */
+  lost = false;
+
+  /**
+   * A ball at rest that cannot be found (rules.ts isLostBall): it becomes out of play like a
+   * ball out of bounds ('ob', stroke and distance from lastSafe), with `lost` set.
+   */
+  declareLost(): void {
+    if (this.phase !== 'rest') return;
+    this.phase = 'ob';
+    this.lost = true;
   }
 
   /** A ball at rest given as holed (a gimme): it goes into the cup with no event. */

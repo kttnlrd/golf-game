@@ -3,6 +3,7 @@
 import { CONFIG } from '../config';
 import { BallSim, CUP_RADIUS, type SurfaceOverrides } from './ball';
 import { shotParams, type LieOverrides } from './clubs';
+import type { BunkerLip } from './bunkerLip';
 import type { Course, HeightFn, Surface, XYZ, XZ } from './types';
 
 const P = CONFIG.preview;
@@ -23,6 +24,10 @@ export interface PreviewOptions {
   /** The round's feel: lie and surface overrides (see game/difficulty.ts). */
   lies?: LieOverrides;
   surfaces?: SurfaceOverrides;
+  /** The flagstick in the cup and the bunkers' lips, as the round's ball has them (a putt can
+   * bounce off the stick; a low shot from a bunker can catch its lip). Default none. */
+  flagstick?: boolean;
+  bunkerLips?: BunkerLip[];
 }
 
 export interface ShotPreview {
@@ -41,6 +46,8 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
       waterY: course.waterY,
       waterAt: course.waterAt,
       surfaces: opts.surfaces,
+      flagstick: opts.flagstick,
+      bunkerLips: opts.bunkerLips,
     });
   sim.wind = wind;
   let landed: XYZ | null = null;
