@@ -118,7 +118,7 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `meter.powerRate`: power fill per second.
 - `meter.accuracySweep`: accuracy marker sweep per second.
 - `meter.minPower`: a swing below this is cancelled.
-- `meter.dots`: number of dots on the meter.
+- `meter.dots`: number of dots on the accuracy strip (11; was 21).
 
 ## wind
 - `wind.maxKmh`: the strongest random wind.
@@ -156,13 +156,11 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `preview.puttStepDt`: preview step for putts.
 - `preview.maxTime`: preview length (s).
 - `preview.minPower`: lowest power previewed.
-- `preview.dotSpacing`: metres between preview dots.
-- `preview.puttDotSpacing`: metres between putt preview dots.
+- `preview.dotSpacing`: metres between preview dots (7; was 3, cut for clutter).
+- `preview.puttDotSpacing`: metres between putt preview dots (0.6; was 0.25).
 - `preview.puttMinLength`: shortest putt preview line.
 - `preview.puttLengthFactor`: putt preview length per metre of putt.
-- `preview.spreadRefresh`: seconds the aim must stay still before the dispersion arc is simulated again (until then the last arc is turned round the ball to the new aim).
-- `preview.spreadDotSpacing`: metres between spread dots.
-- `preview.spreadMinDots`: fewest spread dots.
+- `preview.spreadRefresh`: seconds the aim must stay still before the two dispersion markers (where a missed tap lands, hooked and sliced) are simulated again (until then the last ones are turned round the ball to the new aim). The full-power ghost dots and the dispersion arc's dots are gone.
 - `preview.powerStep`: the preview simulates power in steps of this (1%), so a power already seen (the meter rises and falls) is never simulated again.
 - `preview.aimStep`: aim (radians) is simulated in steps of this (0.06°, about 15 cm at 150 m).
 - `preview.accuracyStep`: accuracy is simulated in steps of this.

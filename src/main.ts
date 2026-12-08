@@ -85,12 +85,11 @@ scene.add(ballSprite);
 const tracer = createTracer();
 scene.add(tracer.object);
 
-// the preview: carry dots, ghost dots (full power), dispersion dots, landing ring
+// the preview: carry dots, the two dispersion end markers, landing ring
 const carryDots = createDots(120, { size: 0.42, opacity: 0.95 }),
-  ghostDots = createDots(120, { size: 0.3, opacity: 0.35 }),
-  spreadDots = createDots(60, { color: `#ffd6be`, size: 0.32, opacity: 0.85 }),
+  spreadDots = createDots(2, { color: `#ffd6be`, size: 0.5, opacity: 0.9 }),
   ring = createLandingRing();
-for (const o of [carryDots.object, ghostDots.object, spreadDots.object, ring.mesh]) scene.add(o);
+for (const o of [carryDots.object, spreadDots.object, ring.mesh]) scene.add(o);
 const golfer = createGolfer();
 scene.add(golfer.root);
 
@@ -258,7 +257,7 @@ function strike(): void {
   rig.setFlight(ball.position);
 }
 
-// ---- The shot preview (carry dots, ghost, dispersion) -----------------------------------
+// ---- The shot preview (carry dots, dispersion markers, landing ring) --------------------
 // PreviewController caches the runs and caps the work per frame; the dots and the ring are
 // uploaded only when what it shows changed.
 let drawnPreview = -1;
@@ -283,13 +282,12 @@ function updatePreview(time: number): void {
 function drawPreview(time: number): void {
   const show = game.state === `address`,
     pv = previewCtl.view;
-  carryDots.object.visible = ghostDots.object.visible = spreadDots.object.visible = show;
+  carryDots.object.visible = spreadDots.object.visible = show;
   ring.mesh.visible = show && !!pv.land;
   if (show) {
     if (drawnPreview !== previewCtl.version) {
       drawnPreview = previewCtl.version;
       carryDots.set(pv.path);
-      ghostDots.set(pv.ghost);
       spreadDots.set(pv.spread);
       if (pv.land) {
         const s = Math.max(1.2, Math.hypot(pv.land.x - ballPos().x, pv.land.z - ballPos().z) / 45);
@@ -404,7 +402,7 @@ function resize(): void {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  for (const d of [carryDots, ghostDots, spreadDots]) d.setViewport(h);
+  for (const d of [carryDots, spreadDots]) d.setViewport(h);
   const portraitPhone = h > w && matchMedia(`(pointer: coarse)`).matches;
   document.getElementById(`rotate`)!.classList.toggle(`hidden`, !portraitPhone);
 }
@@ -505,7 +503,6 @@ function frame(): void {
       history: shotHistory,
       flight: game.state === `flight` || game.state === `settle` ? flightDots : null,
       path: aiming ? pv.path : null,
-      ghost: aiming ? pv.ghost : null,
       spread: aiming ? pv.spread : null,
       land: aiming ? pv.land : null,
       version: aiming ? previewCtl.version : -1,

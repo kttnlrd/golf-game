@@ -18,10 +18,9 @@ export interface MinimapFrame {
   history: XZ[];
   flight: XZ[] | null;
   path: XZ[] | null;
-  ghost: XZ[] | null;
   spread: XZ[] | null;
   land: XZ | null;
-  /** Changes whenever path, ghost, spread or land change (the preview's version). */
+  /** Changes whenever path, spread or land change (the preview's version). */
   version: number;
 }
 
@@ -87,7 +86,7 @@ export function createMinimap(course: Course, canvas: HTMLCanvasElement, grid?: 
     lastFlight = -2,
     lastVersion = NaN;
   return {
-    draw({ ball, history, flight, path, ghost, spread, land, version }) {
+    draw({ ball, history, flight, path, spread, land, version }) {
       const nFlight = flight ? flight.length : -1;
       if (ball.x === lastX && ball.z === lastZ && history.length === lastHistory && nFlight === lastFlight && version === lastVersion) return;
       lastX = ball.x;
@@ -113,9 +112,8 @@ export function createMinimap(course: Course, canvas: HTMLCanvasElement, grid?: 
         dot(history[i].x, history[i].z, 2.4, `#1d3a2a`, `#f3eedf`);
       }
       if (flight) for (const p of flight) dot(p.x, p.z, 1.3, `#f3eedf`);
-      if (ghost) for (const p of ghost) dot(p.x, p.z, 1.1, `rgba(255,255,255,0.35)`);
       if (path) for (const p of path) dot(p.x, p.z, 1.5, `#ffffff`);
-      if (spread) for (const p of spread) dot(p.x, p.z, 1.1, `rgba(255, 214, 190, 0.85)`);
+      if (spread) for (const p of spread) dot(p.x, p.z, 1.8, `rgba(255, 214, 190, 0.85)`);
       if (land) dot(land.x, land.z, 5, null, `#ffffff`);
       dot(ball.x, ball.z, 3.2, `#ffffff`, `#1d3a2a`);
     },

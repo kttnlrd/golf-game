@@ -10,7 +10,7 @@ export interface Dots {
   setViewport(height: number): void;
 }
 
-/** Round screen-sized dots with a dark rim (carry line, ghost line, dispersion arc). */
+/** Round screen-sized dots with a dark rim (carry line, dispersion markers, putt line). */
 export function createDots(
   max: number,
   { color = `#ffffff`, size = 0.45, opacity = 0.95 }: { color?: string; size?: number; opacity?: number } = {},

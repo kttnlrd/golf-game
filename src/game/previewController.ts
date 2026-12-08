@@ -1,8 +1,8 @@
-// What the shot preview shows each frame (carry dots, ghost dots, dispersion arc, landing
+// What the shot preview shows each frame (carry dots, the two dispersion end markers, landing
 // point, carry), worked out cheaply: preview runs are cached under a numeric key of quantised
 // power, accuracy and aim, so a value already simulated is never simulated again; at most
 // preview.maxSimsPerFrame runs happen in a frame; and while the aim is moving the dispersion
-// arc is the last one turned round the ball, simulated again only once the aim settles.
+// markers are the last ones turned round the ball, simulated again only once the aim settles.
 // No browser in here.
 import { CONFIG } from '../config';
 import type { MeterState } from './meter';
@@ -23,7 +23,7 @@ export interface PreviewInput {
 
 export interface PreviewView {
   path: XYZ[];
-  ghost: XYZ[];
+  /** Two markers: where a missed tap lands, hooked and sliced (none while powering or putting). */
   spread: XYZ[];
   land: XZ | null;
   carry: number | null;
@@ -34,13 +34,13 @@ type PreviewTuning = typeof CONFIG.preview;
 /** One empty list, so "nothing to show" compares equal from frame to frame. */
 const NONE: XYZ[] = [];
 
-/** The five accuracies the dispersion arc is drawn through: missed, good, straight, good, missed. */
+/** The accuracies of a good and a missed tap; the markers are drawn at the missed ones. */
 type Spread = { good: number; miss: number };
 
 export class PreviewController {
   /** What to draw. Replaced (not mutated) when it changes; `version` counts the changes to
    * what is drawn (dots, ring), not to the carry readout. */
-  view: PreviewView = { path: NONE, ghost: NONE, spread: NONE, land: null, carry: null };
+  view: PreviewView = { path: NONE, spread: NONE, land: null, carry: null };
   version = 0;
   /** Preview runs done so far (a work counter for tests and measurements). */
   sims = 0;
@@ -49,9 +49,6 @@ export class PreviewController {
   private ctx = { x: NaN, z: NaN, clubId: ``, lie: `` as Surface | `` };
   private shownMain: PreviewResult | null = null;
   private shownPutt = false;
-  private ghostSrc: PreviewResult | null = null;
-  private ghostDots: XYZ[] = [];
-  private shownGhostFrom = -1;
   /** The aim quantum and when it last changed (the dispersion waits for it to settle). */
   private aimQ = NaN;
   private aimSince = 0;
@@ -72,7 +69,6 @@ export class PreviewController {
   /** Forget what was shown, so the next update draws afresh (the cache is kept). */
   invalidate(): void {
     this.shownMain = null;
-    this.shownGhostFrom = -1;
     this.shownSpreadLands = null;
     this.shownSpreadYaw = NaN;
   }
@@ -114,10 +110,9 @@ export class PreviewController {
       this.cache.clear();
       this.spreadLands = null;
       this.spreadKey = NaN;
-      this.ghostSrc = null;
       this.invalidate();
       // nothing from the last ball position or club stays on screen
-      this.view = { path: NONE, ghost: NONE, spread: NONE, land: null, carry: null };
+      this.view = { path: NONE, spread: NONE, land: null, carry: null };
       this.version++;
     }
     const budget = { left: t.maxSimsPerFrame },
@@ -148,31 +143,8 @@ export class PreviewController {
       if (carry !== this.view.carry) this.view = { ...this.view, carry };
     }
 
-    // the ghost dots: the full-power run beyond the carry dots, while powering (not putts)
-    let ghost: XYZ[] = NONE;
-    if (meterState === `power` && !putt) {
-      const full = this.get(this.q(1, t.powerStep), 0, yq, budget);
-      if (full && full !== this.ghostSrc) {
-        this.ghostSrc = full;
-        this.ghostDots = resamplePath(full.path, t.dotSpacing, this.heightAt);
-        this.shownGhostFrom = -1;
-      }
-      if (this.ghostSrc) {
-        const fromDot = this.view.path.length;
-        if (fromDot === this.shownGhostFrom) ghost = this.view.ghost;
-        else {
-          ghost = this.ghostDots.slice(fromDot);
-          this.shownGhostFrom = fromDot;
-        }
-      }
-    } else this.shownGhostFrom = -1;
-    if (ghost !== this.view.ghost) {
-      this.view = { ...this.view, ghost };
-      changed = true;
-    }
-
-    // the dispersion arc: none while powering or putting; simulated once the aim has settled,
-    // else the last arc turned round the ball to the new aim
+    // the dispersion markers: none while powering or putting; simulated once the aim has
+    // settled, else the last ones turned round the ball to the new aim
     let spread: XYZ[] = this.view.spread;
     if (putt || meterState === `power`) {
       spread = NONE;
@@ -182,12 +154,12 @@ export class PreviewController {
       if (want !== this.spreadKey && (!this.spreadLands || time - this.aimSince >= t.spreadRefresh)) {
         const acc = this.spreadOf(clubId, lie),
           lands: XZ[] = [];
-        for (const a of [-acc.miss, -acc.good, 0, acc.good, acc.miss]) {
+        for (const a of [-acc.miss, acc.miss]) {
           const r = this.get(pq, this.q(a, t.accuracyStep), yq, budget);
           if (!r) break;
           lands.push(r.land);
         }
-        if (lands.length === 5) {
+        if (lands.length === 2) {
           this.spreadKey = want;
           this.spreadLands = lands;
           this.spreadYaw = yq * t.aimStep;
@@ -207,27 +179,16 @@ export class PreviewController {
     if (changed) this.version++;
   }
 
-  /** Dots along the five landing points, turned round the ball by `turn` radians of aim. */
+  /** The landing points turned round the ball by `turn` radians of aim, on the ground. */
   private arc(lands: XZ[], from: XZ, turn: number): XYZ[] {
-    const t = this.tune,
-      cs = Math.cos(turn),
-      sn = Math.sin(turn),
-      at = (p: XZ): XZ => {
-        const dx = p.x - from.x,
-          dz = p.z - from.z;
-        return { x: from.x + dx * cs - dz * sn, z: from.z + dx * sn + dz * cs };
-      },
-      out: XYZ[] = [];
-    for (let i = 0; i < lands.length - 1; i++) {
-      const a = at(lands[i]),
-        b = at(lands[i + 1]),
-        n = Math.max(t.spreadMinDots, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / t.spreadDotSpacing));
-      for (let k = 0; k < n; k++) {
-        const x = a.x + ((b.x - a.x) * k) / n,
-          z = a.z + ((b.z - a.z) * k) / n;
-        out.push({ x, y: this.heightAt(x, z), z });
-      }
-    }
-    return out;
+    const cs = Math.cos(turn),
+      sn = Math.sin(turn);
+    return lands.map(p => {
+      const dx = p.x - from.x,
+        dz = p.z - from.z,
+        x = from.x + dx * cs - dz * sn,
+        z = from.z + dx * sn + dz * cs;
+      return { x, y: this.heightAt(x, z), z };
+    });
   }
 }

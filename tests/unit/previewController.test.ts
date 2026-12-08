@@ -1,5 +1,6 @@
 // The preview cache (fix 1): a value already simulated is never simulated again, the work in
-// a frame is capped, and the dispersion arc waits for the aim to settle.
+// a frame is capped, and the dispersion markers wait for the aim to settle. Fewer dots: no
+// full-power ghost, and the dispersion is two end markers, not an arc of dots.
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../../src/config';
 import { accuracySpread } from '../../src/game/clubs';
@@ -43,13 +44,13 @@ describe('PreviewController', () => {
     const f = fake(),
       ctl = new PreviewController(f.preview, () => 0, accuracySpread);
     for (let i = 0; i < 30; i++) ctl.update(base({ time: i * DT }));
-    // the carry run, then the four other dispersion runs, one a frame
-    expect(f.calls.length).toBe(5);
+    // the carry run, then the two dispersion end markers (hooked and sliced), one a frame
+    expect(f.calls.length).toBe(3);
     const v = ctl.version;
     for (let i = 30; i < 90; i++) ctl.update(base({ time: i * DT }));
-    expect(f.calls.length).toBe(5);
+    expect(f.calls.length).toBe(3);
     expect(ctl.version).toBe(v);
-    expect(ctl.view.spread.length).toBeGreaterThan(0);
+    expect(ctl.view.spread.length).toBe(2);
     expect(ctl.view.carry).toBeCloseTo(100, 9);
   });
 
@@ -90,14 +91,26 @@ describe('PreviewController', () => {
     for (const c of f.calls) expect(Math.abs(c.power / PV.powerStep - Math.round(c.power / PV.powerStep))).toBeLessThan(1e-9);
   });
 
-  it('the ghost (full power) is not simulated again while powering', () => {
+  it('while powering only the meter power is simulated: no full-power ghost, no dispersion', () => {
+    const f = fake(),
+      ctl = new PreviewController(f.preview, () => 0, accuracySpread);
+    ctl.update(base({ power: 0.5 }));
+    const before = f.calls.length;
+    for (let i = 1; i <= 40; i++) ctl.update(base({ meterState: 'power', power: i * 0.02, time: i * DT }));
+    const powering = f.calls.slice(before);
+    expect(powering.every(c => c.accuracy === 0 && c.power <= 0.8 + 1e-9)).toBe(true);
+    expect(powering.some(c => c.power === 1)).toBe(false);
+    expect(ctl.view.spread).toEqual([]);
+    expect('ghost' in ctl.view).toBe(false);
+  });
+
+  it('the carry dots are preview.dotSpacing apart', () => {
     const f = fake(),
       ctl = new PreviewController(f.preview, () => 0, accuracySpread);
     ctl.update(base());
-    for (let i = 1; i <= 40; i++) ctl.update(base({ meterState: 'power', power: i * 0.02, time: i * DT }));
-    expect(f.calls.filter(c => c.power === 1 && c.accuracy === 0).length).toBe(1);
-    // the ghost dots are the full-power run's beyond the carry dots
-    expect(ctl.view.ghost.length).toBe(Math.floor(100 / PV.dotSpacing) - ctl.view.path.length);
+    expect(ctl.view.path.length).toBe(Math.floor(100 / PV.dotSpacing));
+    const [a, b] = ctl.view.path;
+    expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeCloseTo(PV.dotSpacing, 6);
   });
 
   it('a tiny aim change (under half an aim step) reuses the run', () => {
@@ -108,7 +121,7 @@ describe('PreviewController', () => {
     expect(f.calls.filter(c => c.accuracy === 0).length).toBe(1);
   });
 
-  it('while the aim turns, the dispersion arc is the last one turned, then simulated once it settles', () => {
+  it('while the aim turns, the dispersion markers are the last ones turned, then simulated once it settles', () => {
     const f = fake(),
       ctl = new PreviewController(f.preview, () => 0, accuracySpread);
     let t = 0;
@@ -120,15 +133,15 @@ describe('PreviewController', () => {
     for (let i = 0; i < 24; i++) ctl.update(base({ yaw: (yaw += 0.2 / 24), time: (t += DT) }));
     const turning = f.calls.slice(before);
     expect(turning.every(c => c.accuracy === 0)).toBe(true);
-    // the arc turned with the aim: its middle dot is the old one rotated by 0.2 rad
-    const mid0 = arc0[Math.floor(arc0.length / 2)],
-      mid1 = ctl.view.spread[Math.floor(ctl.view.spread.length / 2)];
+    // the markers turned with the aim: each is the old one rotated by 0.2 rad
+    const mid0 = arc0[1],
+      mid1 = ctl.view.spread[1];
     expect(Math.hypot(mid1.x, mid1.z)).toBeCloseTo(Math.hypot(mid0.x, mid0.z), 6);
     expect(Math.atan2(mid1.x, -mid1.z) - Math.atan2(mid0.x, -mid0.z)).toBeCloseTo(Math.round(0.2 / PV.aimStep) * PV.aimStep, 6);
-    // after it settles for spreadRefresh, the arc is simulated at the new aim
+    // after it settles for spreadRefresh, the two markers are simulated at the new aim
     const settled = f.calls.length;
     for (let i = 0; i < Math.ceil(PV.spreadRefresh / DT) + 6; i++) ctl.update(base({ yaw, time: (t += DT) }));
-    expect(f.calls.length - settled).toBe(4);
+    expect(f.calls.length - settled).toBe(2);
   });
 
   it('a new ball position or club starts afresh', () => {
@@ -150,6 +163,6 @@ describe('PreviewController', () => {
     const direct = createPreview(course, wind).run(HOLE_1.tee, '7i', 1, 0, 'tee', yaw);
     expect(ctl.view.land).toEqual(direct.land);
     expect(ctl.view.carry).toBeCloseTo(Math.hypot(direct.land.x - HOLE_1.tee.x, direct.land.z - HOLE_1.tee.z), 9);
-    expect(ctl.view.path.length).toBeGreaterThan(40);
+    expect(ctl.view.path.length).toBe(Math.floor(ctl.view.carry! / PV.dotSpacing));
   });
 });
