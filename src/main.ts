@@ -19,7 +19,8 @@ import { bearing, ellipseEdgeDistance, yawDir } from './game/math';
 import { SwingMeter, type SwingResult } from './game/meter';
 import { createPreview } from './game/preview';
 import { PreviewController } from './game/previewController';
-import { mulberry32 } from './game/rng';
+import { mulberry32, seededStreams, type Rng } from './game/rng';
+import { install, manual, params, seeded, seedFrom, sendKey, sendPointer } from './hook';
 import { isGimme, waterDrop } from './game/rules';
 import { resultName, scoreCard, strikeFeel } from './game/scoring';
 import type { Surface, XYZ, XZ } from './game/types';
@@ -83,7 +84,6 @@ scene.add(sun, sun.target);
 // quick to build; the bake, terrain, trees and the rest are built by load() (at the end of
 // this file) over several frames, behind the title's loading bar, and again between holes
 // behind the hole card's, the last hole's GPU resources freed first.
-const params = new URLSearchParams(location.search);
 /** ?hole=<n> (checks and screenshots): the round starts at hole n. */
 const firstHole = Math.min(HOLES.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1;
 let holeIndex = firstHole,
@@ -174,9 +174,15 @@ function setDifficulty(d: Difficulty): void {
   }
 }
 
+/** Seeded (?seed= or ?manual=1): every random draw comes from the seed, a stream per use;
+ * otherwise the wind comes from the time of day and the canopy from Math.random, as always. */
+const streams = seeded ? seededStreams(seedFrom(1)) : null,
+  windRng: Rng | null = streams ? streams(`wind`) : null,
+  ballRng: Rng | undefined = streams ? streams(`ball`) : undefined;
+
 /** A new wind each round: 0 to max km/h, any direction, stored in m/s. */
 function rollWind(): void {
-  const rand = mulberry32(Date.now() & 65535),
+  const rand = windRng ?? mulberry32(Date.now() & 65535),
     kmh = rand() * CONFIG.wind.maxKmh,
     dir = rand() * Math.PI * 2;
   game.wind = { x: (Math.sin(dir) * kmh) / 3.6, z: (-Math.cos(dir) * kmh) / 3.6 };
@@ -220,6 +226,7 @@ function startHole(): void {
     waterY: course.waterY,
     waterAt: course.waterAt,
     surfaces: rules.surfaces,
+    random: ballRng,
   });
   ball.wind = game.wind;
   ball.onEvent = onBallEvent;
@@ -475,7 +482,8 @@ function endShot(): void {
     const result = resultName(game.stroke, hole.par);
     scores[holeIndex] = game.stroke;
     hud.banner(result, 2.5);
-    setTimeout(startReplay, FLOW.scorecardDelayMs);
+    // the replay starts flow.scorecardDelayMs later, on the game's clock
+    game.timer = 0;
   } else {
     if (phase === `water`) {
       hud.banner(`Water! +1 penalty`, 2);
@@ -712,18 +720,23 @@ const timer = new THREE.Timer(),
 let time = 0;
 const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
 
+/** One frame of the loop in real time: the time since the last, capped, then draw. */
 function frame(): void {
   timer.update();
   const dt = Math.min(timer.getDelta(), FLOW.maxFrameDt);
+  if (advance(dt)) renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/** Moves the game on by dt; false between holes, when there is nothing to draw. */
+function advance(dt: number): boolean {
   time += dt;
   // the state on the page, for checks (written only when it changes)
   if (document.body.dataset.state !== game.state) document.body.dataset.state = game.state;
   // between holes the world is being rebuilt: nothing to draw under the hole card
-  if (game.state === `loading`) {
-    requestAnimationFrame(frame);
-    return;
-  }
-  adaptResolution(dt);
+  if (game.state === `loading`) return false;
+  // a manual run draws the same at any speed: the resolution stays put
+  if (!manual) adaptResolution(dt);
   if (ball) {
     if (game.state === `flyover` && rig.flyoverDone) {
       game.state = `address`;
@@ -740,6 +753,10 @@ function frame(): void {
       updatePreview(time);
     }
     if (game.state === `walk`) walkStep(dt);
+    if (game.state === `holed`) {
+      game.timer += dt;
+      if (game.timer * 1000 >= FLOW.scorecardDelayMs) startReplay();
+    }
     if (game.state === `replay`) replayStep(dt);
     if (game.state === `downswing`) {
       game.timer += dt;
@@ -845,8 +862,7 @@ function frame(): void {
   tracer.update(time);
   sound.update(game.wind);
   terrain.userData.update(time);
-  renderer.render(scene, camera);
-  requestAnimationFrame(frame);
+  return true;
 }
 
 // ---- Loading ----------------------------------------------------------------------------
@@ -921,20 +937,29 @@ function loadSteps(): LoadStep[] {
   return steps;
 }
 
-/** Runs the load steps a slice a frame, then done. */
-function runSteps(steps: LoadStep[], done: () => void): void {
+/** Work for the next frame: in a manual run, done at the start of the next step(). */
+const later: (() => void)[] = [];
+const nextFrame = (fn: () => void): void => {
+  if (manual) later.push(fn);
+  else requestAnimationFrame(fn);
+};
+
+/** Runs the load steps a slice a frame, then done. A manual run does them all at once (now,
+ * or at the next step), so the loading takes the same steps however fast the machine is. */
+function runSteps(steps: LoadStep[], done: () => void, now = false): void {
   let at = 0;
   const tick = () => {
     const t0 = performance.now();
     while (at < steps.length) {
       const r = steps[at]();
       if (r !== `more`) at++;
-      if (r === `yield` || performance.now() - t0 > R.loadSliceMs) break;
+      if (!manual && (r === `yield` || performance.now() - t0 > R.loadSliceMs)) break;
     }
-    if (at < steps.length) requestAnimationFrame(tick);
+    if (at < steps.length) nextFrame(tick);
     else done();
   };
-  requestAnimationFrame(tick);
+  if (now) tick();
+  else nextFrame(tick);
 }
 
 /** The world at boot: the first hole, behind the title's loading bar. */
@@ -946,9 +971,9 @@ function load(): void {
     document.body.dataset.ready = `1`;
     document.body.dataset.loadMs = String(Math.round(performance.now() - started));
     hud.loading(1, false);
-    requestAnimationFrame(frame);
+    if (!manual) requestAnimationFrame(frame);
     if (loading.startWanted) startRound();
-  });
+  }, manual);
 }
 
 /** Frees the hole's world: its meshes, materials, textures and render targets. */
@@ -983,3 +1008,73 @@ function loadHole(index: number, done: () => void): void {
 }
 document.body.dataset.hole = String(hole.number);
 load();
+
+// ---- The hook (window.game): what checks read and drive --------------------------------
+const STEP = 1 / 60;
+
+/** n steps of 1/60 s (the loading's work first), then a drawing unless draw is false. */
+function step(n = 1, draw = true): void {
+  for (let i = 0; i < n; i++) {
+    for (const fn of later.splice(0)) fn();
+    if (loading.ready) advance(STEP);
+  }
+  if (draw && loading.ready && game.state !== `loading`) renderer.render(scene, camera);
+}
+
+/** The scene: the game's state (title, flyover, address, ... card), so the one-shot driver's
+ * scene rows trace the whole flow. */
+const sceneName = (): string => game.state;
+
+/** The game as plain data, rounded to 0.1 mm: what a check compares between runs. */
+function snapshot(): Record<string, unknown> {
+  const r = (v: number) => Math.round(v * 1e4) / 1e4,
+    p = ball?.position;
+  return {
+    scene: sceneName(),
+    state: game.state,
+    hole: hole.number,
+    holes: HOLES.length,
+    par: hole.par,
+    stroke: game.stroke,
+    ball: ball && p ? { x: r(p.x), y: r(p.y), z: r(p.z), lie: game.lie, phase: ball.phase, atRest: ball.phase === `rest`, toPin: r(distToPin()) } : null,
+    club: club().id,
+    aim: r(game.yaw),
+    meter: { phase: meter.state, power: r(meter.power), marker: r(meter.marker) },
+    wind: { x: r(game.wind.x), z: r(game.wind.z), kmh: r(Math.hypot(game.wind.x, game.wind.z) * 3.6) },
+    scores: [...scores],
+    difficulty,
+    rules: rules.difficulty,
+    ready: loading.ready,
+    time: r(time),
+  };
+}
+
+const held = new Set<string>();
+function holdKey(code: string, on: boolean): void {
+  if (on === held.has(code)) return;
+  if (on) held.add(code);
+  else held.delete(code);
+  sendKey(on ? `keydown` : `keyup`, code);
+}
+install({
+  get scene() {
+    return sceneName();
+  },
+  state: Object.assign(() => snapshot(), { toJSON: () => snapshot() }),
+  press(code) {
+    holdKey(code, true);
+    step(1, false);
+    holdKey(code, false);
+  },
+  hold(code, on) {
+    if (typeof on === `number`) {
+      holdKey(code, true);
+      step(on, false);
+      holdKey(code, false);
+    } else holdKey(code, on);
+  },
+  release: code => holdKey(code, false),
+  step,
+  click: target => sendPointer(target, `mouse`),
+  tap: target => sendPointer(target, `touch`),
+});

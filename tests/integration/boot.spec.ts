@@ -1,5 +1,5 @@
-// Playwright: the single-file build opened from disk. The game has no state hook
-// (window.game is the canvas, id="game"), so this checks what a player sees.
+// Playwright: the single-file build opened from disk, played as a person would (clicks and
+// keys, real time); hook.spec.ts drives it through window.game instead.
 // npm run smoke runs only the @boot test.
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';

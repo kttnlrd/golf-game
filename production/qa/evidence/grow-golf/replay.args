@@ -1,3 +1,2 @@
 stop	600
 log	click:text=Tee_off ArrowLeft:0.3 Space:1.2 ArrowUp Space:0.8 ArrowRight:0.3 Space:1
-hookless	1
