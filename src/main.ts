@@ -26,6 +26,7 @@ import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
 import { bindInput } from './player/input';
 import { bakeSteps, type Bake } from './render/bake';
+import { keyHints } from './ui/hints';
 import { createHud } from './ui/hud';
 import { createMinimap, type Minimap } from './ui/minimap';
 import { createFlag, type Flag } from './world/flag';
@@ -816,6 +817,7 @@ function frame(): void {
     // and the hole show through
     const near = camera.position.distanceTo(golfer.chest(chestVec));
     golfer.setOpacity(CAM.golferFadeMin + (1 - CAM.golferFadeMin) * THREE.MathUtils.smoothstep(near, CAM.golferFadeNear, CAM.golferFadeFar));
+    hud.setKeys(keyHints(game.state === `flyover` || game.state === `walk` || game.state === `address` ? game.state : `other`, putting(), !!game.putt?.oneStep));
     hud.setSwing(meter, {
       carry: aiming ? pv.carry : null,
       feel: game.feel,

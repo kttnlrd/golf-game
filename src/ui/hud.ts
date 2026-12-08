@@ -1,5 +1,6 @@
 // The HUD: the HTML overlay over the canvas (yardage card, wind dial, club card, swing
 // panel, banner, scorecard, title). Markup and styles are in index.html and styles.css.
+import { titleHints } from './hints';
 import { CONFIG } from '../config';
 import type { SwingMeter } from '../game/meter';
 import type { Club } from '../game/clubs';
@@ -52,6 +53,8 @@ export interface Hud {
       putt: { range: number; pin: number; dist: number; oneStep: boolean } | null;
     },
   ): void;
+  /** The keyboard hints along the top (empty hides them). */
+  setKeys(text: string): void;
   banner(text: string, seconds?: number): void;
   /** The scorecard after a hole: every hole's par, strokes and result, the running total
    * against par, and the button (Next hole, or Play again on the final card). */
@@ -262,6 +265,11 @@ export function createHud(): Hud {
       el.prompt.textContent = prompt;
       el.prompt.className = cls;
     },
+    setKeys(text) {
+      const k = $(`keys`);
+      setText(k, text);
+      k.classList.toggle(`hidden`, !text);
+    },
     banner(text, seconds = 2) {
       const b = $(`banner`);
       b.textContent = text;
@@ -327,6 +335,7 @@ export function createHud(): Hud {
       $(`diff-casual`).setAttribute(`aria-pressed`, String(d === `casual`));
       $(`diff-real`).setAttribute(`aria-pressed`, String(d === `real`));
       setText($(`diff-note`), d === `casual` ? `Big cup, gimmes, one-press putts` : `Real cup, no gimmes, accuracy tap on putts`);
+      setText($(`title-keys`), titleHints(d === `casual`));
     },
     courseFacts(holes, par, metres) {
       setText($(`t-holes`), String(holes));
