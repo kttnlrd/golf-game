@@ -20,6 +20,7 @@
     "@playwright/test": "1.64.1",
     "@types/node": "26.6.11",
     "@types/three": "0.187.0",
+    "lil-gui": "0.21.0",
     "typescript": "7.0.2",
     "vite": "8.3.4",
     "vite-plugin-singlefile": "2.3.3",

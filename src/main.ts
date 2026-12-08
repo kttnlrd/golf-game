@@ -360,6 +360,15 @@ function endShot(): void {
   }
 }
 
+// ---- The tweak panel (dev server only; no build carries it) ------------------------------
+if (import.meta.env.DEV) void import('./dev/tune').then(m => m.openTune());
+// a value changed in the panel: the camera's field of view and the shot preview follow
+addEventListener(`tune`, () => {
+  camera.fov = CAM.fov;
+  camera.updateProjectionMatrix();
+  if (previewCtl) invalidatePreview(); // none before the first round
+});
+
 // ---- Sound ------------------------------------------------------------------------------
 const sound = createSound();
 
