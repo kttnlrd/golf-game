@@ -110,7 +110,7 @@ test('a putt on a wavy green: the green moves while the ball rolls on it, to res
   }
   await step(page, 0);
   await shot(page, 'green-waves-rolling');
-  await stepUntil(page, ['address', 'walk', 'holed', 'replay', 'card', 'finished'], 3600);
+  await stepUntil(page, ['address', 'walk', 'roam', 'holed', 'replay', 'card', 'finished'], 3600);
   expect(new Set(ys).size).toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });

@@ -40,7 +40,7 @@ export function playHole(opts: { maxSteps?: number; trace?: boolean } = {}): Pla
   flow.push(st().state);
   for (let s = st(); steps < max; ) {
     if (s.state === `card` || s.state === `finished`) break;
-    if (s.state === `flyover` || s.state === `walk` || s.state === `replay`) {
+    if (s.state === `flyover` || s.state === `walk` || s.state === `roam` || s.state === `replay`) {
       g.press(`Space`); // skip it
       s = step();
       continue;

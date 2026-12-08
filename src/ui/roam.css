@@ -1,6 +1,7 @@
 /* Arcade's walk (ui/roam.ts): the pace bar, To ball and Bag buttons, the touch stick, the
    pickup toasts and the bag (inventory) panel. Shown only in Arcade. */
-#roam-pace { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 88px); left: max(12px, env(safe-area-inset-left));
+/* below the sound and view buttons */
+#roam-pace { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 152px); left: max(12px, env(safe-area-inset-left));
   width: 210px; padding: 6px 10px 8px; display: none; font-size: 11px; }
 body[data-difficulty="arcade"][data-state="roam"] #roam-pace,
 body[data-difficulty="arcade"][data-state="address"] #roam-pace { display: block; }
@@ -20,6 +21,7 @@ body[data-difficulty="arcade"][data-state="address"] #to-ball { display: none; }
 #roam-actions button { min-height: 44px; min-width: 96px; padding: 0 16px; border-radius: 22px; font-family: var(--serif); font-size: 16px;
   border: 1px solid var(--ink); background: var(--paper); color: var(--ink); box-shadow: 0 4px 12px #1428194d; cursor: pointer; }
 #roam-actions .key { margin-left: 8px; font: 600 10px/1 system-ui, sans-serif; letter-spacing: .1em; color: var(--ink-soft); }
+#roam-actions .dot[hidden] { display: none; }
 #roam-actions .dot { display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; border-radius: 9px; background: var(--flag); color: #fff;
   font: 600 11px/18px system-ui, sans-serif; text-align: center; }
 
@@ -68,3 +70,7 @@ body[data-touchstick="1"][data-difficulty="arcade"][data-state="roam"] #roam-sti
 #inventory .repair { background: #fff1e8; border-radius: 8px; padding: 6px 8px; margin-top: 6px; font-size: 13px; }
 #inventory .repair button { min-height: 44px; margin: 4px 4px 0 0; padding: 0 10px; border-radius: 8px; border: 1px solid var(--flag); background: var(--paper); cursor: pointer; font: inherit; font-size: 13px; }
 #inventory .ups-run { font-size: 12px; color: var(--ink-soft); }
+
+@media (height<=500px) {
+  #roam-pace { top: calc(max(12px, env(safe-area-inset-top)) + 134px); width: 170px; }
+}
