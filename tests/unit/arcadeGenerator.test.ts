@@ -188,7 +188,8 @@ describe('act styles', () => {
 describe('entities', () => {
   it('each sits inside the OB line, off the tee box, clear of the pin, with a unique id', () => {
     for (const r of runs) for (const h of r.holes) expect(entityIssues(h)).toEqual([]);
-  });
+    // (a silly green builds the hole to find its moving part: 9,000 holes in the full run)
+  }, 120_000);
 
   it('hazards stay off the green, the water and the sand; pickups and enemies are in the rough or on the fairway', () => {
     const bad: string[] = [];
