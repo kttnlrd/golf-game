@@ -58,6 +58,8 @@ test('sound starts on the first gesture and a shot makes sounds', async ({ page 
   await expect(page.locator('#p-dist')).toHaveText(/\d+ m/, { timeout: 30_000 });
   const before = await page.evaluate(() => window.__audio.sources);
   await page.keyboard.down('Space');
+  // powering first: idle reads 100 %, so the poll alone could pass before the meter starts
+  await expect(page.locator('#swing-label')).toHaveText('Release', { timeout: 30_000 });
   await expect.poll(async () => Number(await page.locator('#p-value').textContent()), { timeout: 30_000 }).toBeGreaterThanOrEqual(30);
   await page.keyboard.up('Space');
   await expect(page.locator('#swing-label')).toHaveText('Tap', { timeout: 30_000 });
