@@ -377,7 +377,6 @@
     "coverageCell": 2
   },
   "audio": {
-    "master": 0.8,
     "strike": 0.9,
     "putt": 0.6,
     "land": 0.5,
@@ -400,6 +399,16 @@
     "cupSample": 1.5,
     "treeFullSpeed": 25,
     "treeMediumAt": 0.5,
-    "canopyKnock": 0.4
+    "canopyKnock": 0.4,
+    "uiClick": 0.12,
+    "bus": { "master": 0.8, "sfx": 1, "ambient": 1, "ui": 1 },
+    "limiter": { "thresholdDb": -3, "kneeDb": 0, "ratio": 20, "attack": 0.002, "release": 0.12 },
+    "panelLongPressMs": 500
+  },
+  "input": {
+    "deadZone": 0.2,
+    "stickClubAt": 0.6,
+    "stickClubRelease": 0.35,
+    "padAimCurve": 1.6
   }
 }

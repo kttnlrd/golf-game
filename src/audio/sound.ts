@@ -2,13 +2,16 @@
 // strike, splash, wind and birds are synthesised with Web Audio (oscillators and filtered
 // noise). The AudioContext is created on the first gesture (browsers start it suspended
 // otherwise), and the recordings are decoded then. Until a recording is decoded, or where the
-// browser cannot decode Ogg, its synthesised stand-in plays. Mute (the HUD button or M) is
-// kept in localStorage. Volumes are in data/config.json `audio`.
+// browser cannot decode Ogg, its synthesised stand-in plays. Every sound goes through the
+// mixer (mixer.ts): the ball and club on the sfx bus, wind and birds on the ambient bus, the
+// settings panels' clicks on the ui bus. Mute (the HUD button or M) is the master bus's mute,
+// kept in localStorage. Volumes are in data/config.json `audio`, levelled by
+// tests/audio/measure.mjs (the table is in data/config-notes.md).
 import { CONFIG } from '../config';
 import type { Surface, XZ } from '../game/types';
+import { createMixer, type BusName, type Mixer } from './mixer';
 
 const A = CONFIG.audio;
-const STORE = `golf.muted`;
 
 // Every recording, by file name; imported so the single-file build inlines them. The glob's
 // options must be plain string literals: Vite ignores template literals there.
@@ -35,11 +38,24 @@ export function groupFiles(group: Group): string[] {
     .map(path => FILES[path]);
 }
 
+/** What the sound panel can play while a slider moves (one per bus). */
+export type PreviewKind = 'sfx' | 'ambient' | 'ui';
+
 export interface Sound {
   /** On a gesture: creates (or resumes) the context. Safe to call on every gesture. */
   start(): void;
+  /** The buses: volumes and mutes (the sound panel's sliders). */
+  readonly mixer: Mixer;
   readonly muted: boolean;
   setMuted(muted: boolean): void;
+  /** Resolves when every recording has decoded or failed (after start). */
+  loaded(): Promise<void>;
+  /** A sample of a bus's sound (the panel's sliders): a mid strike, a bird, a click. */
+  preview(kind: PreviewKind): void;
+  /** A soft click for a settings button (the ui bus). */
+  click(): void;
+  /** A bird's chirps now (the ambient bus); update() calls it now and then. */
+  bird(): void;
   /** The club strikes the ball: louder with power; the putter is a soft tap. */
   strike(power: number, putter: boolean): void;
   /** The ball lands or bounces on a surface at a speed (m/s). */
@@ -63,22 +79,27 @@ declare global {
   }
 }
 
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem(STORE) === `1`;
-  } catch {
-    return false;
-  }
+export interface SoundOptions {
+  /** The context to play on (default: window.GAME_AUDIO, else a new AudioContext on start). */
+  context?: BaseAudioContext;
+  /** False: never load the recordings, so every sound plays its synthesised version. */
+  samples?: boolean;
+  /** The mixer (default: a new one, its state from localStorage). */
+  mixer?: Mixer;
+  /** The variety generator's seed (the level measurement varies it per take). */
+  seed?: number;
 }
 
-export function createSound(): Sound {
-  let ac: AudioContext | null = null,
-    out: GainNode | null = null,
+export function createSound(opts: SoundOptions = {}): Sound {
+  const mixer = opts.mixer ?? createMixer();
+  let ac: BaseAudioContext | null = null,
     noise: AudioBuffer | null = null,
     windGain: GainNode | null = null,
     nextBird = 0,
-    muted = readMuted(),
-    seed = 0x2545f491;
+    pending: Promise<unknown>[] = [],
+    seed = opts.seed ?? 0x2545f491;
+  /** A bus's input node (null before start). */
+  const bus = (name: BusName) => mixer.node(name);
   // a small fixed-seed generator: the sounds' variety never touches the game's randomness
   const rnd = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -87,21 +108,24 @@ export function createSound(): Sound {
   const samples: Partial<Record<Group, AudioBuffer[]>> = {};
 
   /** Decodes every group's recordings (once, after the context exists). */
-  function loadSamples(ctx: AudioContext): void {
+  function loadSamples(ctx: BaseAudioContext): void {
     for (const group of Object.keys(GROUPS) as Group[]) {
       for (const url of groupFiles(group)) {
-        fetch(url)
-          .then(r => r.arrayBuffer())
-          .then(data => ctx.decodeAudioData(data))
-          .then(buffer => (samples[group] ??= []).push(buffer))
-          .catch(() => {}); // not decoded: the synthesised stand-in keeps playing
+        pending.push(
+          fetch(url)
+            .then(r => r.arrayBuffer())
+            .then(data => ctx.decodeAudioData(data))
+            .then(buffer => (samples[group] ??= []).push(buffer))
+            .catch(() => {}), // not decoded: the synthesised stand-in keeps playing
+        );
       }
     }
   }
 
   /** A random variant of a recording at a volume, its pitch varied a little. False if none is ready. */
   function sample(group: Group, vol: number, rate = 1): boolean {
-    const list = samples[group];
+    const list = samples[group],
+      out = bus(`sfx`);
     if (!ac || !out || !list?.length) return false;
     if (vol <= 0) return true;
     const src = ac.createBufferSource(),
@@ -120,13 +144,11 @@ export function createSound(): Sound {
   function start(): void {
     if (!ac) {
       try {
-        ac = window.GAME_AUDIO ?? new AudioContext();
+        ac = opts.context ?? (typeof window !== `undefined` ? window.GAME_AUDIO : undefined) ?? new AudioContext();
       } catch {
         return; // no Web Audio: silent
       }
-      out = ac.createGain();
-      out.gain.value = muted ? 0 : A.master;
-      out.connect(ac.destination);
+      mixer.attach(ac);
       // one second of white noise, shared by every noisy sound
       noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = noise.getChannelData(0);
@@ -140,16 +162,18 @@ export function createSound(): Sound {
       lp.frequency.value = A.windCutoffHz;
       windGain = ac.createGain();
       windGain.gain.value = 0;
-      src.connect(lp).connect(windGain).connect(out);
+      src.connect(lp).connect(windGain).connect(bus(`ambient`)!);
       src.start();
       nextBird = ac.currentTime + A.birdGapMin;
-      loadSamples(ac);
+      if (opts.samples !== false) loadSamples(ac);
     }
-    if (ac.state === `suspended`) void ac.resume().catch(() => {});
+    // an offline context (the level measurement) starts when it renders
+    if (ac.state === `suspended` && `resume` in ac) void (ac as AudioContext).resume().catch(() => {});
   }
 
   /** A decaying burst of filtered noise. */
-  function burst(type: BiquadFilterType, hz: number, q: number, vol: number, dur: number, at = 0, sweepTo?: number): void {
+  function burst(type: BiquadFilterType, hz: number, q: number, vol: number, dur: number, at = 0, sweepTo?: number, to: BusName = `sfx`): void {
+    const out = bus(to);
     if (!ac || !out || !noise || vol <= 0) return;
     const t = ac.currentTime + at,
       src = ac.createBufferSource(),
@@ -168,7 +192,8 @@ export function createSound(): Sound {
   }
 
   /** A decaying tone, optionally gliding to another pitch. */
-  function tone(type: OscillatorType, hz: number, vol: number, dur: number, at = 0, glideTo?: number): void {
+  function tone(type: OscillatorType, hz: number, vol: number, dur: number, at = 0, glideTo?: number, to: BusName = `sfx`): void {
+    const out = bus(to);
     if (!ac || !out || vol <= 0) return;
     const t = ac.currentTime + at,
       o = ac.createOscillator(),
@@ -184,20 +209,35 @@ export function createSound(): Sound {
     o.stop(t + dur + 0.02);
   }
 
-  return {
+  /** A bird: two to four quick falling chirps. */
+  function bird(): void {
+    const n = 2 + Math.floor(rnd() * 3),
+      hz = 2800 + rnd() * 1600;
+    for (let i = 0; i < n; i++) tone(`sine`, hz * (1 + rnd() * 0.1), A.birds, 0.07, i * 0.11, hz * 0.7, `ambient`);
+  }
+
+  /** A settings click: a short, soft tick. */
+  function click(): void {
+    tone(`triangle`, 1800, A.uiClick, 0.03, 0, undefined, `ui`);
+  }
+
+  const self: Sound = {
     start,
+    mixer,
     get muted() {
-      return muted;
+      return mixer.get(`master`).muted;
     },
     setMuted(m) {
-      muted = m;
-      try {
-        localStorage.setItem(STORE, m ? `1` : `0`);
-      } catch {
-        /* private mode: not kept */
-      }
-      if (ac && out) out.gain.setValueAtTime(m ? 0 : A.master, ac.currentTime);
+      mixer.setMuted(`master`, m);
     },
+    loaded: () => Promise.all(pending).then(() => {}),
+    preview(kind) {
+      if (kind === `sfx`) self.strike(0.7, false);
+      else if (kind === `ambient`) bird();
+      else click();
+    },
+    click,
+    bird,
     strike(power, putter) {
       if (putter) {
         // the putter: a soft, short tap
@@ -264,12 +304,10 @@ export function createSound(): Sound {
       const speed = Math.hypot(wind.x, wind.z);
       windGain.gain.setTargetAtTime(A.wind * (0.25 + Math.min(1, speed / A.windFullMs)), ac.currentTime, 0.5);
       if (ac.currentTime >= nextBird) {
-        // a bird: two to four quick falling chirps
-        const n = 2 + Math.floor(rnd() * 3),
-          hz = 2800 + rnd() * 1600;
-        for (let i = 0; i < n; i++) tone(`sine`, hz * (1 + rnd() * 0.1), A.birds, 0.07, i * 0.11, hz * 0.7);
+        bird();
         nextBird = ac.currentTime + A.birdGapMin + rnd() * (A.birdGapMax - A.birdGapMin);
       }
     },
   };
+  return self;
 }
