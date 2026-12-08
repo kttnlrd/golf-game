@@ -166,12 +166,14 @@ export function createHud(): Hud {
         lastDist = shown;
         el.dist.textContent = String(dist < 10 ? dist.toFixed(1) : Math.round(dist));
       }
-      // "plays 136 m, downhill": shown off the green when the slope changes it by 3 m or more
+      // "plays 136 ↓" (downhill; ↑ uphill) beside the par: shown off the green when the slope
+      // changes the distance by 3 m or more
       const showPlays = plays !== undefined && lie !== `green` && Math.abs(plays - dist) >= 3;
       el.plays.classList.toggle(`hidden`, !showPlays);
       if (showPlays) {
         setText(el.playsM, String(Math.round(plays)));
-        setText(el.playsDir, plays > dist ? `m · uphill` : `m · downhill`);
+        setText(el.playsDir, plays > dist ? `↑` : `↓`);
+        el.plays.title = `Plays ${Math.round(plays)} m: ${plays > dist ? `uphill` : `downhill`}`;
       }
       setText(el.lie, LIE_NAMES[lie] || lie);
       if (!el.lie.classList.contains(lie)) el.lie.className = `chip ${lie}`;

@@ -18,7 +18,7 @@ export interface Played {
 export function playHole(opts: { maxSteps?: number; trace?: boolean } = {}): Played {
   type S = {
     state: string;
-    ball: { toPin: number } | null;
+    ball: { toPin: number; toAim?: number } | null;
     carry: number;
     meter: { phase: string; power: number; marker: number };
     putt: { range: number; pin: number; oneStep: boolean } | null;
@@ -46,9 +46,10 @@ export function playHole(opts: { maxSteps?: number; trace?: boolean } = {}): Pla
       continue;
     }
     if (s.state === `address` && s.meter.phase === `idle` && s.ball) {
-      // the power the distance asks for (a putt the pin mark's, a full shot the club's carry), at
-      // least meter.minPower (0.03), under which a release cancels the swing
-      const target = Math.max(0.035, s.putt ? s.putt.pin : Math.min(1, (s.ball.toPin / s.carry) * 0.97));
+      // the power the distance asks for (a putt the pin mark's, a full shot the club's carry to
+      // where the game aims, as it plays: a dogleg's corner, uphill longer), at least
+      // meter.minPower (0.03), under which a release cancels the swing
+      const target = Math.max(0.035, s.putt ? s.putt.pin : Math.min(1, ((s.ball.toAim ?? s.ball.toPin) / s.carry) * 0.97));
       g.hold(`Space`, true);
       for (let i = 0; i < 600 && st().meter.power < target && st().meter.phase === `power`; i++) s = step();
       g.hold(`Space`, false);

@@ -92,9 +92,8 @@ for (const size of SIZES) {
         }
       expect(clashes).toEqual([]);
       // the longest club name stays on one line inside the club card
-      // (from the tee: 7 Iron, 9 Iron, Pitching Wedge)
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
+      // (down the bag from the tee's club to the Pitching Wedge)
+      for (let k = 0; k < 8 && (await page.locator('#club-name').textContent()) !== 'Pitching Wedge'; k++) await page.keyboard.press('ArrowDown');
       await expect(page.locator('#club-name')).toHaveText('Pitching Wedge');
       const fit = await page.evaluate(() => {
         const n = document.getElementById('club-name')!,

@@ -149,13 +149,15 @@ button.ghost:active {
 }
 #card-body .plays {
   color: var(--brass);
-  margin-top: 1px;
 }
 #card-body .plays.hidden {
   display: none;
 }
-#card-body .plays .num {
-  font-size: 15px;
+#card-body .plays b {
+  color: var(--brass);
+}
+#h-plays-dir {
+  margin-left: 2px;
 }
 #card-body .dot {
   color: var(--brass);
