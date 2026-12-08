@@ -1,5 +1,5 @@
 // Arcade enemies in the built game, driven through window.game (?manual=1): on the enemies'
-// test hole (?mode=arcade&hole=test4) a plover swoops at the walking golfer, a fight on the
+// test hole (?mode=arcade&hole=test4) a plover swoops at the golfer walking "To ball" in the roam, a fight on the
 // swing meter, a perfect tap that stuns a goose, the geese knocking the golfer; on a generated
 // Badlands boss hole (?gen=<seed>&hole=9) the groundskeeper's mower re-cuts the hole along its
 // telegraphed route. Screenshots in production/qa/evidence/arcade-enemies/. The hole change
@@ -23,6 +23,7 @@ type S = {
   golfer: { x: number; z: number; state: string };
   combat: { attack: { grade: string; struck: boolean; target: string | null } | null } | null;
   mowed: number;
+  roam: { auto: boolean; knocked: boolean } | null;
 };
 const shot = (page: Page, name: string) => page.screenshot({ path: `${OUT}/${name}.png` });
 
@@ -38,6 +39,8 @@ function drive(opts: { until: string; short: number; tapAt: number; max: number;
   for (let s = st(); n < opts.max; s = st()) {
     if (until(s)) break;
     if (s.state === 'flyover') g.press('Space');
+    // the free roam: "To ball" (again after a knock stops it)
+    else if (s.state === 'roam' && s.roam && !s.roam.auto && !s.roam.knocked) g.press('KeyT');
     else if (s.state === 'address' && s.meter.phase === 'idle' && s.ball) {
       const target = s.putt ? s.putt.pin : Math.min(1, (s.ball.toPin / s.carry) * opts.short);
       g.hold('Space', true);
@@ -74,7 +77,7 @@ test('Arcade enemies on test hole 4: a plover swoop, a perfect hit stuns a goose
   await shot(page, 'test4-flyover');
   // the drive, the walk: the plover leaves its circle and dives at him
   let r = await run(page, `s.entities.some(e => e.bodies && e.bodies.some(b => b.kind === 'plover' && b.mode === 'swoop' && b.y < 2.2 && b.y < 1.7 && Math.hypot(b.x - s.golfer.x, b.z - s.golfer.z) < 2.6))`, { attack: false });
-  expect(r.s.state).toMatch(/walk|combat/);
+  expect(r.s.state).toMatch(/roam|walk|combat/);
   await shot(page, 'plover-swoop');
   // the fight: hold to wind up, release, tap the timing; the geese come; a perfect tap stuns
   r = await run(page, `s.state === 'combat' && s.entities.some(e => e.bodies && e.bodies.some(b => b.kind === 'goose' && b.stun > 2.2))`, { tapAt: -0.02 });
@@ -87,7 +90,7 @@ test('Arcade enemies on test hole 4: a plover swoop, a perfect hit stuns a goose
   await step(page, 6);
   await shot(page, 'geese-knock-golfer');
   // beat them all and walk on: the fight ends, the coins are paid
-  r = await run(page, `s.state === 'address' || s.state === 'walk'`, { tapAt: -0.02 });
+  r = await run(page, `s.state === 'address' || s.state === 'walk' || s.state === 'roam'`, { tapAt: -0.02 });
   expect(bodies(r.s, 'goose').filter(b => !b.defeated).length).toBeLessThan(bodies(r.s, 'goose').length);
   expect(errors).toEqual([]);
 });
@@ -119,7 +122,7 @@ test('Arcade enemies: test holes 4-1-4-1, the resource counts come back the same
     await step(page, 3);
     await stepUntil(page, ['flyover', 'address']);
     // on test 4, a walk with the enemies made (their meshes are built as they appear)
-    if (n === 4) await run(page, `s.state === 'combat' || s.state === 'walk'`, { attack: false, max: 3000 });
+    if (n === 4) await run(page, `s.state === 'combat' || s.state === 'roam' || s.state === 'walk'`, { attack: false, max: 3000 });
     await step(page, 3);
     seen.push(await page.evaluate(() => ({ ...window.courseEngine!.resourceCounts() }) as unknown as Record<string, number>));
   }

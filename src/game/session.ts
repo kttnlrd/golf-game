@@ -1712,8 +1712,8 @@ export class Session {
   }
 
   /** What the enemies may do this step, set just before they step: attack only on the walk
-   * (the roam, or the old walk) and in a fight; move also while a shot rolls or settles to a
-   * stop; never at address, in the swing or with the ball in the air, so a golf shot is never
+   * (the roam, or the old walk) and in a fight; move (circle, chase, mow) also while a shot
+   * flies, rolls or settles; never anything at address or in the swing, so a golf shot is never
    * interrupted. A ball at rest after a ghost shot is not theirs to touch (they cannot see
    * it). */
   private enemyFlags(): void {
@@ -1721,7 +1721,7 @@ export class Session {
     if (!host) return;
     const f = this.flow;
     host.aggressive = f.is(`walk`, `roam`, `combat`);
-    host.moving = host.aggressive || f.is(`rolling`, `settle`);
+    host.moving = host.aggressive || f.is(`flight`, `rolling`, `settle`);
     const b = this.ball;
     host.ballRest = b && b.phase === `rest` && this.shotBall !== `ball-ghost` ? b.position : null;
     this.updateBody(0);
