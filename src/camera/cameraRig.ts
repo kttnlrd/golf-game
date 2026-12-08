@@ -215,7 +215,7 @@ export class CameraRig {
     // chase and hold: no hill between the camera and the ball, and the ball in frame (the
     // address and putt views keep their framing behind the golfer)
     if (this.ball && (this.mode === 'flight' || this.mode === 'hold' || this.mode === 'replay')) {
-      this.pos.y = Math.max(this.pos.y, this.clearLine(this.ball, this.pos));
+      this.pos.y = Math.max(this.pos.y, this.clearLine(this.ball, this.pos), this.overTrees(this.ball, this.pos));
       this.keepInFrame(this.ball);
     }
     this.camera.position.copy(this.pos);
@@ -236,6 +236,31 @@ export class CameraRig {
         ground = h(look.x + (cam.x - look.x) * s, look.z + (cam.z - look.z) * s) + C.lineClearance * s;
       // the line's height at s is look.y + s (cam.y - look.y); it must be >= ground
       if (ground > look.y) need = Math.max(need, look.y + (ground - look.y) / s);
+    }
+    return need;
+  }
+
+  /** The least camera height clear of every tree's canopy (a big tree's too, grown by a margin
+   * for the drawn leaves): over the top of a canopy the camera is under, and over one that
+   * stands between it and the ball (not one by the ball: that one the ball is in). */
+  overTrees(look: XYZ, cam: XYZ): number {
+    let need = -Infinity;
+    const ex = cam.x - look.x,
+      ez = cam.z - look.z,
+      len2 = ex * ex + ez * ez;
+    // (a test's stand-in course may have no trees)
+    for (const t of this.course.trees ?? []) {
+      const R = t.canopy.radius * 1.3 + 1,
+        top = t.canopy.y + R;
+      if (cam.y > top) continue;
+      const d = Math.hypot(cam.x - t.x, cam.z - t.z);
+      if (d < R) need = Math.max(need, t.canopy.y + Math.sqrt(R * R - d * d));
+      if (len2 < 1) continue;
+      // where the tree sits along the line from the ball (0) to the camera (1), and how far off it
+      const s = ((t.x - look.x) * ex + (t.z - look.z) * ez) / len2;
+      if (s < 0.3 || s > 1) continue;
+      const off = Math.hypot(look.x + ex * s - t.x, look.z + ez * s - t.z);
+      if (off < R) need = Math.max(need, look.y + (top - look.y) / s);
     }
     return need;
   }

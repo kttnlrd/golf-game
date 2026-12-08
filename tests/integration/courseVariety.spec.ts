@@ -63,3 +63,60 @@ for (const [hole, name] of [
     expect((await state(page)).hole).toBe(hole);
     expect(errors).toEqual([]);
   });
+
+// Arcade's first look: on the run's hole 1 a plover circles by where the drive lands. The tee
+// view (its marker), then the bot's drive and the walk to the ball, shot where the ball or the
+// golfer passes closest to the plover (found on a first pass; the run is seeded, so a second pass stops there).
+function walkPast(stopAt: number): { n: number; nearest: number; at: number } {
+  type B = { kind: string; x: number; z: number; defeated: boolean };
+  type S = { state: string; meter: { phase: string; power: number; marker: number }; ball: { toPin: number; x: number; y: number; z: number } | null; golfer: { x: number; z: number }; roam: { auto: boolean; knocked: boolean } | null; entities: { type: string; bodies?: B[] }[] };
+  const g = window.game!,
+    st = () => g.state() as S,
+    one = () => g.step(1, false);
+  let shots = 0,
+    nearest = Infinity,
+    at = 0,
+    n = 0;
+  for (; n < 6000 && n !== stopAt; n++) {
+    const s = st(),
+      p = s.entities.flatMap(e => e.bodies ?? []).find(b => b.kind === 'plover' && !b.defeated);
+    // (the ball high in flight, the chase camera behind it; then the golfer on the walk)
+    const by = s.state === 'roam' ? s.golfer : s.ball && s.state === 'flight' && s.ball.y > 8 ? s.ball : null;
+    if (shots && p && by) {
+      const d = Math.hypot(p.x - by.x, p.z - by.z);
+      if (d < nearest) ((nearest = d), (at = n));
+    }
+    if (s.state === 'address' && s.meter.phase === 'idle' && s.ball) {
+      if (shots) break;
+      shots++;
+      g.hold('Space', true);
+      while (st().meter.power < 0.85 && st().meter.phase === 'power') one();
+      g.hold('Space', false);
+      one();
+      while (st().meter.phase === 'accuracy' && st().meter.marker < -0.02) one();
+      if (st().meter.phase === 'accuracy') g.press('Space');
+    } else if (s.state === 'roam' && s.roam && !s.roam.auto && !s.roam.knocked) g.press('KeyT');
+    one();
+  }
+  g.step(0);
+  return { n, nearest, at };
+}
+
+test('@shots Arcade hole 1: the plover by the landing zone is seen from the tee and on the walk', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await open(page, `mode=arcade&gen=${SEED}&hole=1`);
+  await press(page, 'Enter');
+  await stepUntil(page, ['address']);
+  await step(page, 30);
+  await page.screenshot({ path: `${OUT}/arcade-hole1-tee-plover.png` });
+  const first = await page.evaluate(walkPast, -1);
+  expect(first.nearest, JSON.stringify(first)).toBeLessThan(80);
+  errors.push(...(await open(page, `mode=arcade&gen=${SEED}&hole=1`)));
+  await press(page, 'Enter');
+  await stepUntil(page, ['address']);
+  await step(page, 30);
+  const again = await page.evaluate(walkPast, first.at);
+  expect(again.n).toBe(first.at);
+  await page.screenshot({ path: `${OUT}/arcade-hole1-plover-close.png` });
+  expect(errors).toEqual([]);
+});

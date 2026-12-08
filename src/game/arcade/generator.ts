@@ -612,7 +612,7 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
       }
       return null;
     };
-  add('enemy_spawn', byLine(() => near(land, [halfWidth + 3, halfWidth + 9], ['rough'], 8), halfWidth + 10) ?? near(land, [halfWidth + 2, halfWidth + 16], ['rough', 'fairway'], 6), { kind: opener });
+  add('enemy_spawn', byLine(() => near(land, [halfWidth * 0.7, halfWidth + 5], ['rough', 'fairway'], 8), halfWidth + 6) ?? near(land, [halfWidth * 0.5, halfWidth + 16], ['rough', 'fairway'], 6), { kind: opener });
   {
     const kind = weighted(rng, act.pickupKinds as Record<string, number>),
       params: Record<string, string> = { kind };
