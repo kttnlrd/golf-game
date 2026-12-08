@@ -5,7 +5,7 @@
 // looks at, and never with the ball out of frame.
 import * as THREE from 'three';
 import { CONFIG } from '../config';
-import { pathLength, pointAlong } from '../game/aim';
+import { flyoverTime, pathLength, pointAlong } from '../game/aim';
 import type { Course, XYZ, XZ } from '../game/types';
 
 const C = CONFIG.camera;
@@ -18,6 +18,7 @@ export class CameraRig {
   mode: CameraMode = 'address';
   pos = new THREE.Vector3();
   look = new THREE.Vector3();
+  /** The flyover's time: the game's clock (Session.fly.t), set before each update. */
   t = 0;
   duration = 0;
   fly!: { path: XZ[]; length: number };
@@ -57,9 +58,8 @@ export class CameraRig {
   startFlyover(path: XZ[], duration?: number): void {
     this.mode = 'flyover';
     this.t = 0;
-    const length = pathLength(path);
-    this.duration = duration ?? C.flyoverTime + Math.max(0, length - C.flyoverBaseLength) * C.flyoverPerMetre;
-    this.fly = { path, length };
+    this.duration = duration ?? flyoverTime(path);
+    this.fly = { path, length: pathLength(path) };
   }
 
   /** The flyover's camera and look point at s (0 to 1, eased). */
@@ -79,10 +79,6 @@ export class CameraRig {
       pz = at.z - dz * C.flyoverBack;
     pos.set(px, Math.max(h(px, pz), h(at.x, at.z)) + C.flyoverStartUp + (C.flyoverEndUp - C.flyoverStartUp) * s, pz);
     look.set(ahead.x, h(ahead.x, ahead.z), ahead.z);
-  }
-
-  get flyoverDone(): boolean {
-    return this.mode === 'flyover' && this.t >= this.duration;
   }
 
   /** Behind the ball down the aim line; snap jumps there at once. */
@@ -169,7 +165,6 @@ export class CameraRig {
   }
 
   update(dt: number, ballVel: XYZ): void {
-    this.t += dt;
     const k = 1 - Math.exp(-dt * C.damping);
     if (this.mode === 'flyover') {
       const f = Math.min(1, this.t / this.duration),

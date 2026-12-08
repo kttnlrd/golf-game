@@ -31,6 +31,13 @@ export function pathLength(path: XZ[]): number {
   return len;
 }
 
+/** The flyover's length in seconds: longer holes take longer (camera.flyoverPerMetre past
+ * camera.flyoverBaseLength). */
+export function flyoverTime(path: XZ[]): number {
+  const C = CONFIG.camera;
+  return C.flyoverTime + Math.max(0, pathLength(path) - C.flyoverBaseLength) * C.flyoverPerMetre;
+}
+
 /** How far along a polyline its nearest point to (x, z) lies. */
 export function distanceAlong(path: XZ[], x: number, z: number): number {
   let best = Infinity,

@@ -1,0 +1,699 @@
+// The game itself: the round (holes, strokes, scores, difficulty), the ball and the swing,
+// moved on by update(dt) and changed only by its actions (press, release, changeClub, ...).
+// Its flow (game/flow.ts) says what state it is in; what a view needs to show or play is
+// read from here or heard as events (sounds, banners, the grass pressed flat). No browser and
+// no three.js in here: Vitest plays it in Node.
+import { CONFIG } from '../config';
+import { aimPoint, flyoverTime, holeLine } from './aim';
+import { BallSim, type BallEvent, type BallEventData } from './ball';
+import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub, type Club } from './clubs';
+import { buildCourse } from './course';
+import { playRules, type Difficulty, type PlayRules } from './difficulty';
+import { Flow, type FlowState } from './flow';
+import { HOLES } from './holes';
+import { bearing, ellipseEdgeDistance, yawDir } from './math';
+import { SwingMeter, type SwingResult } from './meter';
+import { createPreview } from './preview';
+import { PreviewController } from './previewController';
+import { pinPower, puttRange } from './putting';
+import { mulberry32, type Rng } from './rng';
+import { isGimme, waterDrop } from './rules';
+import { resultName, strikeFeel } from './scoring';
+import { stanceFeet } from './stance';
+import type { Course, Hole, Surface, XYZ, XZ } from './types';
+
+const FLOW = CONFIG.flow;
+const POSE = CONFIG.swingPose;
+const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
+
+/** What a view hears: a sound to play, a banner to show, the grass to press. */
+export type SessionEvent =
+  | { type: 'strike'; power: number; putter: boolean }
+  | { type: 'cup' }
+  | { type: 'splash' }
+  | { type: 'tree'; part: string | undefined; speed: number }
+  | { type: 'land'; surface: Surface; speed: number }
+  | { type: 'lipout'; speed: number }
+  | { type: 'footstep'; surface: Surface }
+  | { type: 'banner'; text: string; seconds: number }
+  /** Grass pressed flat at a point (radius, strength, seconds; Infinity stays). */
+  | { type: 'press'; x: number; z: number; radius: number; strength: number; life: number }
+  /** The pressed grass that stays (the stance, the ball at rest) springs back. */
+  | { type: 'unpress' }
+  /** A club change at the ball. */
+  | { type: 'club' }
+  /** A new hole's course: its world has to be built, then worldReady(). */
+  | { type: 'course' };
+
+/** A recorded ball position, for the replay. */
+export interface Sample extends XYZ {
+  t: number;
+  air: boolean;
+}
+
+/** The walk to the ball: along the line from where he played to his stance at it. */
+export interface Walk {
+  from: XZ;
+  to: XZ;
+  yaw: number;
+  dist: number;
+  t: number;
+  dur: number;
+  /** The stride's phase (a footstep each half turn). */
+  phase: number;
+  /** Where he is now, on the ground. */
+  at: XYZ;
+}
+
+/** The replay of the holing shot. */
+export interface Replay {
+  t: number;
+  end: number;
+  rate: number;
+  /** The ball where the recording has it now, and whether it was in the air there. */
+  pos: XYZ;
+  air: boolean;
+}
+
+/** Where the random numbers come from: the wind's generator for each new hole, and the
+ * canopy's deflections. */
+export interface RandomSource {
+  wind(): Rng;
+  ball?: () => number;
+}
+
+export interface SessionOptions {
+  difficulty: Difficulty;
+  /** The first hole's index (?hole=). */
+  firstHole?: number;
+  /** Start each hole on the green this far from the pin (?putt=), else 0: the tee. */
+  testPutt?: number;
+  /** Default: the wind from the time of day, the canopy from Math.random. */
+  random?: RandomSource;
+  /** Throw on an illegal flow transition (dev and tests). */
+  strict?: boolean;
+  /** The holes; default the course's three. */
+  holes?: readonly Hole[];
+}
+
+/** The time-of-day wind, as the game has always had it. */
+export const clockRandom: RandomSource = { wind: () => mulberry32(Date.now() & 65535) };
+
+export class Session {
+  readonly flow: Flow;
+  readonly holes: readonly Hole[];
+  holeIndex: number;
+  course: Course;
+  /** Strokes on each hole this round (null: not played yet). */
+  scores: (number | null)[];
+  /** The difficulty chosen on the title card; used from the next round on. */
+  difficulty: Difficulty;
+  /** The round's rules: the difficulty's, fixed when the round starts. */
+  rules: PlayRules;
+  /** The hole's world is built (the views say so: worldReady()). */
+  ready = false;
+  /** Tee off was pressed before the world was ready. */
+  startWanted = false;
+
+  stroke = 1;
+  /** The aim (radians, 0 down -z). */
+  yaw = 0;
+  clubIndex = 0;
+  lie: Surface = `tee`;
+  wind: XZ = { x: 0, z: 0 };
+  /** The downswing's, the settle's and the holed wait's clock. */
+  timer = 0;
+  pending: { power: number; accuracy: number } | null = null;
+  feel: { word: string; cls: string } | null = null;
+  /** The swing input is held. */
+  holding = false;
+  /** The putt meter's scale for this shot (null for a full swing). */
+  putt: { range: number; pin: number; dist: number; oneStep: boolean } | null = null;
+  readonly meter = new SwingMeter();
+  ball: BallSim | null = null;
+  preview: PreviewController | null = null;
+  /** The golfer's swing angle: back positive, the follow-through negative. */
+  swing = 0;
+  /** The swing angle at the top, when the downswing started. */
+  top = 0;
+  /** Where the golfer stands at the ball and which way he faces. */
+  stance = { x: 0, z: 0, yaw: 0 };
+  /** The putting view looks down on the green (V). */
+  topDown = false;
+  /** The flyover's clock and length. */
+  fly = { t: 0, duration: 0 };
+  walk: Walk | null = null;
+  replay: Replay | null = null;
+  /** Every shot's ball positions, by the simulation's time. */
+  readonly record: Sample[] = [];
+  recordT = 0;
+  /** Where each shot of the hole was played from, and the flight's trail (the minimap). */
+  shotHistory: XZ[] = [];
+  flightDots: XZ[] = [];
+  /** Seconds since the start. */
+  time = 0;
+
+  private readonly listeners: ((e: SessionEvent) => void)[] = [];
+  private readonly random: RandomSource;
+  private readonly testPutt: number;
+  private lastPress: XZ | null = null;
+
+  constructor(opts: SessionOptions) {
+    this.holes = opts.holes ?? HOLES;
+    this.holeIndex = Math.min(this.holes.length - 1, Math.max(0, opts.firstHole ?? 0));
+    this.course = buildCourse(this.holes[this.holeIndex]);
+    this.scores = this.holes.map(() => null);
+    this.difficulty = opts.difficulty;
+    this.rules = playRules(opts.difficulty);
+    this.random = opts.random ?? clockRandom;
+    this.testPutt = Math.max(0, opts.testPutt ?? 0);
+    this.flow = new Flow(`title`, { strict: opts.strict });
+  }
+
+  // ---- Reads ------------------------------------------------------------------------------
+  get state(): FlowState {
+    return this.flow.state;
+  }
+  get hole(): Hole {
+    return this.course.hole;
+  }
+  get club(): Club {
+    return CLUBS[this.clubIndex];
+  }
+  get putting(): boolean {
+    return this.club.id === `putter`;
+  }
+  get ballPos(): XYZ {
+    return this.ball!.position;
+  }
+  /** The ball where it is shown: the recording's during the replay. */
+  get shownBall(): XYZ {
+    return this.flow.state === `replay` && this.replay ? this.replay.pos : this.ballPos;
+  }
+  distToPin(): number {
+    const p = this.ballPos;
+    return Math.hypot(this.hole.pin.x - p.x, this.hole.pin.z - p.z);
+  }
+  /** At the ball, aiming or swinging. */
+  get aiming(): boolean {
+    return this.flow.is(`address`, `swing`);
+  }
+  /** The last hole of the round is being played. */
+  get lastHole(): boolean {
+    return this.holeIndex >= this.holes.length - 1;
+  }
+
+  /** Listens to the session's events; returns the way to stop. */
+  on(fn: (e: SessionEvent) => void): () => void {
+    this.listeners.push(fn);
+    return () => this.listeners.splice(this.listeners.indexOf(fn), 1);
+  }
+  private emit(e: SessionEvent): void {
+    for (const l of this.listeners) l(e);
+  }
+  private press(x: number, z: number, radius: number, strength: number, life: number): void {
+    this.emit({ type: `press`, x, z, radius, strength, life });
+  }
+
+  // ---- Actions ----------------------------------------------------------------------------
+  /** Tee off (or Next hole / Play again on a card). Before the world is built, it waits. */
+  start(): void {
+    if (this.flow.is(`card`, `finished`)) this.cardNext();
+    else if (this.ready) this.startRound();
+    else this.startWanted = true;
+  }
+
+  /** The views built the hole's world: at boot the title can tee off; between holes, tee off. */
+  worldReady(): void {
+    if (this.flow.state === `loading`) {
+      this.startHole();
+      return;
+    }
+    this.ready = true;
+    if (this.startWanted) this.startRound();
+  }
+
+  /** Whether Tee off / Play again is on screen (Enter or Space starts). */
+  canStart(): boolean {
+    return this.flow.is(`title`, `card`, `finished`);
+  }
+
+  /** Whether a drag on the view may aim (at address, the meter idle). */
+  canDragAim(): boolean {
+    return this.flow.state === `address` && this.meter.state === `idle`;
+  }
+
+  /** The title card's choice: used from the next round on. */
+  setDifficulty(d: Difficulty): void {
+    this.difficulty = d;
+  }
+
+  /** Space, the button or the view went down: skips the flyover, the walk or the replay,
+   * starts the meter, or taps accuracy. */
+  pressSwing(): void {
+    const f = this.flow;
+    if (f.state === `flyover`) {
+      this.fly.t = this.fly.duration;
+      return;
+    }
+    if (f.state === `walk`) {
+      this.endWalk();
+      return;
+    }
+    if (f.state === `replay`) {
+      this.endReplay();
+      return;
+    }
+    if (!f.is(`address`, `swing`)) return;
+    this.holding = this.meter.state === `idle`;
+    const result = this.meter.press();
+    if (f.state === `address` && this.meter.state !== `idle`) f.go(`swing`);
+    if (result) this.swingDone(result);
+  }
+
+  /** ...and came up. One-step (a casual putt): the release is the stroke; too little power
+   * cancels the swing. */
+  releaseSwing(): void {
+    this.holding = false;
+    if (this.flow.state === `swing`) {
+      const result = this.meter.release();
+      if (result) this.swingDone(result);
+      else if (this.meter.state === `idle`) this.flow.go(`address`);
+    }
+  }
+
+  /** The next or previous club the lie allows, at address with the meter idle. */
+  changeClub(step: number): void {
+    if (this.flow.state !== `address` || this.meter.state !== `idle`) return;
+    const next = stepClub(this.clubIndex, step, this.lie);
+    if (next === this.clubIndex) return;
+    this.clubIndex = next;
+    this.setMeterRate();
+    this.preview!.invalidate();
+    this.emit({ type: `club` });
+  }
+
+  /** Turns the aim by radians (a drag). */
+  aimBy(radians: number): void {
+    this.yaw += radians;
+  }
+
+  /** V or the view button: on the green, top-down or behind the ball. */
+  toggleView(): void {
+    if (this.aiming && this.putting) this.topDown = !this.topDown;
+  }
+
+  /** Enter: skips the walk or the replay. */
+  skip(): void {
+    if (this.flow.state === `walk`) this.endWalk();
+    if (this.flow.state === `replay`) this.endReplay();
+  }
+
+  /** The card's Replay button: the holing shot again. */
+  watchReplay(): void {
+    if (this.flow.is(`card`, `finished`)) this.startReplay();
+  }
+
+  // ---- The round and its holes ------------------------------------------------------------
+  /** Tee off: a fresh card and the first hole (already built behind the title). */
+  private startRound(): void {
+    if (this.flow.state !== `title`) return;
+    this.scores = this.holes.map(() => null);
+    this.rules = playRules(this.difficulty);
+    this.startHole();
+  }
+
+  /** The card's button: the next hole, or after the last, Play again from hole 1. */
+  private cardNext(): void {
+    const last = this.lastHole;
+    if (last) {
+      this.scores = this.holes.map(() => null);
+      this.rules = playRules(this.difficulty);
+    }
+    // the next hole's world is built behind the hole card, then worldReady() tees off
+    this.flow.go(`loading`);
+    this.holeIndex = last ? 0 : this.holeIndex + 1;
+    this.course = buildCourse(this.holes[this.holeIndex]);
+    this.emit({ type: `course` });
+  }
+
+  /** A new wind each hole: 0 to max km/h, any direction, stored in m/s. */
+  private rollWind(): void {
+    const rand = this.random.wind(),
+      kmh = rand() * CONFIG.wind.maxKmh,
+      dir = rand() * Math.PI * 2;
+    this.wind = { x: (Math.sin(dir) * kmh) / 3.6, z: (-Math.cos(dir) * kmh) / 3.6 };
+  }
+
+  /** A hole: a fresh ball and wind, then the flyover. */
+  private startHole(): void {
+    const { course, hole, rules } = this;
+    this.topDown = false;
+    this.rollWind();
+    const ball = new BallSim({
+      heightAt: course.heightAt,
+      surfaceAt: course.surfaceAt,
+      cup: { x: hole.pin.x, z: hole.pin.z, radius: rules.cup.radius, captureSpeed: rules.cup.captureSpeed },
+      wind: this.wind,
+      obstacles: course.trees,
+      waterY: course.waterY,
+      waterAt: course.waterAt,
+      surfaces: rules.surfaces,
+      random: this.random.ball,
+    });
+    this.ball = ball;
+    ball.wind = this.wind;
+    ball.onEvent = (type, data) => this.onBallEvent(type, data);
+    ball.place(hole.tee.x, hole.tee.z);
+    if (this.testPutt) {
+      // short of the pin along the approach and a little left of it
+      const from = hole.fairway.points[hole.fairway.points.length - 1],
+        len = Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z),
+        ux = (hole.pin.x - from.x) / len,
+        uz = (hole.pin.z - from.z) / len;
+      ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
+    }
+    this.preview = new PreviewController(
+      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
+      course.heightAt,
+      accuracySpread,
+    );
+    this.stroke = 1;
+    this.lie = this.testPutt ? course.surfaceAt(this.ballPos.x, this.ballPos.z) : `tee`;
+    this.shotHistory = [];
+    this.flightDots = [];
+    const line = holeLine(hole);
+    this.fly = { t: 0, duration: flyoverTime(line) };
+    this.flow.go(`flyover`);
+    this.prepareShot();
+  }
+
+  /** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
+  private prepareShot(): void {
+    const p = this.ballPos;
+    this.clubIndex = autoClubIndex(this.lie, this.distToPin(), ellipseEdgeDistance(this.hole.green, p.x, p.z));
+    // at the pin when it is in reach; on a long hole or round a dogleg, down the fairway
+    this.yaw = bearing(p, aimPoint(this.hole, p, this.club.carry));
+    this.meter.reset();
+    this.setMeterRate();
+    this.feel = null;
+    this.swing = 0;
+    this.takeStance();
+    this.pressFeet();
+    this.preview!.invalidate();
+  }
+
+  /** The meter for the club: with the putter, the putting fill rate and the putt's scale. */
+  private setMeterRate(): void {
+    const putting = this.putting;
+    this.meter.rate = putting ? this.rules.puttPowerRate : CONFIG.meter.powerRate;
+    this.meter.oneStep = putting && !this.rules.puttAccuracy;
+    if (putting) {
+      const dist = this.distToPin(),
+        range = puttRange(this.rules, dist);
+      this.putt = { range, pin: pinPower(range, dist), dist, oneStep: this.meter.oneStep };
+    } else this.putt = null;
+  }
+
+  /** The golfer stands at the ball, facing the aim. */
+  private takeStance(): void {
+    const p = this.ballPos;
+    this.stance = { x: p.x, z: p.z, yaw: this.yaw };
+  }
+
+  /** The golfer's feet and the ball press the grass flat while addressing. */
+  private pressFeet(): void {
+    this.emit({ type: `unpress` });
+    const p = this.ballPos,
+      d = yawDir(this.yaw),
+      sx = -d.z,
+      sz = d.x;
+    for (const along of [-0.17, 0.17]) this.press(p.x - sx * 0.72 + d.x * along, p.z - sz * 0.72 + d.z * along, 0.22, 0.8, Infinity);
+    this.press(p.x, p.z, 0.4, 1, Infinity);
+  }
+
+  // ---- The shot ---------------------------------------------------------------------------
+  /** The meter finished: the downswing starts. */
+  private swingDone(result: SwingResult): void {
+    const accuracy = this.meter.oneStep ? 0 : accuracyFromMarker(result.marker, this.club.id, this.lie);
+    this.pending = { power: result.power, accuracy };
+    // a one-press putt has no strike to grade: the word is the strength it was hit at
+    this.feel = this.meter.oneStep && this.putt ? { word: `${(result.power * this.putt.range).toFixed(1)} m putt`, cls: `` } : strikeFeel(result.grade, accuracy);
+    this.flow.go(`downswing`);
+    this.timer = 0;
+    this.top = this.swing;
+  }
+
+  /** After impact the club eases out to the finish. */
+  private followThrough(dt: number): void {
+    const finish = POSE.followThrough * (this.putting ? POSE.puttFollowThroughScale : 1);
+    if (this.swing > finish + 1e-3) this.swing = this.swing + (finish - this.swing) * (1 - Math.exp(-dt * POSE.followThroughRate));
+  }
+
+  /** Impact: the ball is launched. */
+  private strike(): void {
+    const ball = this.ball!,
+      { power, accuracy } = this.pending!,
+      shot = shotParams({ clubId: this.club.id, power, accuracy, lie: this.lie, aimYaw: this.yaw, putterRange: puttRange(this.rules, this.distToPin()), lies: this.rules.lies });
+    this.shotHistory.push({ x: this.ballPos.x, z: this.ballPos.z });
+    ball.launch(shot);
+    this.emit({ type: `strike`, power, putter: this.putting });
+    this.emit({ type: `unpress` });
+    this.press(this.ballPos.x, this.ballPos.z, 0.5, 1.2, 0.6);
+    this.lastPress = null;
+    this.flightDots = [];
+    this.record.length = 0;
+    this.recordT = 0;
+    this.recordSample();
+    // a putt rolls from the start
+    this.flow.go(ball.phase === `roll` ? `rolling` : `flight`);
+  }
+
+  private onBallEvent(type: BallEvent, data: BallEventData): void {
+    const v = this.ball!.velocity;
+    if (type === `holed`) {
+      this.emit({ type: `banner`, text: `In the hole!`, seconds: 1.5 });
+      this.emit({ type: `cup` });
+    }
+    if (type === `water`) this.emit({ type: `splash` });
+    if (type === `tree`) this.emit({ type: `tree`, part: data?.part, speed: Math.hypot(v.x, v.y, v.z) });
+    if ((type === `land` || type === `bounce`) && data) this.emit({ type: `land`, surface: data.surface!, speed: data.speed ?? 0 });
+    if (type === `lipout`) {
+      this.emit({ type: `banner`, text: `Lip out!`, seconds: 1.2 });
+      this.emit({ type: `lipout`, speed: Math.hypot(v.x, v.z) });
+    }
+    if (data) {
+      if (type === `land` || type === `bounce`) {
+        this.press(data.x, data.z, 0.7, 1, 1);
+        this.lastPress = { x: data.x, z: data.z };
+      }
+      if (type === `stop`) this.press(data.x, data.z, 0.4, 1, Infinity);
+    }
+  }
+
+  /** The ball settled: holed (result, then the replay), or penalties and the next shot. */
+  private endShot(): void {
+    const ball = this.ball!,
+      phase = ball.phase;
+    if (phase === `holed`) {
+      this.flow.go(`holed`);
+      this.scores[this.holeIndex] = this.stroke;
+      this.emit({ type: `banner`, text: resultName(this.stroke, this.hole.par), seconds: 2.5 });
+      // the replay starts flow.scorecardDelayMs later
+      this.timer = 0;
+      return;
+    }
+    if (phase === `water`) {
+      this.emit({ type: `banner`, text: `Water! +1 penalty`, seconds: 2 });
+      this.stroke += 2;
+      const drop = waterDrop(this.course, ball.waterCrossing() || ball.lastSafe, ball.lastSafe);
+      ball.place(drop.x, drop.z);
+    } else if (phase === `ob`) {
+      this.emit({ type: `banner`, text: `Out of bounds! +1`, seconds: 2 });
+      this.stroke += 2;
+      ball.place(ball.lastSafe.x, ball.lastSafe.z);
+    } else this.stroke += 1;
+    this.lie = this.course.surfaceAt(this.ballPos.x, this.ballPos.z);
+    // the golfer walks from where he played to his stance at the ball
+    const from = stanceFeet(this.stance, this.stance.yaw, this.swing, this.putting);
+    this.prepareShot();
+    this.flow.go(this.startWalk(from) ? `walk` : `address`);
+  }
+
+  // ---- The walk to the ball ---------------------------------------------------------------
+  /** Sets out from `from` to the stance at the ball; false when already there (no walk). A
+   * long walk speeds up so none takes more than flow.walkMaxTime. */
+  private startWalk(from: XZ): boolean {
+    const to = stanceFeet(this.stance, this.stance.yaw, this.swing, this.putting),
+      dist = Math.hypot(to.x - from.x, to.z - from.z);
+    if (dist < FLOW.walkMinDistance) return false; // already there: straight to address
+    const speed = Math.max(FLOW.walkSpeed, dist / FLOW.walkMaxTime);
+    this.walk = { from: { x: from.x, z: from.z }, to: { x: to.x, z: to.z }, yaw: bearing(from, to), dist, t: 0, dur: dist / speed, phase: 0, at: { x: from.x, y: 0, z: from.z } };
+    this.walkStep(0);
+    return true;
+  }
+
+  /** One step of the walk: along the line, the stride's phase from the distance covered (its
+   * rate capped, so a hurried walk is quick steps, not a blur), a footstep each step. */
+  private walkStep(dt: number): void {
+    const w = this.walk!;
+    w.t = Math.min(w.dur, w.t + dt);
+    const f = w.t / w.dur,
+      x = w.from.x + (w.to.x - w.from.x) * f,
+      z = w.from.z + (w.to.z - w.from.z) * f,
+      speed = w.dist / w.dur,
+      stride = CONFIG.golfer.walk.stride,
+      before = Math.floor(w.phase / Math.PI);
+    w.phase += dt * Math.min((speed * Math.PI) / (2 * stride), FLOW.walkMaxCadence);
+    if (Math.floor(w.phase / Math.PI) > before) this.emit({ type: `footstep`, surface: this.course.surfaceAt(x, z) });
+    w.at = { x, y: this.course.heightAt(x, z), z };
+    if (w.t >= w.dur) this.endWalk();
+  }
+
+  /** At the ball (or skipped): the golfer takes his stance. */
+  private endWalk(): void {
+    if (this.flow.state !== `walk`) return;
+    this.walk = null;
+    this.swing = 0;
+    this.takeStance();
+    this.flow.go(`address`);
+  }
+
+  // ---- The replay of the holing shot ------------------------------------------------------
+  // Every shot's ball positions are recorded step by step (with the simulation's time); after
+  // the ball drops, the shot plays again at flow.replaySpeed, then the scorecard.
+  private recordSample(): void {
+    const p = this.ballPos;
+    this.record.push({ t: this.recordT, x: p.x, y: p.y, z: p.z, air: this.ball!.phase === `flight` });
+  }
+
+  private startReplay(): void {
+    if (!this.flow.is(`holed`, `card`, `finished`)) return;
+    const record = this.record;
+    if (record.length < 2) {
+      this.showCard();
+      return;
+    }
+    const first = record[0],
+      end = record[record.length - 1].t;
+    this.replay = { t: 0, end, rate: Math.max(FLOW.replaySpeed, end / FLOW.replayMaxTime), pos: { x: first.x, y: first.y, z: first.z }, air: false };
+    this.swing = 0; // the golfer strikes again, from impact
+    this.flow.go(`replay`);
+  }
+
+  /** One step of the replay: the ball where the recording had it at the replay's time. */
+  private replayStep(dt: number): void {
+    const r = this.replay!,
+      record = this.record;
+    r.t += dt * r.rate;
+    this.followThrough(dt * r.rate);
+    const t = Math.min(r.t, r.end);
+    let i = 1;
+    while (i < record.length - 1 && record[i].t < t) i++;
+    const a = record[i - 1],
+      b = record[i],
+      f = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 1;
+    r.pos = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+    r.air = a.air;
+    if (r.t >= r.end + FLOW.replayHold * r.rate) this.endReplay();
+  }
+
+  /** The replay is over (or skipped): the scorecard. */
+  private endReplay(): void {
+    if (this.flow.state !== `replay`) return;
+    this.replay = null;
+    this.showCard();
+  }
+
+  /** The scorecard after a hole; after the last, the final card. */
+  private showCard(): void {
+    this.flow.go(this.lastHole ? `finished` : `card`);
+  }
+
+  // ---- A step of the game -----------------------------------------------------------------
+  /** Moves the game on by dt seconds. turn: the aim keys held, -1 to 1. */
+  update(dt: number, turn = 0): void {
+    this.time += dt;
+    const f = this.flow;
+    if (!this.ball || f.state === `loading`) return;
+    if (f.state === `flyover` && this.fly.t >= this.fly.duration) f.go(`address`);
+    if (f.is(`address`, `swing`)) {
+      const meter = this.meter;
+      if (turn && meter.state === `idle`) this.yaw += turn * dt * (this.putting ? FLOW.puttAimRate : FLOW.aimRate);
+      const result = meter.update(dt);
+      if (result) this.swingDone(result);
+      if (meter.state === `power`) this.swing = meter.power * POSE.backswingPerPower * (this.putting ? POSE.puttBackswingScale : 1);
+      this.takeStance();
+      this.updatePreview();
+    }
+    if (f.state === `walk`) this.walkStep(dt);
+    if (f.state === `holed`) {
+      this.timer += dt;
+      if (this.timer * 1000 >= FLOW.scorecardDelayMs) this.startReplay();
+    }
+    if (f.state === `replay`) this.replayStep(dt);
+    if (f.state === `downswing`) {
+      this.timer += dt;
+      const k = Math.min(1, this.timer / FLOW.downswingTime);
+      this.swing = this.top * (1 - k * k);
+      if (k >= 1) this.strike();
+    }
+    if (f.is(`flight`, `rolling`, `settle`)) this.ballStep(dt);
+    // the flyover's camera runs on this clock
+    if (f.state === `flyover`) this.fly.t += dt;
+  }
+
+  /** The preview at address: the idle full swing previews full power, a putt the strength
+   * that reaches the hole on a flat green. */
+  private updatePreview(): void {
+    const meter = this.meter;
+    this.preview!.update({
+      from: this.ballPos,
+      clubId: this.club.id,
+      lie: this.lie,
+      yaw: this.yaw,
+      meterState: meter.state,
+      power: meter.state === `idle` ? (this.putt ? this.putt.pin : 1) : meter.power,
+      time: this.time,
+    });
+  }
+
+  /** The ball in flight, rolling or settling. */
+  private ballStep(dt: number): void {
+    const f = this.flow,
+      ball = this.ball!;
+    this.followThrough(dt);
+    ball.step(dt);
+    if (f.is(`flight`, `rolling`)) {
+      this.recordT += dt;
+      this.recordSample();
+    }
+    const p = ball.position;
+    if (ball.phase === `roll` && (!this.lastPress || Math.hypot(p.x - this.lastPress.x, p.z - this.lastPress.z) > 0.3)) {
+      this.press(p.x, p.z, 0.3, 0.8, 0.9);
+      this.lastPress = { x: p.x, z: p.z };
+    }
+    const last = this.flightDots[this.flightDots.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) this.flightDots.push({ x: p.x, z: p.z });
+    const moving = f.is(`flight`, `rolling`);
+    if (moving && SHOT_OVER.has(ball.phase)) {
+      // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
+      if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.rules.gimmeRadius)) {
+        ball.holeOut();
+        this.stroke += 1;
+        this.emit({ type: `banner`, text: `Gimme`, seconds: 1.4 });
+        this.emit({ type: `cup` });
+      }
+      f.go(`settle`);
+      this.timer = 0;
+    } else if (moving) {
+      // in the air (or bouncing) or along the ground
+      const along = ball.phase === `roll`;
+      if (along !== (f.state === `rolling`)) f.go(along ? `rolling` : `flight`);
+    }
+    if (f.state === `settle`) {
+      this.timer += dt;
+      if (this.timer > FLOW.settleTime) this.endShot();
+    }
+  }
+}
