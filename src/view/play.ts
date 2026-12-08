@@ -72,7 +72,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     face: [3.2, 0.0, -0.1, 0.2, -0.25, -0.1],
     dtl: [-0.1, 0.25, 3.5, 0.2, -0.25, 0],
     side: [0.2, 0.0, -3.6, 0, -0.3, 0],
-    close: [1.15, 0.35, -0.3, 0, 0.3, 0],
+    close: [1.05, 0.42, -0.3, 0, 0.36, 0],
     far: [4.5, 1, 11, 0.2, -0.3, 0],
   };
   const camLocal = new THREE.Vector3(),

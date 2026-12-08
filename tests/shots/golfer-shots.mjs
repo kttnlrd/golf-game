@@ -2,7 +2,7 @@
 // driver, the top, impact, the finish, a far view, a close-up, walking, a putt's stroke and
 // picking the ball out of the cup. A manual, seeded run stepped through window.game, the
 // camera put on the golfer through <body data-golfercam> (src/view/play.ts).
-// node tests/shots/golfer-shots.mjs <out dir> [swing|putt|all]
+// node tests/shots/golfer-shots.mjs <out dir> [swing|putt|lod|all] (IMPACT_VIEW=dtl: impact from behind)
 // Opens dist-single/index.html (npm run build:single first) in Chrome via page-shot.sh --which,
 // software WebGL.
 import { chromium } from '@playwright/test';
@@ -92,7 +92,6 @@ if (which === 'all' || which === 'swing') {
   await step(page, 200);
   await shot(page, 'address-driver-dtl', 'dtl');
   await shot(page, 'address-driver-face', 'face');
-  await shot(page, 'close-up', 'close');
   await shot(page, 'distance', 'far');
   await swingTo(page, 0.99, () => shot(page, 'top-dtl', 'dtl').then(() => shot(page, 'top-face', 'face')));
   // impact: the step the ball is struck (the camera already set)
@@ -104,6 +103,10 @@ if (which === 'all' || which === 'swing') {
   await step(page, 30);
   await shot(page, 'finish-dtl', 'dtl');
   await shot(page, 'finish-face', 'face');
+  // standing, watching the ball: the close-up of the face and clothes
+  await step(page, 150);
+  await shot(page, 'watching-ball', 'face');
+  await shot(page, 'close-up', 'close');
   await until(page, `s.state === 'walk'`, 3000);
   await step(page, 50);
   await shot(page, 'walking', 'side');
@@ -138,6 +141,17 @@ if (which === 'all' || which === 'putt') {
     await shot(page, 'picking-up-ball-2', 'face');
   }
   log.push(`putt errors: ${JSON.stringify(errors)}`);
+  await page.close();
+}
+if (which === 'all' || which === 'lod') {
+  // Low quality: the light mesh (LOD1)
+  const { page, errors } = await open('quality=low');
+  await until(page, `s.state === 'flyover'`, 600);
+  await page.evaluate(() => window.game.press('Space'));
+  await until(page, `s.state === 'address'`, 600);
+  await step(page, 272);
+  await shot(page, 'lod1-address-face', 'face');
+  log.push(`lod errors: ${JSON.stringify(errors)}`);
   await page.close();
 }
 await browser.close();
