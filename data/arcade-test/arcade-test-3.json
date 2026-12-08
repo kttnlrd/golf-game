@@ -29,7 +29,7 @@
       "id": "gust-1",
       "type": "gust_zone",
       "x": 4,
-      "z": -150,
+      "z": -140,
       "params": { "radius": 16, "strength": 9, "period": 8 }
     }
   ]

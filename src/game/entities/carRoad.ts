@@ -224,9 +224,13 @@ export const carRoad: EntityBehaviour<CarRoadState> = {
       ball.position.z += nz * push;
       ball.position.y = Math.max(ball.position.y, ctx.heightAt(ball.position.x, ball.position.z) + R_BALL);
       if (into < 0) {
-        const j = -(1 + C.sideRestitution) * into;
-        v.x = rx + j * nx + pose.vx;
-        v.z = rz + j * nz + pose.vz;
+        // the speed into the face comes back at sideRestitution; the car's paint drags the
+        // rest (relative to the car) down to sideKeep
+        const j = -(1 + C.sideRestitution) * into,
+          tx = (rx - into * nx) * C.sideKeep,
+          tz = (rz - into * nz) * C.sideKeep;
+        v.x = tx + (into + j) * nx + pose.vx;
+        v.z = tz + (into + j) * nz + pose.vz;
         v.y += C.sidePop * j;
         if (v.y > 0.3) ball.phase = 'flight';
       }

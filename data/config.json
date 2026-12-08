@@ -499,18 +499,18 @@
       "trampoline": { "radius": 1.4, "height": 0.3, "restitution": 1.08, "minLaunch": 11, "rollLaunch": 7, "keep": 0.92, "cooldown": 0.25 },
       "sprinkler": { "radius": 7, "strength": 7, "period": 6, "onTime": 3.5, "spin": 1.1, "spread": 0.3, "maxHeight": 1.5 },
       "car_road": { "speed": 7, "cars": 2, "halfLength": 2.1, "halfWidth": 0.95, "height": 1.45, "accel": 4, "brake": 12, "stopDistance": 5, "clearance": 1.2,
-        "roofRestitution": 0.35, "roofKeep": 0.85, "sideRestitution": 0.6, "sidePop": 0.25, "carrySpeed": 1.2, "carryMax": 4, "releaseUp": 2.5, "edgeFade": 4 },
+        "roofRestitution": 0.35, "roofKeep": 0.85, "sideRestitution": 0.6, "sideKeep": 0.5, "sidePop": 0.25, "carrySpeed": 1.2, "carryMax": 4, "releaseUp": 2.5, "edgeFade": 4 },
       "gust_zone": { "radius": 12, "strength": 12, "period": 9, "duration": 3, "warn": 1.2, "edge": 0.3 }
     },
     "greens": {
       "cupFlatStart": 0.6,
       "cupFlatEnd": 1.8,
       "waves": { "amp": 0.07, "wavelength": 7, "speed": 1.4 },
-      "molehills": { "amp": 0.09, "spacing": 2.6, "radius": 1, "period": 3.2 },
+      "molehills": { "amp": 0.09, "spacing": 2.8, "radius": 1.2, "period": 3.2 },
       "tilt": { "slope": 0.025, "seconds": 1.6 },
       "turntable": { "amp": 0.06, "ridges": 3, "rpm": 2.2, "innerRadius": 1.8, "outerRadius": 3.5 },
       "ice": { "rollDecelScale": 0.22, "muScale": 0.3 },
-      "meshStep": 0.25,
+      "meshStep": 0.2,
       "previewRefresh": 0.25,
       "bannerSeconds": 4
     }
