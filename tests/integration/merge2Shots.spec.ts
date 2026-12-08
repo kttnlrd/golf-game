@@ -10,7 +10,14 @@ import { openManual, press, state, step, stepUntil } from './helpers/hook';
 const OUT = 'production/qa/evidence/merge-2';
 test.skip(!process.env.SHOTS, 'evidence screenshots: SHOTS=1');
 mkdirSync(OUT, { recursive: true });
-const shot = (page: Page, name: string) => page.screenshot({ path: `${OUT}/${name}.png` });
+/** Draws `frames` frames one step apart first: the view's blends and banners run on drawn
+ * frames, and the checks step undrawn to get there. */
+const shot = async (page: Page, name: string, frames = 60) => {
+  await page.evaluate(n => {
+    for (let i = 0; i < n; i++) window.game!.step(1);
+  }, frames);
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+};
 
 /** The realistic golfer is in (not loading, not the fallback). */
 async function realistic(page: Page): Promise<void> {
@@ -80,7 +87,7 @@ test('merge-2: the title card', async ({ page }) => {
   const errors = await openManual(page, 'mode=arcade&seed=3');
   await realistic(page);
   await step(page, 30);
-  await shot(page, 'title-card');
+  await shot(page, 'title-card', 1);
   expect(errors).toEqual([]);
 });
 
@@ -99,14 +106,14 @@ test('merge-2: roaming, a pickup, the goose fight (the realistic golfer)', async
     g.hold('KeyD', true);
     g.step(20, false);
     g.hold('KeyD', false);
-    g.step(30, false);
+    g.step(18, false);
   });
   await shot(page, 'roam-realistic-golfer');
   await page.evaluate(() => window.game!.hold('KeyW', false));
   // the fight with a goose: an attack coming through
   const r = await run(page, `s.state === 'combat' && s.combat && s.combat.attack && s.combat.attack.t > 0.08 && s.entities.some(e => e.bodies && e.bodies.some(b => b.kind === 'goose' && !b.defeated && Math.hypot(b.x - s.golfer.x, b.z - s.golfer.z) < 4))`, { max: 6000 });
   expect(r.s.state).toBe('combat');
-  await shot(page, 'combat-goose');
+  await shot(page, 'combat-goose', 12);
   expect(errors).toEqual([]);
 });
 
@@ -126,9 +133,8 @@ test('merge-2: a pickup collected, a boom ball blast', async ({ page }) => {
     let n = 0;
     for (; n < 1200 && st().ball?.phase !== 'flight'; n++) g.step(1, false);
     for (; n < 1800 && st().ball?.phase === 'flight'; n++) g.step(1, false);
-    g.step(6);
   });
-  await shot(page, 'boom-ball-blast');
+  await shot(page, 'boom-ball-blast', 6);
   // the roam: walk to the nearest pickup by the keys (turn with A/D, W ahead), the stoop
   await stepUntil(page, ['roam', 'address'], 3600);
   const got = await page.evaluate(() => {
@@ -152,7 +158,6 @@ test('merge-2: a pickup collected, a boom ball blast', async ({ page }) => {
       const left = (s.entities ?? []).filter((e: any) => e.type === 'pickup' && !e.taken);
       if (p && !left.some((e: any) => e.id === p.id)) {
         set([]);
-        g.step(14);
         return true;
       }
       p = left.sort((a: any, b: any) => Math.hypot(a.x - s.roam.x, a.z - s.roam.z) - Math.hypot(b.x - s.roam.x, b.z - s.roam.z))[0];
@@ -169,7 +174,7 @@ test('merge-2: a pickup collected, a boom ball blast', async ({ page }) => {
     g.step(1);
     return false;
   });
-  await shot(page, 'pickup-collected');
+  await shot(page, 'pickup-collected', 12);
   expect(got).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -180,8 +185,40 @@ test('merge-2: the groundskeeper mowing a Badlands boss hole', async ({ page }) 
   await realistic(page);
   await press(page, 'Enter');
   await stepUntil(page, ['flyover', 'address']);
-  await run(page, `s.mowed > 60 && s.state === 'roam'`, { short: 0.45, max: 9000 });
-  await step(page, 20);
-  await shot(page, 'groundskeeper');
+  // on along the hole until a stroke leaves the golfer within 60 m of the mower; then he turns
+  // to it and walks toward it (W, steering with A/D), drawn as he goes
+  const r = await run(
+    page,
+    `s.state === 'roam' && !s.roam.auto && s.mowed > 60 && s.entities.some(e => e.bodies && e.bodies.some(b => b.kind === 'groundskeeper' && Math.hypot(b.x - s.roam.x, b.z - s.roam.z) < 60))`,
+    { short: 0.45, max: 12000 },
+  );
+  expect(r.s.state).toBe('roam');
+  await page.evaluate(() => {
+    const g = window.game!,
+      st = () => g.state() as any,
+      down = new Set<string>(),
+      set = (want: string[]) => {
+        for (const k of ['KeyW', 'KeyA', 'KeyD']) {
+          const on = want.includes(k);
+          if (on !== down.has(k)) {
+            g.hold(k, on);
+            if (on) down.add(k);
+            else down.delete(k);
+          }
+        }
+      };
+    for (let i = 0; i < 240; i++) {
+      const s = st(),
+        m = s.entities.flatMap((e: any) => e.bodies ?? []).find((b: any) => b.kind === 'groundskeeper');
+      if (s.state !== 'roam' || !m || Math.hypot(m.x - s.roam.x, m.z - s.roam.z) < 22) break;
+      let rel = Math.atan2(m.x - s.roam.x, -(m.z - s.roam.z)) - s.roam.camYaw;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      const turn = Math.abs(rel) < 0.05 ? [] : rel > 0 ? ['KeyD'] : ['KeyA'];
+      set(Math.abs(rel) < 0.5 ? ['KeyW', ...turn] : turn);
+      g.step(1);
+    }
+    set([]);
+  });
+  await shot(page, 'groundskeeper', 20);
   expect(errors).toEqual([]);
 });

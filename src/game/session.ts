@@ -1780,7 +1780,7 @@ export class Session {
     const r = this.roam;
     if (r && this.flow.state === `combat`) {
       r.vx = r.vz = 0;
-      r.heading = this.golfer.heading;
+      r.heading = r.camYaw = this.golfer.heading;
       this.flow.go(`roam`);
       return;
     }

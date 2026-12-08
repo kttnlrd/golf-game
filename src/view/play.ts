@@ -199,7 +199,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     const r = session.roam,
       g = session.golfer;
     if (session.state === `roam` && r) rig.setWalk(walkAt.set(r.x, session.groundAt(r.x, r.z), r.z), r.camYaw);
-    else if (session.state === `combat`) rig.setWalk(walkAt.set(g.x, session.groundAt(g.x, g.z), g.z), r ? r.camYaw : g.heading);
+    else if (session.state === `combat`) rig.setWalk(walkAt.set(g.x, session.groundAt(g.x, g.z), g.z), g.heading);
     if (model) {
       model.setLod(currentQuality().golferLod);
       model.update(dt, golferFrame());
