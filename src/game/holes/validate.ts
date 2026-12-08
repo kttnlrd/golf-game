@@ -446,8 +446,8 @@ export function validateHole(hole: Hole, course: Course = buildCourse(hole)): Ho
   }
   for (const p of sampleLine(hole.fairway.points, 10)) {
     const k = slope(p.x, p.z, 3);
-    // (a pond's bank and a bunker's dip are their own business)
-    if (k > V.fairwaySlopeMax && course.surfaceAt(p.x, p.z) === 'fairway' && !(hole.water && ellipseDist(hole.water, p.x, p.z) < 2.6) && !hole.bunkers.some(b => ellipseDist(b, p.x, p.z) < 1.6)) {
+    // (a pond's bank, a bunker's dip and the green's apron are their own business)
+    if (k > V.fairwaySlopeMax && course.surfaceAt(p.x, p.z) === 'fairway' && ellipseDist(green, p.x, p.z) > 1.8 && !(hole.water && ellipseDist(hole.water, p.x, p.z) < 2.6) && !hole.bunkers.some(b => ellipseDist(b, p.x, p.z) < 1.6)) {
       add('slopes', `the fairway slopes ${(k * 100).toFixed(0)} % on its centre line (at most ${(V.fairwaySlopeMax * 100).toFixed(0)} %)`, '$.fairway.points', p);
       break;
     }

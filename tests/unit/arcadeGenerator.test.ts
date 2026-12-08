@@ -131,7 +131,7 @@ describe('par mix', () => {
 
   it('every template turns up', () => {
     const seen = new Set(runs.flatMap(r => r.holes.map(h => h.params?.template)));
-    expect([...seen].sort()).toEqual(['doglegL', 'doglegR', 'sbend', 'straight']);
+    expect([...seen].sort()).toEqual(['doglegL', 'doglegR', 'double', 'hockeyL', 'hockeyR', 'sbend', 'straight']);
   });
 });
 

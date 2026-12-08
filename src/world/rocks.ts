@@ -43,7 +43,8 @@ export function createRocks(course: Course): THREE.InstancedMesh | null {
     const a = r.placed ? 0.95 + 0.15 * rng() : 0.9 + 0.4 * rng(),
       b = r.placed ? 0.95 + 0.15 * rng() : 0.9 + 0.4 * rng();
     at.set(r.x, r.y - r.r * 0.15, r.z);
-    scale.set(r.r * a, r.r * (r.placed ? 1.05 : 1), r.r * b);
+    // a placed boulder half as tall again (its collision sphere sits higher: course.ts ROCK_SINK)
+    scale.set(r.r * a, r.r * (r.placed ? 1.5 : 1), r.r * b);
     mesh.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, r.rot), scale));
   });
   mesh.castShadow = true;

@@ -14,9 +14,13 @@ const DEAD = CONFIG.arcade.generator.deadTree;
 /** The water level of a hole with no pond: far below any ground. */
 export const NO_WATER_Y = -1000;
 
-/** A rock's collision sphere: its centre sits this share of its radius below the ground, so
- * about half of it shows (the drawn rock's top is about 0.47 r up). */
-export const ROCK_SINK = 0.53;
+/** A rock's collision sphere: its centre sits this share of its radius below the ground. A
+ * scattered rock is a squat lump (its top about 0.47 r up); a placed boulder stands taller
+ * (drawn half as tall again, its top about 0.75 r up). */
+/** The pond's terrace on a sloping hole: level inside this (ellipse) distance, the ramp's own beyond. */
+const TERRACE = [1.3, 6] as const;
+
+export const ROCK_SINK = { scatter: 0.53, placed: 0.25 };
 
 /**
  * The height a hole's `elevation` adds at (x, z), or null for a hole without one (every original
@@ -32,13 +36,20 @@ export function elevationFn(hole: Hole, E: Elevation | undefined = hole.elevatio
     ramp = tee !== 0 || green !== 0,
     g = hole.green,
     t0 = hole.teeBox,
-    mounds = (E.mounds ?? []).map(m => ({ h: m.h, dist: ellipseDistFn(m), flat: Math.min(0.9, Math.max(0, m.flat ?? 0)) }));
+    mounds = (E.mounds ?? []).map(m => ({ h: m.h, dist: ellipseDistFn(m), flat: Math.min(0.9, Math.max(0, m.flat ?? 0)) })),
+    rampAt = (x: number, z: number): number => {
+      const dT = Math.hypot(x - t0.x, z - t0.z),
+        dG = Math.hypot(x - g.x, z - g.z);
+      return tee + (green - tee) * smoothstep(0.1, 0.9, dT / (dT + dG + 1e-9));
+    },
+    // a pond sits on a terrace: the ramp holds the pond's own height round it (so the ground
+    // below a pond on a slope does not fall away under the water's bank)
+    pond = ramp && hole.water ? { dist: ellipseDistFn(hole.water), h: rampAt(hole.water.x, hole.water.z) } : null;
   return (x, z) => {
     let h = 0;
     if (ramp) {
-      const dT = Math.hypot(x - t0.x, z - t0.z),
-        dG = Math.hypot(x - g.x, z - g.z);
-      h += tee + (green - tee) * smoothstep(0.1, 0.9, dT / (dT + dG + 1e-9));
+      const r = rampAt(x, z);
+      h += pond ? lerp(pond.h, r, smoothstep(TERRACE[0], TERRACE[1], pond.dist(x, z))) : r;
     }
     for (const m of mounds) {
       const r = m.dist(x, z);
@@ -104,7 +115,12 @@ export function buildCourse(hole: Hole): Course {
     const waterD = waterDist(x, z),
       bank = waterY + T.bankHeight + T.bankRise * smoothstep(T.bankStart, T.bankEnd, waterD),
       k = (h - bank) / T.bankSoftness;
-    if (k < T.bankCutoff) h = bank + T.bankSoftness * Math.log1p(Math.exp(k));
+    // the pond's bank holds the ground up to it; on a hole shaped in height only round the pond
+    // (ground well away from it may lie lower: a pond above the hole's low end)
+    if (k < T.bankCutoff) {
+      const held = bank + T.bankSoftness * Math.log1p(Math.exp(k));
+      h = elev ? lerp(held, h, smoothstep(T.bankEnd, T.bankEnd + 4, waterD)) : held;
+    }
     h = lerp(h, waterY - T.bedDepth, 1 - smoothstep(T.bedStart, T.bedEnd, waterD));
     const w = greenWeight(x, z, greenD, waterD);
     if (w > 0) {
@@ -246,12 +262,19 @@ export function buildCourse(hole: Hole): Course {
     }
   }
 
+  // the woods give way round the hole's boulders
+  if (hole.rocks?.length) {
+    const kept = trees.filter(t => !hole.rocks!.some(r => Math.hypot(t.x - r.x, t.z - r.z) < r.r + 1.5));
+    trees.length = 0;
+    trees.push(...kept);
+  }
+
   // rocks: the hole's boulders, then the style's scatter (the Badlands), off the corridor, the
   // green, the pond, the bunkers and the trees
   const rocks: Rock[] = [],
     addRock = (x: number, z: number, r: number, placed: boolean, rot: number): void => {
       const y = heightAt(x, z);
-      rocks.push({ x, y, z, r, cy: y - ROCK_SINK * r, placed, rot });
+      rocks.push({ x, y, z, r, cy: y - (placed ? ROCK_SINK.placed : ROCK_SINK.scatter) * r, placed, rot });
     };
   for (const r of hole.rocks ?? []) addRock(r.x, r.z, r.r, true, (Math.abs(Math.sin(r.x * 3.17 + r.z * 7.91)) * 9973) % (Math.PI * 2));
   {

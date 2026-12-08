@@ -144,7 +144,18 @@ export class CameraRig {
     // the putting view stands off to the right of the line, away from the golfer
     const side = putt ? C.puttSide : 0;
     this.tPos.set(b.x - dx * back - dz * side, b.y + up, b.z - dz * back + dx * side);
-    this.tLook.set(b.x + dx * ahead, b.y + (putt ? 0 : C.addressLookUp), b.z + dz * ahead);
+    this.tLook.set(b.x + dx * ahead, b.y + (putt ? 0 : C.addressLookUp + this.addressTilt(b, dx, dz) * ahead), b.z + dz * ahead);
+  }
+
+  /** At address on a slope: how far the view tips toward the ground the shot is going to (the
+   * rise or fall per metre to camera.tiltReach ahead, or the pin if nearer; nothing under
+   * tiltDeadband, at most tiltMax), so a tee high above the green looks down on it. */
+  addressTilt(b: XYZ, dx: number, dz: number): number {
+    const pin = this.course.hole.pin,
+      far = Math.max(20, Math.min(C.tiltReach, Math.hypot(pin.x - b.x, pin.z - b.z))),
+      t = (this.course.heightAt(b.x + dx * far, b.z + dz * far) - b.y) / far,
+      k = Math.max(0, Math.abs(t) - C.tiltDeadband);
+    return Math.sign(t) * Math.min(C.tiltMax, k) * C.tiltShare;
   }
 
   /**
