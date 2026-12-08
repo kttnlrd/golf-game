@@ -9,6 +9,8 @@ import { BallSim, type BallEvent, type BallEventData } from './ball';
 import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub, type Club } from './clubs';
 import { buildCourse } from './course';
 import { playRules, type Difficulty, type PlayRules } from './difficulty';
+import { HazardField } from './entities/field';
+import type { EntityEvent, GolferBody, WearCause } from './entities/types';
 import { Flow, type FlowState } from './flow';
 import { HOLES } from './holes';
 import { bearing, ellipseEdgeDistance, yawDir } from './math';
@@ -45,7 +47,9 @@ export type SessionEvent =
   /** A club change at the ball. */
   | { type: 'club' }
   /** A new hole's course: its world has to be built, then worldReady(). */
-  | { type: 'course' };
+  | { type: 'course' }
+  /** Arcade: a hazard's moment (a blast, a bounce, a gust): its sound and particles. */
+  | { type: 'hazard'; event: EntityEvent };
 
 /** A recorded ball position, for the replay. */
 export interface Sample extends XYZ {
@@ -82,6 +86,8 @@ export interface Replay {
 export interface RandomSource {
   wind(): Rng;
   ball?: () => number;
+  /** Arcade: the hazards' stream (default: one seeded from each hole's seed). */
+  entities?: () => Rng;
 }
 
 export interface SessionOptions {
@@ -172,6 +178,10 @@ export class Session {
   time = 0;
   /** The hole was given up at the maximum score (double par): the card follows, no replay. */
   pickedUp = false;
+  /** Arcade: the hole's hazards and silly green (null in Casual and Real). */
+  arcade: HazardField | null = null;
+  /** Arcade: club wear from a hazard (RunState's wear(); the run branch sets it). */
+  wear: ((cause: WearCause) => void) | null = null;
 
   private readonly listeners: ((e: SessionEvent) => void)[] = [];
   private readonly random: RandomSource;
@@ -181,6 +191,9 @@ export class Session {
   private resumeWith: RoundState | null = null;
   /** The unplayable options worked out for the ball where it lies (key: where, and the stroke). */
   private relief: { key: string; options: UnplayableRelief[] } | null = null;
+  /** Arcade: the hazards were stepped this update; when the putt preview was last run afresh. */
+  private arcadeStepped = false;
+  private previewAt = -Infinity;
 
   constructor(opts: SessionOptions) {
     this.holes = opts.holes ?? HOLES;
@@ -213,6 +226,10 @@ export class Session {
   /** The ball where it is shown: the recording's during the replay. */
   get shownBall(): XYZ {
     return this.flow.state === `replay` && this.replay ? this.replay.pos : this.ballPos;
+  }
+  /** The ground's height where the golfer and the ball are drawn (a silly green's now). */
+  groundAt(x: number, z: number): number {
+    return this.arcade ? this.arcade.heightAt(x, z) : this.course.heightAt(x, z);
   }
   distToPin(): number {
     const p = this.ballPos;
@@ -467,15 +484,21 @@ export class Session {
     this.resumeWith = null;
     // a saved round: its wind (the roll above still drawn, so the seed's streams stay in step)
     if (resume) this.wind = { ...resume.wind };
+    // Arcade: the hole's hazards and silly green, on the session's seeded stream
+    const arcade = (this.arcade =
+      rules.difficulty === `arcade`
+        ? new HazardField(course, { rng: this.random.entities?.(), emit: event => this.emit({ type: `hazard`, event }), wear: cause => this.wear?.(cause) })
+        : null);
+    const surfaces = arcade ? arcade.surfaces(rules.surfaces) : rules.surfaces;
     const ball = new BallSim({
-      heightAt: course.heightAt,
+      heightAt: arcade ? arcade.heightAt : course.heightAt,
       surfaceAt: course.surfaceAt,
       cup: { x: hole.pin.x, z: hole.pin.z, radius: rules.cup.radius, captureSpeed: rules.cup.captureSpeed },
       wind: this.wind,
       obstacles: course.trees,
       waterY: course.waterY,
       waterAt: course.waterAt,
-      surfaces: rules.surfaces,
+      surfaces,
       random: this.random.ball,
       // the flagstick stays in (R 13.2) and the bunkers have lips
       flagstick: true,
@@ -494,8 +517,18 @@ export class Session {
       ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
     }
     this.preview = new PreviewController(
-      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
-      course.heightAt,
+      createPreview(course, this.wind, {
+        cup: rules.cup,
+        lies: rules.lies,
+        surfaces,
+        flagstick: true,
+        bunkerLips: course.bunkerLips ?? [],
+        puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)),
+        // a moving green: simulated from the strike (a downswing from now) on the moving height
+        timed: arcade?.timedGreen ? { heightAtTime: arcade.heightAtTime, start: () => arcade.t + FLOW.downswingTime } : undefined,
+      }),
+      // the dots ride the top of a moving green, so none sinks into it
+      arcade?.timedGreen ? (x, z) => course.heightAt(x, z) + arcade.green!.maxAmp * arcade.green!.mask(x, z) : course.heightAt,
       accuracySpread,
     );
     this.stroke = 1;
@@ -590,6 +623,8 @@ export class Session {
     this.shotHistory.push({ x: this.ballPos.x, z: this.ballPos.z });
     ball.launch(shot);
     this.emit({ type: `strike`, power, putter: this.putting });
+    // Arcade: the club coming through sets off a barrel within its reach
+    this.arcade?.strike(this.stance, ball);
     this.emit({ type: `unpress` });
     this.press(this.ballPos.x, this.ballPos.z, 0.5, 1.2, 0.6);
     this.lastPress = null;
@@ -628,6 +663,8 @@ export class Session {
   private endShot(): void {
     const ball = this.ball!,
       phase = ball.phase;
+    // Arcade: a tilting green tilts again after each putt
+    if (this.putting) this.arcade?.afterPutt();
     if (phase === `holed`) {
       // the score first: whoever hears the flow go to holed reads it on the card (the autosave)
       this.scores[this.holeIndex] = this.stroke;
@@ -698,7 +735,7 @@ export class Session {
       before = Math.floor(w.phase / Math.PI);
     w.phase += dt * Math.min((speed * Math.PI) / (2 * stride), FLOW.walkMaxCadence);
     if (Math.floor(w.phase / Math.PI) > before) this.emit({ type: `footstep`, surface: this.course.surfaceAt(x, z) });
-    w.at = { x, y: this.course.heightAt(x, z), z };
+    w.at = { x, y: this.groundAt(x, z), z };
     if (w.t >= w.dur) this.endWalk();
   }
 
@@ -768,6 +805,7 @@ export class Session {
     this.time += dt;
     const f = this.flow;
     if (!this.ball || f.state === `loading`) return;
+    this.arcadeStepped = false;
     if (f.state === `flyover` && this.fly.t >= this.fly.duration) f.go(`address`);
     if (f.is(`address`, `swing`)) {
       const meter = this.meter;
@@ -796,12 +834,27 @@ export class Session {
     if (f.is(`flight`, `rolling`, `settle`)) this.ballStep(dt);
     // the flyover's camera runs on this clock
     if (f.state === `flyover`) this.fly.t += dt;
+    // Arcade: the hazards and the green move on whatever the ball is doing
+    if (this.arcade && !this.arcadeStepped) this.arcade.advance(dt, this.ball, false, this.golferBody(), this.wind);
+  }
+
+  /** Arcade: where the golfer is for the hazards (walking, or standing at the ball). */
+  private golferBody(): GolferBody | null {
+    const reach = CONFIG.arcade.hazards.barrel.golferReach;
+    if (this.flow.state === `walk` && this.walk) return { x: this.walk.at.x, z: this.walk.at.z, reach };
+    if (this.flow.is(`address`, `swing`, `downswing`, `flight`, `rolling`, `settle`)) return { x: this.stance.x, z: this.stance.z, reach };
+    return null;
   }
 
   /** The preview at address: the idle full swing previews full power, a putt the strength
    * that reaches the hole on a flat green. */
   private updatePreview(): void {
     const meter = this.meter;
+    // a moving green: the runs go stale as it moves, so they are made afresh now and then
+    if (this.arcade?.timedGreen && this.time - this.previewAt >= CONFIG.arcade.greens.previewRefresh) {
+      this.previewAt = this.time;
+      this.preview!.refresh();
+    }
     this.preview!.update({
       from: this.ballPos,
       clubId: this.club.id,
@@ -818,7 +871,11 @@ export class Session {
     const f = this.flow,
       ball = this.ball!;
     this.followThrough(dt);
-    ball.step(dt);
+    if (this.arcade) {
+      // Arcade: the ball a substep at a time among the hazards
+      this.arcade.advance(dt, ball, f.is(`flight`, `rolling`), this.golferBody(), this.wind);
+      this.arcadeStepped = true;
+    } else ball.step(dt);
     if (f.is(`flight`, `rolling`)) {
       this.recordT += dt;
       this.recordSample();

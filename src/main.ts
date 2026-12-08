@@ -12,6 +12,7 @@ import { createLoop } from './app/loop';
 import { createSound } from './audio/sound';
 import { CONFIG } from './config';
 import { HOLES } from './game/holes';
+import { arcadeTestCourse } from './game/holes/arcadeTest';
 import { seededStreams } from './game/rng';
 import { Session, clockRandom } from './game/session';
 import { manual, params, seeded, seedFrom } from './hook';
@@ -26,14 +27,19 @@ import { createWorld } from './view/world';
 // Seeded (?seed= or ?manual=1): every random draw comes from the seed, a stream per use;
 // otherwise the wind comes from the time of day and the canopy from Math.random, as always.
 const streams = seeded ? seededStreams(seedFrom(1)) : null,
-  windRng = streams?.(`wind`);
+  windRng = streams?.(`wind`),
+  entityRng = streams?.(`entities`),
+  // ?mode=arcade: Arcade (the hazards and silly greens); ?hole=test<n> its test holes
+  arcade = params.get(`mode`) === `arcade`,
+  testCourse = arcade ? arcadeTestCourse(params.get(`hole`), params.get(`green`)) : null;
 const session = new Session({
-  difficulty: storedDifficulty(),
+  difficulty: arcade ? `arcade` : storedDifficulty(),
+  holes: testCourse?.holes,
   /** ?hole=<n> (checks and screenshots): the round starts at hole n. */
-  firstHole: Math.min(HOLES.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1,
+  firstHole: testCourse ? testCourse.first : Math.min(HOLES.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1,
   /** ?putt=<metres>: each hole starts on the green that far from the pin, short and left. */
   testPutt: Number(params.get(`putt`)) || 0,
-  random: streams && windRng ? { wind: () => windRng, ball: streams(`ball`) } : clockRandom,
+  random: streams && windRng ? { wind: () => windRng, ball: streams(`ball`), entities: () => entityRng! } : clockRandom,
   // an illegal flow transition stops the dev server; the built game reports it and goes on
   strict: import.meta.env.DEV,
 });

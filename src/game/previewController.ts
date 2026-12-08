@@ -66,6 +66,13 @@ export class PreviewController {
     private tune: PreviewTuning = CONFIG.preview,
   ) {}
 
+  /** Forget every run (a moving green: the runs went stale) and what was shown. */
+  refresh(): void {
+    this.cache.clear();
+    this.spreadKey = NaN;
+    this.invalidate();
+  }
+
   /** Forget what was shown, so the next update draws afresh (the cache is kept). */
   invalidate(): void {
     this.shownMain = null;
