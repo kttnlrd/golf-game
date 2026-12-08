@@ -567,7 +567,7 @@ export class Session {
       ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
     }
     this.preview = new PreviewController(
-      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
+      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)), adjust: this.run ? l => this.previewLaunch(l) : undefined }),
       course.heightAt,
       accuracySpread,
     );
@@ -928,6 +928,13 @@ export class Session {
     const cause: WearCause = this.lie === `bunker` ? `bunker` : this.shotMishit ? `mishit` : `swing`;
     this.wearClub(cause, this.slot, { mishit: this.shotMishit });
     return adjustLaunch(launch, st, putter);
+  }
+
+  /** The preview's launch as the club in hand's stats change it (Arcade). */
+  private previewLaunch<L extends { speed: number; backspinRpm: number; sidespinRpm: number }>(launch: L): L {
+    const r = this.run,
+      c = r?.bag[this.slot];
+    return c ? adjustLaunch(launch, clubStats(r!, c), isPutter(c)) : launch;
   }
 
   /** Wears a club in the bag (default the one in hand) for a cause (design/arcade-contracts.md
