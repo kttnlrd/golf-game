@@ -12,6 +12,9 @@ import type { Surface, XZ } from '../game/types';
 import { createMixer, type BusName, type Mixer } from './mixer';
 
 const A = CONFIG.audio;
+/** Per-sound gains that level the recorded and synthesised versions (audio.level). */
+const REC = A.level.recorded,
+  SYN = A.level.synth;
 
 // Every recording, by file name; imported so the single-file build inlines them. The glob's
 // options must be plain string literals: Vite ignores template literals there.
@@ -242,14 +245,14 @@ export function createSound(opts: SoundOptions = {}): Sound {
       if (putter) {
         // the putter: a soft, short tap
         const v = A.putt * (0.4 + 0.6 * Math.min(1, power));
-        if (sample(`putter`, v * A.puttSample)) return;
-        tone(`triangle`, 1150, v * 0.6, 0.05);
-        burst(`highpass`, 2500, 0.7, v * 0.35, 0.03);
+        if (sample(`putter`, v * REC.putt)) return;
+        tone(`triangle`, 1150, v * SYN.putt * 0.6, 0.05);
+        burst(`highpass`, 2500, 0.7, v * SYN.putt * 0.35, 0.03);
         return;
       }
       // a club: a sharp click and a crack of noise, louder and brighter with power
       const p = Math.min(1.1, power),
-        v = A.strike * (0.3 + 0.7 * p);
+        v = A.strike * SYN.strike * (0.3 + 0.7 * p);
       burst(`bandpass`, 2200 + 1400 * p, 1.2, v, 0.09);
       tone(`sine`, 1500 + 500 * p, v * 0.5, 0.06, 0, 700);
       burst(`lowpass`, 500, 0.7, v * 0.4, 0.05);
@@ -258,46 +261,49 @@ export function createSound(opts: SoundOptions = {}): Sound {
       const v = A.land * Math.min(1, speed / A.landFullSpeed);
       if (v < 0.01) return;
       // sand stays synthesised (the pack has no sand); grass and green are recorded
-      if (surface === `green` && sample(`green`, v * A.greenSample)) return;
-      if (surface !== `bunker` && surface !== `green` && sample(`grass`, v * A.grassSample)) return;
-      if (surface === `bunker`) burst(`bandpass`, 1700, 0.6, v * 0.9, 0.22, 0, 900);
-      else if (surface === `green`) burst(`lowpass`, 900, 0.8, v * 0.7, 0.07);
-      else if (surface === `rough`) burst(`lowpass`, 600, 0.7, v * 0.8, 0.14);
-      else burst(`lowpass`, 750, 0.8, v, 0.1); // tee, fairway
+      if (surface === `green` && sample(`green`, v * REC.green)) return;
+      if (surface !== `bunker` && surface !== `green` && sample(`grass`, v * REC.grass)) return;
+      if (surface === `bunker`) burst(`bandpass`, 1700, 0.6, v * SYN.landBunker, 0.22, 0, 900);
+      else if (surface === `green`) burst(`lowpass`, 900, 0.8, v * SYN.landGreen, 0.07);
+      else if (surface === `rough`) burst(`lowpass`, 600, 0.7, v * SYN.landRough, 0.14);
+      else burst(`lowpass`, 750, 0.8, v * SYN.landFairway, 0.1); // tee, fairway
     },
     footstep(surface) {
       // a soft scuff: the green and fairway quieter than the rough
       const v = A.footstep * (surface === `rough` ? 1 : 0.7);
-      if (sample(`step`, v * A.stepSample)) return;
-      burst(`lowpass`, 420 + rnd() * 120, 0.8, v, 0.09);
+      if (sample(`step`, v * REC.step)) return;
+      burst(`lowpass`, 420 + rnd() * 120, 0.8, v * SYN.step, 0.09);
     },
     tree(part, speed) {
       const k = bySpeed(speed, A.treeFullSpeed);
-      if (sample(k > A.treeMediumAt ? `woodMedium` : `woodLight`, A.tree * k * (part === `canopy` ? A.canopyKnock : 1))) {
-        if (part === `canopy`) burst(`bandpass`, 3000, 1, A.tree * 0.5 * k, 0.2, 0.02, 1500); // the leaves
+      if (sample(k > A.treeMediumAt ? `woodMedium` : `woodLight`, A.tree * REC.wood * k * (part === `canopy` ? A.canopyKnock : 1))) {
+        if (part === `canopy`) burst(`bandpass`, 3000, 1, A.tree * SYN.leaves * k, 0.2, 0.02, 1500); // the leaves
         return;
       }
-      tone(`triangle`, 320 + rnd() * 80, A.tree, 0.09);
-      tone(`triangle`, 540 + rnd() * 80, A.tree * 0.6, 0.07);
-      burst(`bandpass`, 3000, 1, A.tree * 0.5, 0.2, 0.02, 1500);
+      const v = A.tree * SYN.tree;
+      tone(`triangle`, 320 + rnd() * 80, v, 0.09);
+      tone(`triangle`, 540 + rnd() * 80, v * 0.6, 0.07);
+      burst(`bandpass`, 3000, 1, v * 0.5, 0.2, 0.02, 1500);
     },
     cup() {
       // the ball drops into the tin cup and rattles against its side
-      if (sample(`tin`, A.cup * A.cupSample)) {
-        sample(`metal`, A.cup * A.cupSample * 0.5, 1.1);
+      if (sample(`tin`, A.cup * REC.tin)) {
+        sample(`metal`, A.cup * REC.tin * 0.5, 1.1);
         return;
       }
       // the ball rattles into the cup
-      [0, 0.07, 0.15, 0.26].forEach((at, i) => tone(`triangle`, 1900 - i * 260, A.cup * (1 - i * 0.18), 0.06, at));
-      burst(`lowpass`, 400, 0.7, A.cup * 0.5, 0.12, 0.3);
+      const v = A.cup * SYN.cup;
+      [0, 0.07, 0.15, 0.26].forEach((at, i) => tone(`triangle`, 1900 - i * 260, v * (1 - i * 0.18), 0.06, at));
+      burst(`lowpass`, 400, 0.7, v * 0.5, 0.12, 0.3);
     },
     lipout(speed) {
-      if (!sample(`metal`, A.cup * A.cupSample * bySpeed(speed, A.landFullSpeed / 4, 0.3)))
-        tone(`triangle`, 1700, A.cup * 0.5, 0.06);
+      const k = bySpeed(speed, A.landFullSpeed / 4, 0.3);
+      if (!sample(`metal`, A.cup * REC.lipout * k)) tone(`triangle`, 1700, A.cup * SYN.lipout * k, 0.06);
     },
     splash() {
-      burst(`lowpass`, 3200, 0.7, A.splash, 0.6, 0, 350);
-      for (let i = 0; i < 5; i++) tone(`sine`, 380 + rnd() * 300, A.splash * 0.2, 0.08, 0.15 + i * 0.09 + rnd() * 0.05, 900);
+      const v = A.splash * SYN.splash;
+      burst(`lowpass`, 3200, 0.7, v, 0.6, 0, 350);
+      for (let i = 0; i < 5; i++) tone(`sine`, 380 + rnd() * 300, v * 0.2, 0.08, 0.15 + i * 0.09 + rnd() * 0.05, 900);
     },
     update(wind) {
       if (!ac || !windGain) return;

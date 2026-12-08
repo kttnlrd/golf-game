@@ -301,14 +301,13 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `grass.coverageCell`: metres per cell of the coarse map of where grass grows (green, sand and water grow none), which tiles are checked against.
 
 ## audio
-The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter tap) are recordings from Kenney Impact Sounds (assets/sounds/); the club strike, splash, wind and birds are synthesised (src/audio/sound.ts). Each impact's synthesised version stays as the stand-in until its recording is decoded. These are their loudness (0 to 1, before `master`).
-- `audio.master`: the overall volume (mute sets it to 0).
+The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter tap) are recordings from Kenney Impact Sounds (assets/sounds/); the club strike, splash, wind and birds are synthesised (src/audio/sound.ts). Each impact's synthesised version stays as the stand-in until its recording is decoded. Every sound goes through the mixer (src/audio/mixer.ts): the ball and club on the sfx bus, wind and birds on ambient, the settings clicks on ui; the three feed master, then a limiter. These are each sound's role volume (0 to 1); `audio.level` levels each version on top.
 - `audio.strike`: a club striking the ball at full power; it falls to 30% at no power.
 - `audio.putt`: the putter's tap at full strength.
 - `audio.land`: the ball landing or bouncing at `landFullSpeed` or more; quieter below.
 - `audio.tree`: the ball hitting a tree.
 - `audio.footstep`: a footstep walking to the ball (quieter off the rough).
-- `audio.cup`: the ball dropping into the cup.
+- `audio.cup`: the ball dropping into the cup (and a lip-out).
 - `audio.splash`: the ball going into the water.
 - `audio.wind`: the wind's hiss at full wind; a quarter of it in still air.
 - `audio.windCutoffHz`: the wind's low-pass filter frequency.
@@ -317,7 +316,17 @@ The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter
 - `audio.birdGapMin`, `audio.birdGapMax`: seconds between birds (random in between).
 - `audio.samplePitch`: each recording plays at a random pitch within this fraction either side (0.06 = ±6%), so repeats do not sound identical.
 - `audio.landFullSpeed`: m/s at which a landing (and, at a quarter of it, a lip-out) is at full volume.
-- `audio.grassSample`, `audio.greenSample`, `audio.stepSample`, `audio.puttSample`, `audio.cupSample`: each recording's gain against its sound's volume above, levelling the recordings with the synthesised sounds (they are recorded quieter than full scale).
 - `audio.treeFullSpeed`: m/s at which a tree hit is at full volume.
 - `audio.treeMediumAt`: above this fraction of full volume a tree hit uses the heavier wood knock (impactWood_medium), below it the light one.
 - `audio.canopyKnock`: a hit through the canopy knocks at this fraction of a trunk hit (with a synthesised leaf rustle).
+- `audio.level.recorded`, `audio.level.synth`: each sound's gain on top of its role volume, per version (recorded, synthesised), set from a measurement so the two versions of a sound sit within 3 dB, the strike loudest, the footsteps under the impacts and the ambience well under both. Measure again after changing a sound: `node tests/audio/measure.mjs` (each sound rendered offline through the mixer, five takes; peak and the loudest 400 ms, K-weighted, in LUFS). Levelled (December 2026), at full volume: strike -26 LUFS (peak -3 dBFS); landings, trees, cup, lip-out, splash, putt -31 to -34; footsteps -41 to -42; wind at full -47, a bird -47; a settings click -41. Before: tests/audio/levels-before.md; after: tests/audio/levels-after.md.
+- `audio.uiClick`: the settings panels' click.
+- `audio.bus`: each bus's level with its slider at 100% (master, sfx, ambient, ui): the player's volume multiplies it.
+- `audio.limiter`: the compressor on master, set as a limiter (threshold dB, knee dB, ratio, attack and release in seconds), so stacked sounds cannot clip.
+- `audio.panelLongPressMs`: holding the sound button this long (or a double click) opens the sound panel; a click still mutes.
+
+## input
+Gamepad (Gamepad API, standard mapping); the bindings themselves are in src/input/bindings.ts and the player's own are kept in localStorage.
+- `input.deadZone`: stick deflection under this is ignored; above it, the rest of the travel maps to 0 to 1.
+- `input.stickClubAt`, `input.stickClubRelease`: the left stick pushed up or down past `stickClubAt` changes club once; it must come back under `stickClubRelease` before it changes again.
+- `input.padAimCurve`: the aim speed is the stick's deflection (after the dead zone) to this power, so small pushes aim finely.
