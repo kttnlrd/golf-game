@@ -58,6 +58,8 @@ manual run; the save's `savedAt`/round dates are wall time (not in `state()`).
   ran again. Fixed: the flag is a time in localStorage (honoured within a minute), the spec
   seeds once per browser context. Then green on `studio` (48045553530) and on the tag
   (48046393069, 3 min 41 s; the round's hash the same).
+- Re-recorded at arcade-1: `state()` now carries `run` and the hazard snapshot, so the same
+  round (scores 5, 4, 5; 7,127 states) hashes to sha256 `dc885a9a30bc6592` (both runs).
 
 ## Notes
 
