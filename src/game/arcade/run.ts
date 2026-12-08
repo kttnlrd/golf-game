@@ -5,10 +5,10 @@
 // on the run, so the same seed and the same inputs give the same run. No browser in here.
 import { CONFIG } from '../../config';
 import { CLUB_BY_ID } from '../clubs';
-import { HOLES } from '../holes';
 import { seededStreams, type Rng } from '../rng';
 import type { Hole, Surface } from '../types';
 import { bagById, clubItem } from './items';
+import { courseForRun } from './runCourse';
 import { clubStats, runStats } from './modifiers';
 
 const RUN = CONFIG[`arcade.run`];
@@ -79,10 +79,14 @@ export interface RunState {
   rerolls: number;
   /** Random draws taken so far (the run's stream counter). */
   rolls: number;
+  /** A daily run: its UTC day (YYYY-MM-DD, runCourse.ts dailyKey), its seed that day's
+   * dailySeed; null for a random run. The meta keeps the best daily score per day. */
+  daily: string | null;
 }
 
-/** A fresh run: the bank, the starting bag at full durability, no coins. */
-export function createRun(seed: number, bagId = `standard`, unlocks: readonly string[] = []): RunState {
+/** A fresh run: the bank, the starting bag at full durability, no coins (daily: the UTC day
+ * of a daily run, whose seed is that day's). */
+export function createRun(seed: number, bagId = `standard`, unlocks: readonly string[] = [], daily: string | null = null): RunState {
   const bag = bagById(bagId);
   return {
     seed: seed >>> 0,
@@ -106,6 +110,7 @@ export function createRun(seed: number, bagId = `standard`, unlocks: readonly st
     offerKind: null,
     rerolls: 0,
     rolls: 0,
+    daily,
   };
 }
 
@@ -122,17 +127,34 @@ export function runRng(r: RunState, label: string): Rng {
 }
 
 // ---- Holes ----------------------------------------------------------------------------------
-/** The hole a run plays at its hole number. Until the generator lands: the three hand-made
- * holes as three acts (1-3, 1-3, 1-3), numbered 1 to 9. The generator replaces this. */
-export function holeForRun(r: Pick<RunState, 'seed' | 'holeNumber'>): Hole {
-  const src = HOLES[(r.holeNumber - 1) % HOLES.length];
-  return { ...src, number: r.holeNumber };
+/** The run's nine generated holes (game/arcade/runCourse.ts), kept for the last few seeds:
+ * a run asks for them at its start, on Continue run and on the title's facts, and generating
+ * nine takes tens of milliseconds. Generation is pure, so a kept hole is the same hole. */
+const courses = new Map<number, readonly Hole[]>();
+function course(seed: number): readonly Hole[] {
+  let c = courses.get(seed);
+  if (!c) {
+    c = courseForRun(seed);
+    courses.set(seed, c);
+    if (courses.size > 4) courses.delete(courses.keys().next().value!);
+  }
+  return c;
 }
 
-/** Every hole of a run, in order. */
-export function runHoles(r: Pick<RunState, 'seed'>): Hole[] {
-  return Array.from({ length: RUN.holes }, (_, i) => holeForRun({ seed: r.seed, holeNumber: i + 1 }));
+/** The hole a run plays at its hole number: the generator's hole for the run's seed
+ * (generatedHoleForRun(seed, n)); its act's style (meadow, links, badlands) and, on the third
+ * hole of each act, the boss marker (params.boss) come with it. */
+export function holeForRun(r: Pick<RunState, 'seed' | 'holeNumber'>): Hole {
+  return course(r.seed >>> 0)[Math.max(1, Math.min(RUN.holes, r.holeNumber)) - 1];
 }
+
+/** Every hole of a run, in order (a fresh array: the editor may swap one in place). */
+export function runHoles(r: Pick<RunState, 'seed'>): Hole[] {
+  return [...course(r.seed >>> 0)];
+}
+
+/** The run's hole at its hole number is a boss hole (the third of an act). */
+export const isBossHole = (h: Pick<Hole, 'params'>): boolean => h.params?.boss === true;
 
 /** The act's name (Meadow, Links, Badlands). */
 export const actName = (act: number): string => RUN.actNames[act] ?? `Act ${act + 1}`;

@@ -70,6 +70,11 @@ export interface RobustHost {
   resumeRound(r: RoundSave): boolean;
   /** The save store, once made (Arcade keeps its run and meta in the same save). */
   saveStore?(store: SaveStore): void;
+  /** Restart hole in an Arcade run (its saved run, the hole from the tee): 'done' in place,
+   * 'reload' (the page again, then continueRun), null outside a run. */
+  restartRunHole?(inPlace: boolean): 'done' | 'reload' | null;
+  /** Continue the saved Arcade run (after a Restart hole reload). */
+  continueRun?(): void;
 }
 
 /** The test and dev hook (window.__robust). */
@@ -112,6 +117,17 @@ export function installRobust(host: RobustHost): void {
    * place. A graphics context lost for good (or no saved round) needs the page again: then
    * the reload continues the round at once. */
   function restartHoleInPlace(): void {
+    // an Arcade run restarts from its own save (app/arcadeHost.ts)
+    const run = host.restartRunHole?.(context.state !== `failed`) ?? null;
+    if (run === `done`) {
+      errors.dismiss();
+      setPaused(`error`, false);
+      return;
+    }
+    if (run === `reload`) {
+      restartHoleAndReload(`run`);
+      return;
+    }
     const r = store.data.round,
       restarted = r ? fromTheTee(r, host.holes[r.hole].tee) : null;
     if (restarted) store.update(s => withRound(s, restarted));
@@ -125,13 +141,14 @@ export function installRobust(host: RobustHost): void {
     restartHoleAndReload();
   }
 
-  /** Reload into the last saved round, its hole from the tee (scores kept). */
-  function restartHoleAndReload(): void {
+  /** Reload into the last saved round, its hole from the tee (scores kept); `run`: the saved
+   * Arcade run instead. */
+  function restartHoleAndReload(what: 'round' | 'run' = `round`): void {
     try {
       // localStorage, not sessionStorage: a page reloaded after its graphics context was lost
       // for good can come back without the tab's session storage (seen on Linux Chromium);
       // the flag holds for a minute, so a tab closed before the reload does not continue later
-      localStorage.setItem(RB.autoContinueKey, String(Date.now()));
+      localStorage.setItem(RB.autoContinueKey, what === `run` ? `${Date.now()}:run` : String(Date.now()));
     } catch {
       // storage refused: the reload starts at the title
     }
@@ -321,10 +338,14 @@ export function installRobust(host: RobustHost): void {
   requestAnimationFrame(hideOffTitle);
   // after Restart hole: straight back into the saved round
   try {
-    const at = Number(localStorage.getItem(RB.autoContinueKey));
+    const flag = localStorage.getItem(RB.autoContinueKey) ?? ``,
+      at = Number(flag.split(`:`)[0]);
     if (at) {
       localStorage.removeItem(RB.autoContinueKey);
-      if (Date.now() - at < 60_000) tryContinue();
+      if (Date.now() - at < 60_000) {
+        if (flag.endsWith(`:run`)) host.continueRun?.();
+        else tryContinue();
+      }
     }
   } catch {
     // no storage: the Continue button is there

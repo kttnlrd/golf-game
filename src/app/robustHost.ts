@@ -8,7 +8,10 @@ import type { World } from '../view/world';
 import type { Loop } from './loop';
 import type { RobustHost } from './robust';
 
-export function robustHost(stage: Stage, session: Session, world: World, loop: Loop, manual: boolean, saveStore?: RobustHost['saveStore']): RobustHost {
+/** Arcade's side of the host (app/arcadeHost.ts): its save, Restart hole and Continue run. */
+export type ArcadeRobust = Pick<RobustHost, 'saveStore' | 'restartRunHole' | 'continueRun'>;
+
+export function robustHost(stage: Stage, session: Session, world: World, loop: Loop, manual: boolean, arcade: ArcadeRobust = {}): RobustHost {
   return {
     renderer: stage.renderer,
     scene: stage.scene,
@@ -21,7 +24,7 @@ export function robustHost(stage: Stage, session: Session, world: World, loop: L
     ready: () => session.ready,
     // an Arcade run saves itself (app/arcadeHost.ts): not as a round
     snapshot: () => (session.run ? null : session.roundState()),
-    saveStore,
+    ...arcade,
     setPaused: on => loop.setPaused(on),
     onState: fn => session.flow.on((to, from) => fn(to, from)),
     trees: () => world.trees ?? null,

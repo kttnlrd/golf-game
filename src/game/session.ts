@@ -36,6 +36,7 @@ import {
   finishHole,
   hasPutter,
   isPutter,
+  isBossHole,
   nextHole,
   runHoles,
   stepSlot,
@@ -210,8 +211,10 @@ export class Session {
   /** The special ball the shot in play was struck with (null: the normal ball). The walk
    * branch reads it for the ball's effect. */
   shotBall: string | null = null;
-  /** The next run's seed, starting bag and unlocks (the title card's and the meta's). */
-  arcade = { seed: 1, bag: `standard`, unlocks: [] as string[] };
+  /** The next run's seed, starting bag and unlocks (the title card's and the meta's); daily:
+   * the UTC day of a daily run (its seed that day's), null for a random run; firstHole: the
+   * hole the next run starts at (1; ?gen=&hole=n for checks, used once). */
+  arcade = { seed: 1, bag: `standard`, unlocks: [] as string[], daily: null as string | null, firstHole: 1 };
   /** This hole: missed taps, and whether the last stroke was a gimme. */
   private holeMishits = 0;
   private holeGimme = false;
@@ -349,6 +352,12 @@ export class Session {
   /** Whether Tee off / Play again is on screen (Enter or Space starts). */
   canStart(): boolean {
     return this.flow.is(`title`, `card`, `finished`);
+  }
+
+  /** The green's slope arrows show: on the green at address, in the top-down view; with
+   * Arcade's Spirit Level in the behind view too (on every green, without the view button). */
+  get slopeArrows(): boolean {
+    return this.aiming && this.putting && (this.topDown || (!!this.run && runStats(this.run).slopeArrows > 0));
   }
 
   /** Arcade's menus (the draft, the shop, the run's end screen) are open. */
@@ -512,7 +521,8 @@ export class Session {
     this.rules = playRules(r.difficulty);
     this.scores = this.holes.map((_, i) => r.scores[i] ?? null);
     this.resumeWith = { ...r, scores: [...this.scores], ball: { ...r.ball }, wind: { ...r.wind }, history: r.history.map(p => ({ ...p })) };
-    if (this.flow.state === `title` && r.hole === this.holeIndex) {
+    // the hole behind the title is the one to resume (an Arcade run's generated hole is not)
+    if (this.flow.state === `title` && r.hole === this.holeIndex && this.course.hole === this.holes[r.hole]) {
       this.startHole();
       return true;
     }
@@ -570,7 +580,7 @@ export class Session {
       ball.place(hole.pin.x - (ux * 0.8 + uz * 0.6) * this.testPutt, hole.pin.z - (uz * 0.8 - ux * 0.6) * this.testPutt);
     }
     this.preview = new PreviewController(
-      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)), adjust: this.run ? l => this.previewLaunch(l) : undefined }),
+      createPreview(course, this.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, flagstick: true, bunkerLips: course.bunkerLips ?? [], puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)), adjust: this.run ? l => this.previewLaunch(l) : undefined, aimLine: this.run ? () => (this.run ? runStats(this.run).aimLine : 1) : undefined }),
       course.heightAt,
       accuracySpread,
     );
@@ -595,7 +605,11 @@ export class Session {
       this.flow.go(`flyover`);
       this.fly.t = this.fly.duration;
       this.flow.go(`address`);
-    } else this.flow.go(`flyover`);
+    } else {
+      this.flow.go(`flyover`);
+      // Arcade: the third hole of an act is its boss hole, said on the tee
+      if (this.run && isBossHole(hole)) this.emit({ type: `banner`, text: `Boss hole`, seconds: CONFIG[`arcade.run`].bossBannerSeconds });
+    }
     this.prepareShot();
   }
 
@@ -864,7 +878,7 @@ export class Session {
 
   // ---- Arcade: the run (game/arcade/) -------------------------------------------------------
   /** The title card's Arcade choices: the next run's seed, starting bag and unlocks. */
-  setArcade(opts: Partial<{ seed: number; bag: string; unlocks: string[] }>): void {
+  setArcade(opts: Partial<{ seed: number; bag: string; unlocks: string[]; daily: string | null; firstHole: number }>): void {
     this.arcade = { ...this.arcade, ...opts, unlocks: [...(opts.unlocks ?? this.arcade.unlocks)] };
   }
 
@@ -882,20 +896,22 @@ export class Session {
     this.emit({ type: `run` });
   }
 
-  /** A new run from the title (or New run / Retry seed): its nine holes, then hole 1 (built
-   * again first unless it is the hole behind the title). */
+  /** A new run from the title (or New run / Retry seed): its nine generated holes
+   * (game/arcade/run.ts holeForRun), then hole 1, built behind the loading card unless it is
+   * already the hole behind the title (?mode=arcade&gen=). */
   private beginRun(): void {
     this.rules = playRules(`arcade`);
-    this.setRun(createRun(this.arcade.seed, this.arcade.bag, this.arcade.unlocks));
-    this.holes = runHoles(this.run!);
+    let r = createRun(this.arcade.seed, this.arcade.bag, this.arcade.unlocks, this.arcade.daily);
+    // ?gen=<seed>&hole=<n> (checks): the run from hole n, once
+    for (let n = 1; n < this.arcade.firstHole; n++) r = nextHole(r);
+    this.arcade.firstHole = 1;
+    this.setRun(r);
+    this.holes = runHoles(r);
     this.scores = this.holes.map(() => null);
     this.menuIndex = 0;
-    const h = this.holes[0],
-      built = this.course.hole;
-    if (this.flow.state === `title` && this.holeIndex === 0 && h.par === built.par && h.tee.x === built.tee.x && h.tee.z === built.tee.z && h.pin.x === built.pin.x && h.pin.z === built.pin.z) {
-      // the hole behind the title is the run's first: tee off there
-      this.startHole();
-    } else this.buildHole(0);
+    const index = r.holeNumber - 1;
+    if (this.flow.state === `title` && this.holeIndex === index && this.course.hole === this.holes[index]) this.startHole();
+    else this.buildHole(index);
   }
 
   /** The next hole's world is built behind the hole card, then worldReady() tees off. */
@@ -1092,7 +1108,9 @@ export class Session {
    * the same seed again. */
   newRun(sameSeed = false): void {
     if (!this.run || !this.flow.is(`runOver`, `runWon`)) return;
-    if (!sameSeed) this.arcade.seed = 1 + Math.floor(seededStreams(this.run.seed)(`next-run`)() * CONFIG[`arcade.run`].seedMax);
+    // a new seed is a random run; the same seed again keeps a daily run daily
+    if (!sameSeed) this.arcade = { ...this.arcade, seed: 1 + Math.floor(seededStreams(this.run.seed)(`next-run`)() * CONFIG[`arcade.run`].seedMax), daily: null };
+    else this.arcade = { ...this.arcade, seed: this.run.seed, daily: this.run.daily };
     this.beginRun();
   }
 
@@ -1110,7 +1128,7 @@ export class Session {
       index = r.holeNumber - 1;
     this.difficulty = `arcade`;
     this.rules = playRules(`arcade`);
-    this.arcade.seed = r.seed;
+    this.arcade = { ...this.arcade, seed: r.seed, daily: r.daily };
     this.setRun(JSON.parse(JSON.stringify(r)) as RunState);
     this.holes = runHoles(r);
     this.scores = this.holes.map((_, i) => save.scores[i] ?? null);
@@ -1134,6 +1152,34 @@ export class Session {
     return true;
   }
 
+  /** Restart hole (the error card) in a run: the run as last saved, its hole again from the
+   * tee (the hole's strokes forgotten; the run's bank, bag and coins as saved), or its draft
+   * or shop again when it was saved there and is still open. False when it cannot be done in
+   * place (loading, not built, or a menu that is not open now): the page is loaded again and
+   * Continue run takes it up. */
+  restartRunHole(save: RunSave): boolean {
+    if (this.flow.state === `loading` || !this.ready) return false;
+    const r = JSON.parse(JSON.stringify(save.run)) as RunState,
+      index = r.holeNumber - 1;
+    if (save.phase !== `play`) {
+      if (this.flow.state !== save.phase || !this.run) return false;
+      this.setRun(r);
+      return true;
+    }
+    this.difficulty = `arcade`;
+    this.rules = playRules(`arcade`);
+    this.arcade = { ...this.arcade, seed: r.seed, daily: r.daily };
+    this.run = r;
+    this.holes = runHoles(r);
+    this.scores = this.holes.map((_, i) => (i === index ? null : (save.scores[i] ?? null)));
+    this.menuIndex = 0;
+    this.slot = 0;
+    this.shotBall = null;
+    this.emit({ type: `run` });
+    this.buildHole(index);
+    return true;
+  }
+
   /** The run as plain data for window.game: the run, its score, the club in hand and its
    * stats, the menu's highlight. */
   runSnapshot(): Record<string, unknown> | null {
@@ -1143,6 +1189,9 @@ export class Session {
     return {
       ...(JSON.parse(JSON.stringify(r)) as RunState),
       score: r.bank + r.coins + r.style,
+      boss: isBossHole(this.hole),
+      slopeArrows: this.slopeArrows,
+      holeStyle: this.hole.style ?? `meadow`,
       slot: this.slot,
       menuIndex: this.menuIndex,
       shotBall: this.shotBall,

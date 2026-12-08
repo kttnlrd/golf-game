@@ -1,6 +1,7 @@
 // The swing panel's words by state: which step is lit, the button's label and the prompt.
 // The flow state comes first: walking to the ball, the button skips the walk, so the panel
-// says so (it used to read "Hold to build power"). At the ball, the meter's own state.
+// says so (it used to read "Hold to build power"); over the flyover the same (the meter is
+// not running yet, so no power reads and nothing says hold). At the ball, the meter's own state.
 // No browser in here.
 import type { FlowState } from '../game/flow';
 import type { MeterState } from '../game/meter';
@@ -30,6 +31,7 @@ export interface SwingTextInput {
 /** The panel's step, label and prompt for this state. */
 export function swingText({ flow, meter, power, putting, putt, feel }: SwingTextInput): SwingText {
   if (flow === `walk`) return { step: -1, label: `Skip`, prompt: `Walking to the ball`, cls: `` };
+  if (flow === `flyover`) return { step: -1, label: `Skip`, prompt: `Flyover · press to skip`, cls: `` };
   if (meter === `idle`) return { step: 0, label: `Hold`, prompt: putting ? `Hold to set putt strength` : `Hold to build power`, cls: `` };
   if (meter === `power`)
     return { step: 0, label: `Release`, prompt: power > 1 ? `Overswing! Release sooner` : putt ? `Release at the hole mark` : `Release on the landing ring`, cls: `` };

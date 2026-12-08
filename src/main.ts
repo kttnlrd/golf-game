@@ -13,7 +13,8 @@ import { createArcadeHost } from './app/arcadeHost';
 import { createSound } from './audio/sound';
 import { CONFIG } from './config';
 import { HOLES } from './game/holes';
-import { courseForRun, dailySeed } from './game/arcade/runCourse';
+import { dailySeed } from './game/arcade/runCourse';
+import { runHoles } from './game/arcade/run';
 import { seededStreams } from './game/rng';
 import { Session, clockRandom } from './game/session';
 import { manual, params, seeded, seedFrom } from './hook';
@@ -29,16 +30,20 @@ import { createWorld } from './view/world';
 // otherwise the wind comes from the time of day and the canopy from Math.random, as always.
 const streams = seeded ? seededStreams(seedFrom(1)) : null,
   windRng = streams?.(`wind`);
-// ?mode=arcade&gen=<seed> (or gen=daily): an Arcade run's nine generated holes
-// (game/arcade/runCourse.ts) in place of the course, for trying and checking the generator
-// until the run itself is wired in; with &hole=<1-9> it starts at that hole.
+// ?mode=arcade&gen=<seed> (or gen=daily): Arcade on the title with run <seed> (or today's
+// daily run), its first hole built behind the title; with &hole=<1-9> the run starts at that
+// hole (checks and screenshots). ?day=YYYY-MM-DD: the daily run's day (checks).
+const dayParam = params.get(`day`),
+  today = () => (dayParam && !Number.isNaN(Date.parse(dayParam)) ? new Date(`${dayParam}T12:00:00Z`) : new Date());
 const gen = params.get(`mode`) === `arcade` ? params.get(`gen`) : null,
-  holes = gen === null ? HOLES : courseForRun(gen === `daily` ? dailySeed(new Date()) : Number(gen) >>> 0);
+  genSeed = gen === null ? null : gen === `daily` ? dailySeed(today()) : Number(gen) >>> 0,
+  holes = genSeed === null ? HOLES : runHoles({ seed: genSeed }),
+  firstHole = Math.min(holes.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1;
 const session = new Session({
   difficulty: gen === null ? storedDifficulty() : `arcade`,
   holes,
   /** ?hole=<n> (checks and screenshots): the round starts at hole n. */
-  firstHole: Math.min(holes.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1,
+  firstHole,
   /** ?putt=<metres>: each hole starts on the green that far from the pin, short and left. */
   testPutt: Number(params.get(`putt`)) || 0,
   random: streams && windRng ? { wind: () => windRng, ball: streams(`ball`) } : clockRandom,
@@ -54,7 +59,13 @@ const stage = createStage(),
   soundStep = bindSounds(session, sound),
   hudView = bindHud(hud, session),
   // Arcade: the run's views and save; its seed from ?seed= (or the hook's), else a new one
-  arcade = createArcadeHost(session, hud, { seed: seeded ? seedFrom(1) : 1 + Math.floor(Math.random() * CONFIG[`arcade.run`].seedMax) });
+  arcade = createArcadeHost(session, hud, {
+    seed: genSeed !== null && gen !== `daily` ? genSeed : seeded ? seedFrom(1) : 1 + Math.floor(Math.random() * CONFIG[`arcade.run`].seedMax),
+    today,
+    daily: gen === `daily`,
+  });
+// ?gen=&hole=n: the run starts at hole n (the hole built behind the title)
+if (genSeed !== null) session.setArcade({ firstHole: firstHole + 1 });
 
 // ---- The loop ---------------------------------------------------------------------------
 const loop = createLoop({
@@ -106,7 +117,13 @@ void import('./courseEngine').then(m =>
 );
 
 // errors, save data and Continue round, quality tiers, context loss (app/robust.ts)
-installRobust(robustHost(stage, session, world, loop, manual, store => arcade.setStore(store)));
+installRobust(
+  robustHost(stage, session, world, loop, manual, {
+    saveStore: store => arcade.setStore(store),
+    restartRunHole: inPlace => arcade.restartHole(inPlace),
+    continueRun: () => arcade.continueRun(),
+  }),
+);
 announceBuild();
 world.boot();
 installGameHook(session, loop);

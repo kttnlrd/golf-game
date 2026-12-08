@@ -1,7 +1,8 @@
 // Arcade's hole generator (src/game/arcade/generator.ts, runCourse.ts): the same seed gives the
-// same hole; every hole of 1,000 runs passes the course validator and can be played within par
-// + 2; each run's pars make a sensible card; the acts look and play as their styles say; the
-// entities sit where the contract allows; the daily seed is stable over a UTC day.
+// same hole; every hole of 100 runs (1,000 with ARCADE_FULL=1, CI's generator job) passes the
+// course validator and can be played within par + 2; each run's pars make a sensible card; the
+// acts look and play as their styles say; the entities sit where the contract allows; the daily
+// seed is stable over a UTC day.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CONFIG } from '../../src/config';
 import { generateHole, generateHoleDetailed, hashSeed } from '../../src/game/arcade/generator';
@@ -14,8 +15,9 @@ import { ellipseDist } from '../../src/game/math';
 import type { Hole } from '../../src/game/types';
 
 const G = CONFIG.arcade.generator;
-/** Runs in the property test (ARCADE_SEEDS overrides it for a quick local look). */
-const SEEDS = Number(process.env.ARCADE_SEEDS) || 1000;
+/** Runs in the property test: 100 in a normal `vitest run`, 1,000 with ARCADE_FULL=1 (CI's
+ * separate generator job); ARCADE_SEEDS overrides both. */
+const SEEDS = Number(process.env.ARCADE_SEEDS) || (process.env.ARCADE_FULL === '1' ? 1000 : 100);
 const STYLES = ['meadow', 'links', 'badlands'];
 const HAZARDS = ['barrel', 'trampoline', 'sprinkler', 'car_road', 'gust_zone'];
 

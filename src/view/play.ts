@@ -164,8 +164,8 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     // the sprite's quad is the ball (inner 40%) and its halo, so the halo scales with it
     ballSprite.scale.setScalar(shown / 0.4);
     drawPreview(time);
-    // the slope arrows: on the green, at address, in the top-down view
-    world.slopeMesh.visible = session.aiming && session.putting && session.topDown;
+    // the slope arrows: on the green, at address, in the top-down view (Spirit Level: always)
+    world.slopeMesh.visible = session.slopeArrows;
     const aiming = session.aiming,
       ctl = session.preview!,
       pv = ctl.view;

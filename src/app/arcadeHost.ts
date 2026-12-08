@@ -1,13 +1,15 @@
-// Arcade's wiring: the title's run line (the seed, the starting bag, the meta, Continue run),
+// Arcade's wiring: the title's run line (a random run or today's daily run, the seed, the
+// starting bag, the meta, Continue run),
 // the views of the run (ui/arcade.ts) following the flow and the session's events, and the
 // run's save: the save v2 file's `run` (at the ball, in the draft or the shop, or at a hole's
 // end) and `meta` (unlocks the moment an act is finished; runs, wins and best score when a
 // run ends). The save store is the robustness layer's (app/robust.ts), so one file holds both.
 import { CONFIG } from '../config';
 import { BAGS, CLUB_ITEMS, UPGRADES, BALLS, bagById, bagsFor } from '../game/arcade/items';
-import { mergeUnlocks, recordRunEnd, type RunSave } from '../game/arcade/meta';
+import { dailyBest, mergeUnlocks, recordRunEnd, type RunSave } from '../game/arcade/meta';
+import { dailyKey, dailySeed } from '../game/arcade/runCourse';
 import { wearState } from '../game/arcade/modifiers';
-import { runHoles, type RunState } from '../game/arcade/run';
+import { isBossHole, runHoles, type RunState } from '../game/arcade/run';
 import { holeLength } from '../game/holes';
 import type { FlowState } from '../game/flow';
 import { withMeta, withRun, type SaveStore } from '../game/save';
@@ -20,6 +22,11 @@ export interface ArcadeHost {
   setStore(store: SaveStore): void;
   /** This step's readings (the club's durability bar). */
   update(): void;
+  /** Restart hole (the error card) in a run: 'done' in place, 'reload' (the page again, then
+   * Continue run), or null outside a run (the round's own restart). */
+  restartHole(inPlace: boolean): 'done' | 'reload' | null;
+  /** Continue run, as the title's button (after a Restart hole reload). */
+  continueRun(): void;
 }
 
 /** What finishing an act opened, in words. */
@@ -34,14 +41,33 @@ function unlockWords(earned: readonly string[], had: readonly string[]): string[
     .filter(Boolean);
 }
 
-export function createArcadeHost(session: Session, hud: Hud, opts: { seed: number }): ArcadeHost {
+export interface ArcadeHostOptions {
+  /** A random run's seed (?seed= or new). */
+  seed: number;
+  /** Today (the daily run's day and seed); ?day=YYYY-MM-DD sets it for checks. */
+  today: () => Date;
+  /** Start as today's daily run (?gen=daily). */
+  daily?: boolean;
+}
+
+export function createArcadeHost(session: Session, hud: Hud, opts: ArcadeHostOptions): ArcadeHost {
   let store: SaveStore | null = null,
     /** The run whose end is already recorded (seed and holes played). */
     recorded = ``,
     /** The meta's unlocks when the run began (the end card shows what is new). */
     hadUnlocks: string[] = [],
     continueWanted = false;
+  /** The random run's seed, kept while the daily run is chosen (and back when it is not). */
+  let randomSeed = opts.seed;
+  const setDaily = (daily: boolean) => {
+    if (session.state !== `title`) return;
+    const today = opts.today();
+    if (!daily && session.arcade.daily === null) randomSeed = session.arcade.seed;
+    session.setArcade(daily ? { seed: dailySeed(today), daily: dailyKey(today) } : { seed: randomSeed, daily: null });
+    showFacts();
+  };
   session.setArcade({ seed: opts.seed });
+  if (opts.daily) setDaily(true);
 
   const ui = createArcadeUi({
     choose: i => session.menuChoose(i),
@@ -59,14 +85,18 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
       showTitle();
     },
     continueRun,
+    setDaily,
   });
 
   function showTitle(): void {
     const meta = store?.data.meta,
       save = store?.data.run ?? null;
     if (!meta) return;
+    const day = session.arcade.daily ?? dailyKey(opts.today());
     ui.title({
       seed: session.arcade.seed,
+      daily: session.arcade.daily,
+      dailyBest: dailyBest(meta, day),
       bag: bagById(session.arcade.bag).name,
       bags: bagsFor(meta.unlocks).length,
       meta,
@@ -112,6 +142,9 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
     store.update(d => withMeta(withRun(d, null), m => recordRunEnd(m, r)));
   }
 
+  /** The hole in play is its act's boss hole (not on the menus between holes). */
+  const boss = () => !!session.run && !session.menuOpen && session.state !== `loading` && isBossHole(session.hole);
+
   session.flow.on((to: FlowState, from: FlowState) => {
     const r = session.run;
     ui.menu(to === `draft` || to === `shop` ? to : null, r ?? undefined, session.menuIndex);
@@ -121,7 +154,7 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
       hud.title(false);
     }
     if (to === `runOver` || to === `runWon`) hud.show(false);
-    ui.strip(r && to !== `title` ? r : null);
+    ui.strip(r && to !== `title` ? r : null, boss());
     if (!r) return;
     if (from === `title`) hadUnlocks = [...(store?.data.meta.unlocks ?? [])];
     if (to === `address`) save(`play`, true);
@@ -140,7 +173,7 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
     if (e.type !== `run`) return;
     const r = session.run,
       f = session.state;
-    ui.strip(r && f !== `title` ? r : null);
+    ui.strip(r && f !== `title` ? r : null, boss());
     if (f === `draft` || f === `shop`) ui.menu(f, r ?? undefined, session.menuIndex);
     if (f === `runOver` || f === `runWon`) ui.end(f === `runOver` ? `over` : `won`, r ?? undefined, session.menuIndex, r ? unlockWords(r.unlocksEarned, hadUnlocks) : []);
   });
@@ -164,6 +197,16 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
       const meta = s.data.meta;
       session.setArcade({ unlocks: meta.unlocks, bag: bagsFor(meta.unlocks).some(b => b.id === meta.bag) ? meta.bag : `standard` });
       showFacts();
+    },
+    continueRun,
+    restartHole(inPlace) {
+      const saved = store?.data.run;
+      if (!session.run || !store) return null;
+      if (!saved) return `reload`;
+      // from the tee of its hole: the hole's strokes forgotten, the run as saved
+      const fromTee: RunSave = saved.phase === `play` ? { ...saved, at: null, scores: saved.scores.map((v, i) => (i === saved.run.holeNumber - 1 ? null : v)) } : saved;
+      store.update(d => withRun(d, fromTee));
+      return inPlace && session.restartRunHole(fromTee) ? `done` : `reload`;
     },
     update() {
       const r = session.run,

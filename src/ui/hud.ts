@@ -245,6 +245,8 @@ export function createHud(): Hud {
         button.classList.toggle(`holding`, lastHolding);
       }
       const { step, label, prompt, cls } = swingText({ flow, meter: state, power, putting, putt: !!putt, feel });
+      // the flyover: no power reading (the meter has not started), the panel says what it is
+      card.classList.toggle(`fly`, flow === `flyover`);
       if (step === lastStep && prompt === lastPrompt && label === lastLabel) return;
       lastStep = step;
       lastPrompt = prompt;

@@ -2,7 +2,8 @@
 # included), the single-file build (which fails on a broken hole), then the Playwright boot and
 # hook-driven checks in Chromium (WebGL in software: a full seeded round twice, the walk and
 # replay, the action layer), the course engine's resource cycle and the robustness checks. The
-# single build is kept as an artifact. No deploy.
+# single build is kept as an artifact. The Arcade generator's full property test (1,000 seeded
+# runs, about 2.5 min; a normal vitest run does 100) runs beside it as its own job. No deploy.
 name: CI
 
 on:
@@ -51,6 +52,9 @@ jobs:
       - name: Course engine and robustness checks
         run: npx playwright test courseEngine.spec robust.spec
 
+      - name: Arcade run checks
+        run: npx playwright test arcade.spec arcadeRun.spec
+
       - name: Keep the single build
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,3 +70,23 @@ jobs:
           name: playwright-results
           path: test-results/
           if-no-files-found: ignore
+
+  generator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: true
+      ARCADE_FULL: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Arcade generator, 1,000 runs
+        run: npx vitest run tests/unit/arcadeGenerator.test.ts

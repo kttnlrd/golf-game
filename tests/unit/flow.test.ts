@@ -109,6 +109,14 @@ describe('the HUD by state', () => {
     }
   });
 
+  it('the flyover: the panel says so and the button skips; no power, no "Hold"', () => {
+    for (const meter of meters) {
+      const t = swingText({ ...base, flow: 'flyover', meter });
+      expect(t).toEqual({ step: -1, label: 'Skip', prompt: 'Flyover · press to skip', cls: '' });
+      expect(t.prompt).not.toMatch(/Hold|power/i);
+    }
+  });
+
   it('at the ball and swinging, the meter decides', () => {
     for (const flow of ['address', 'swing'] as const) {
       expect(swingText({ ...base, flow, meter: 'idle' })).toEqual({ step: 0, label: 'Hold', prompt: 'Hold to build power', cls: '' });

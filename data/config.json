@@ -636,7 +636,8 @@
       { "common": 60, "rare": 32, "cursed": 8 },
       { "common": 48, "rare": 40, "cursed": 12 }
     ],
-    "seedMax": 999999
+    "seedMax": 999999,
+    "bossBannerSeconds": 2.5
   },
   "arcade.items": {
     "durability": 100,

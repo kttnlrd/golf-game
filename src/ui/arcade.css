@@ -3,6 +3,9 @@
 #arcade-title { display: none; margin: -6px 0 10px; }
 body[data-difficulty="arcade"] #arcade-title { display: block; }
 #arcade-title p { margin: 2px 0; }
+#arcade-kind { display: inline-flex; border: 1px solid var(--ink); border-radius: 999px; padding: 2px; margin: 0 auto 6px; }
+#arcade-kind .seg { font-family: var(--serif); color: var(--ink); border-radius: 999px; min-width: 88px; min-height: 40px; padding: 0 16px; font-size: 15px; }
+#arcade-kind .seg[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 #arcade-title button { margin: 4px auto 0; }
 #continue-run { display: block; margin: 8px auto 0; }
 
@@ -10,6 +13,7 @@ body[data-difficulty="arcade"] #arcade-title { display: block; }
   display: flex; gap: 14px; align-items: center; padding: 6px 14px; font-size: 13px; white-space: nowrap; pointer-events: auto; }
 #run-strip b { font-family: var(--serif); font-size: 18px; font-weight: 400; margin-left: 4px; }
 #run-strip .low b { color: var(--flag); }
+#run-strip .boss { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--paper); background: var(--flag); padding: 3px 8px; border-radius: 6px; }
 #ball-btn { min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
 
 #club-wear { height: 5px; margin: 3px 8px 0; background: var(--paper-2); border-radius: 3px; overflow: hidden; display: none; }

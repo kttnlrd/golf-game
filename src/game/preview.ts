@@ -30,6 +30,9 @@ export interface PreviewOptions {
   bunkerLips?: BunkerLip[];
   /** Arcade: the launch as the club in hand changes it (game/arcade/modifiers.ts). */
   adjust?: (launch: Required<Launch>, clubId: string) => Required<Launch>;
+  /** Arcade's Laser Sight: the full shot's line drawn this many times its carry, on past the
+   * landing through the bounces and roll (to rest at most). 1 (default): to the landing. */
+  aimLine?: () => number;
 }
 
 export interface ShotPreview {
@@ -64,12 +67,24 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
     const launch = shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range, lies: opts.lies });
     sim.launch(opts.adjust ? opts.adjust(launch, clubId) : launch);
     const path: XYZ[] = [{ x: from.x, y: sim.position.y, z: from.z }],
-      dt = putt ? P.puttStepDt : P.stepDt;
+      dt = putt ? P.puttStepDt : P.stepDt,
+      longer = putt ? 1 : (opts.aimLine?.() ?? 1);
+    // past the landing (Laser Sight): the ground walked since, against the carry
+    let reach = Infinity,
+      walked = 0;
     for (let t = 0; t < P.maxTime; t += dt) {
       sim.step(dt);
-      const p = sim.position;
+      const p = sim.position,
+        q = path[path.length - 1];
       path.push({ x: p.x, y: p.y, z: p.z });
-      if ((!putt && landed) || ['rest', 'holed', 'water', 'ob'].includes(sim.phase)) break;
+      if (['rest', 'holed', 'water', 'ob'].includes(sim.phase)) break;
+      if (!putt && landed) {
+        if (longer <= 1) break;
+        const l: XYZ = landed;
+        if (reach === Infinity) reach = Math.hypot(l.x - from.x, l.z - from.z) * (longer - 1);
+        else walked += Math.hypot(p.x - q.x, p.z - q.z);
+        if (walked >= reach) break;
+      }
     }
     const last = path[path.length - 1];
     const result: PreviewResult = { path, land: landed || { x: last.x, z: last.z }, rest: { x: last.x, z: last.z } };

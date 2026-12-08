@@ -423,7 +423,8 @@ The Arcade run (`src/game/arcade/run.ts`, `offers.ts`; design/roguelite-scope.md
 - `arcade.run.draft.offers`: picks offered after each hole (3). `rerollCost` coins for the first reroll, `rerollStep` more for each after; `bankStrokes`: strokes a bank pick adds (2); `kindWeights`: how often each kind (upgrade, club, ball, repair, bank) is drawn (a kind with nothing to offer is skipped).
 - `arcade.run.shop.slots`: stalls in the pro shop besides `repairs` repair kits; `rerollCost`/`rerollStep` as the draft's; `kindWeights` for the stalls (upgrade, club, ball).
 - `arcade.run.rarityWeights`: by act, the weights of common, rare and cursed items (rarer items get likelier each act).
-- `arcade.run.seedMax`: a new run's random seed is 1 to this (shown on the title card; `?seed=` sets it).
+- `arcade.run.seedMax`: a new run's random seed is 1 to this (shown on the title card; `?seed=` sets it). A daily run's seed is the day's `dailySeed` (`src/game/arcade/runCourse.ts`), the same for everyone on a UTC day.
+- `arcade.run.bossBannerSeconds`: how long the tee's "Boss hole" banner shows on the third hole of each act (2.5 s).
 
 ## arcade.items
 Clubs, upgrades, special balls and wear (`data/arcade/items.json`, `src/game/arcade/items.ts`, `modifiers.ts`, `wear.ts`; design/roguelite-scope.md 4.1-4.3). The run branch owns this section.

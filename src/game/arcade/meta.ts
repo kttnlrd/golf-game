@@ -1,8 +1,8 @@
 // Arcade's save data (the save v2 file's `run` and `meta`, game/save.ts): the run in progress
 // (so Continue run picks it up at the ball, in the draft or in the shop) and the light meta
 // progression: unlocks earned by finishing acts (starting bags, more upgrades and balls in the
-// pools; never a stat boost), runs, wins, best score and a best daily seed (a placeholder
-// until the daily seed lands). Validation drops anything that does not hold up. Pure.
+// pools; never a stat boost), runs, wins, best score and the best daily-run score of each day
+// (the last DAILY_DAYS days kept). Validation drops anything that does not hold up. Pure.
 import { CONFIG } from '../../config';
 import type { Surface, XZ } from '../types';
 import { BAGS, isItem } from './items';
@@ -31,8 +31,9 @@ export interface MetaSave {
   runs: number;
   wins: number;
   bestScore: number | null;
-  /** The best daily-seed score (placeholder until the daily seed). */
-  bestDaily: { seed: number; score: number } | null;
+  /** The best daily-run score of each UTC day played (YYYY-MM-DD → its seed and the score),
+   * the last DAILY_DAYS days. A daily run counts when it ends, won or over. */
+  daily: Record<string, { seed: number; score: number }>;
   holesInOne: number;
   unlocks: string[];
   /** The starting bag chosen last. */
@@ -40,7 +41,22 @@ export interface MetaSave {
 }
 
 export function emptyMeta(): MetaSave {
-  return { runs: 0, wins: 0, bestScore: null, bestDaily: null, holesInOne: 0, unlocks: [], bag: `standard` };
+  return { runs: 0, wins: 0, bestScore: null, daily: {}, holesInOne: 0, unlocks: [], bag: `standard` };
+}
+
+/** Days of daily-run bests kept in the meta. */
+export const DAILY_DAYS = 60;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The days kept: the latest DAILY_DAYS. */
+function keepDays(d: Record<string, { seed: number; score: number }>): Record<string, { seed: number; score: number }> {
+  const days = Object.keys(d).sort().reverse().slice(0, DAILY_DAYS).sort();
+  return Object.fromEntries(days.map(k => [k, d[k]]));
+}
+
+/** The day's best daily-run score, or null (none finished that day). */
+export function dailyBest(m: Pick<MetaSave, 'daily'>, day: string): number | null {
+  return m.daily[day]?.score ?? null;
 }
 
 /** A run finished (over or won): counted, the best score kept, its unlocks merged. */
@@ -52,6 +68,7 @@ export function recordRunEnd(m: MetaSave, r: RunState): MetaSave {
     wins: m.wins + (r.status === `won` ? 1 : 0),
     bestScore: r.status === `won` ? Math.max(m.bestScore ?? -Infinity, score) : m.bestScore,
     holesInOne: m.holesInOne + r.history.filter(h => h.strokes === 1 && !h.pickedUp).length,
+    daily: r.daily && (m.daily[r.daily]?.score ?? -Infinity) < score ? keepDays({ ...m.daily, [r.daily]: { seed: r.seed, score } }) : m.daily,
   };
 }
 
@@ -141,6 +158,7 @@ export function validRunState(v: unknown): RunState | null {
     offerKind: offers && (v.offerKind === `draft` || v.offerKind === `shop`) ? v.offerKind : null,
     rerolls: (v.rerolls as number | undefined) ?? 0,
     rolls: (v.rolls as number | undefined) ?? 0,
+    daily: typeof v.daily === `string` && DAY.test(v.daily) ? v.daily : null,
   };
 }
 
@@ -171,12 +189,15 @@ export function validRunSave(v: unknown): RunSave | null {
 export function validMeta(v: unknown): MetaSave {
   const m = isObj(v) ? v : {},
     d = emptyMeta(),
-    daily = isObj(m.bestDaily) && isCount(m.bestDaily.seed) && isNum(m.bestDaily.score) ? { seed: m.bestDaily.seed, score: m.bestDaily.score } : null;
+    daily: MetaSave['daily'] = {};
+  // the daily bests (a save from before the daily run had a placeholder bestDaily, never set)
+  if (isObj(m.daily))
+    for (const [day, b] of Object.entries(m.daily)) if (DAY.test(day) && isObj(b) && isCount(b.seed) && isNum(b.score)) daily[day] = { seed: b.seed, score: b.score };
   return {
     runs: isCount(m.runs) ? m.runs : d.runs,
     wins: isCount(m.wins) ? m.wins : d.wins,
     bestScore: isNum(m.bestScore) ? m.bestScore : null,
-    bestDaily: daily,
+    daily: keepDays(daily),
     holesInOne: isCount(m.holesInOne) ? m.holesInOne : 0,
     unlocks: strings(m.unlocks, u => UNLOCKS.includes(u)) ?? [],
     bag: typeof m.bag === `string` && BAGS.some(b => b.id === m.bag) ? m.bag : d.bag,

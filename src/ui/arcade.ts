@@ -1,5 +1,5 @@
-// Arcade's HTML (styles in arcade.css): on the title, the run's line (seed, starting bag, run
-// stats) and Continue run; in play, the run strip (act, hole, bank, coins, the special ball)
+// Arcade's HTML (styles in arcade.css): on the title, the run's kind (a random run or today's
+// daily run), its line (seed, starting bag, run stats) and Continue run; in play, the run strip (act, hole, bank, coins, the special ball)
 // and the club card's durability bar; the draft and the pro shop; the run's end. Built here,
 // so index.html only gains the Arcade button. Writes only; view/arcade.ts says what to show.
 import './arcade.css';
@@ -32,16 +32,19 @@ export interface ArcadeUiActions {
   newRun(sameSeed: boolean): void;
   /** The title's starting bag button. */
   cycleBag(): void;
+  /** The title's run kind: a random run (false) or today's daily run (true). */
+  setDaily(daily: boolean): void;
   continueRun(): void;
   /** The strip's ball button. */
   cycleBall(): void;
 }
 
 export interface ArcadeUi {
-  /** The title's run line: the seed, the bag, the meta; Continue run (null: none). */
-  title(info: { seed: number; bag: string; bags: number; meta: MetaSave; cont: number | null }): void;
-  /** The run strip in play (null hides it). */
-  strip(run: RunState | null): void;
+  /** The title's run line: the run's kind (daily: today's day, else null), the seed, the bag,
+   * the meta (today's daily best); Continue run (null: none). */
+  title(info: { seed: number; daily: string | null; dailyBest: number | null; bag: string; bags: number; meta: MetaSave; cont: number | null }): void;
+  /** The run strip in play (null hides it); boss: the hole is its act's boss hole. */
+  strip(run: RunState | null, boss?: boolean): void;
   /** The club card's durability (null hides the bar). */
   wear(info: { durability: number; state: WearState } | null): void;
   /** The draft or the shop over the view (null hides it). */
@@ -52,7 +55,12 @@ export interface ArcadeUi {
 
 export function createArcadeUi(act: ArcadeUiActions): ArcadeUi {
   // ---- the title ----
-  const titleBox = el(`div`, { id: `arcade-title` }, `<p id="arcade-seed" class="unit"></p><button id="arcade-bag" class="secondary" type="button"></button><p id="arcade-meta" class="unit"></p>`);
+  const titleBox = el(
+    `div`,
+    { id: `arcade-title` },
+    `<div id="arcade-kind" role="group" aria-label="Run"><button id="arcade-random" class="seg" type="button" aria-pressed="true">Random run</button><button id="arcade-daily" class="seg" type="button" aria-pressed="false">Daily run</button></div>` +
+      `<p id="arcade-seed" class="unit"></p><button id="arcade-bag" class="secondary" type="button"></button><p id="arcade-meta" class="unit"></p>`,
+  );
   document.getElementById(`diff-note`)?.insertAdjacentElement(`afterend`, titleBox);
   const cont = el(`button`, { id: `continue-run`, class: `secondary hidden`, type: `button` });
   document.getElementById(`play`)?.insertAdjacentElement(`afterend`, cont);
@@ -67,8 +75,13 @@ export function createArcadeUi(act: ArcadeUiActions): ArcadeUi {
     stop(e);
     act.continueRun();
   });
+  for (const [id, daily] of [[`#arcade-random`, false], [`#arcade-daily`, true]] as const)
+    titleBox.querySelector(id)!.addEventListener(`click`, e => {
+      stop(e);
+      act.setDaily(daily);
+    });
   // Enter or Space on a focused title button is its own click, not Tee off
-  for (const b of [cont, titleBox.querySelector(`#arcade-bag`)!])
+  for (const b of [cont, titleBox.querySelector(`#arcade-bag`)!, titleBox.querySelector(`#arcade-random`)!, titleBox.querySelector(`#arcade-daily`)!])
     b.addEventListener(`keydown`, e => {
       const k = (e as KeyboardEvent).code;
       if (k === `Enter` || k === `NumpadEnter` || k === `Space`) {
@@ -126,25 +139,28 @@ export function createArcadeUi(act: ArcadeUiActions): ArcadeUi {
   let lastMenu = ``,
     lastStrip = ``;
   return {
-    title({ seed, bag, bags, meta, cont: hole }) {
-      setText(titleBox.querySelector<HTMLElement>(`#arcade-seed`)!, `Seed ${seed}`);
+    title({ seed, daily, dailyBest, bag, bags, meta, cont: hole }) {
+      titleBox.querySelector(`#arcade-random`)!.setAttribute(`aria-pressed`, String(!daily));
+      titleBox.querySelector(`#arcade-daily`)!.setAttribute(`aria-pressed`, String(!!daily));
+      setText(titleBox.querySelector<HTMLElement>(`#arcade-seed`)!, daily ? `Daily ${daily} · seed ${seed} · today's best ${dailyBest ?? `–`}` : `Seed ${seed}`);
       const b = titleBox.querySelector<HTMLElement>(`#arcade-bag`)!;
       setText(b, bags > 1 ? `Bag: ${bag} ›` : `Bag: ${bag}`);
       b.toggleAttribute(`disabled`, bags <= 1);
       setText(
         titleBox.querySelector<HTMLElement>(`#arcade-meta`)!,
-        `Runs ${meta.runs} · Wins ${meta.wins} · Best ${meta.bestScore ?? `–`} · Daily ${meta.bestDaily ? meta.bestDaily.score : `–`}`,
+        `Runs ${meta.runs} · Wins ${meta.wins} · Best ${meta.bestScore ?? `–`} · Dailies ${Object.keys(meta.daily).length}`,
       );
       cont.classList.toggle(`hidden`, hole === null);
       if (hole !== null) setText(cont, `Continue run · hole ${hole}`);
     },
-    strip(run) {
+    strip(run, boss = false) {
       strip.classList.toggle(`hidden`, !run);
       if (!run) return;
       const ball = run.activeBall ? `${item(run.activeBall).name.replace(/ Ball$/, ``)} ×${run.balls[run.activeBall]}` : `Normal`,
         owned = Object.values(run.balls).reduce((a, b) => a + b, 0),
         html =
-          `<span>${esc(actName(run.act))} · Hole<b>${run.holeNumber}/9</b></span>` +
+          `<span>${run.daily ? `Daily · ` : ``}${esc(actName(run.act))} · Hole<b>${run.holeNumber}/9</b></span>` +
+          (boss ? `<span id="rs-boss" class="boss">Boss hole</span>` : ``) +
           `<span class="${run.bank <= 3 ? `low` : ``}">Bank<b id="rs-bank">${run.bank}</b></span>` +
           `<span>Coins<b id="rs-coins">${run.coins}</b></span>` +
           `<button id="ball-btn" type="button" title="Special ball (B)">Ball: ${esc(ball)}${owned ? `` : ``}</button>`;

@@ -10,7 +10,8 @@ import { BAGS, BALLS, CLUB_ITEMS, ITEMS, UPGRADES, bagsFor, price } from '../../
 import { emptyMeta, mergeUnlocks, recordRunEnd, validRunSave, type RunSave } from '../../src/game/arcade/meta';
 import { BASE_STATS, adjustLaunch, applyModifiers, clubStats, scaleMarker, wearState, type Modifier } from '../../src/game/arcade/modifiers';
 import { applyOffer, buy, canBuy, openDraft, openShop, pickDraft, reroll, rerollCost } from '../../src/game/arcade/offers';
-import { allowedSlots, autoSlot, createRun, cycleBall, finishHole, holeForRun, nextHole, runHoles, runScore, useBall, type HoleInput, type RunState } from '../../src/game/arcade/run';
+import { actEnds, allowedSlots, autoSlot, createRun, cycleBall, finishHole, holeForRun, isBossHole, nextHole, runHoles, runScore, useBall, type HoleInput, type RunState } from '../../src/game/arcade/run';
+import { courseForRun, generatedHoleForRun, holePlace } from '../../src/game/arcade/runCourse';
 import { wear, wearInRun } from '../../src/game/arcade/wear';
 import { emptySave, parseSave, serializeSave, withMeta, withRun } from '../../src/game/save';
 import { seededStreams } from '../../src/game/rng';
@@ -73,14 +74,29 @@ describe('run math', () => {
     expect(w.unlocksEarned).toEqual(['act1', 'act2', 'act3']);
   });
 
-  it('nine holes in three acts: until the generator, holes 1-3 three times, numbered 1 to 9', () => {
+  it('nine generated holes in three acts: the act drives the style, the third of each a boss hole', () => {
     const holes = runHoles(createRun(5));
     expect(holes.map(h => h.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(holes.map(h => h.par)).toEqual([...HOLES, ...HOLES, ...HOLES].map(h => h.par));
-    expect(holeForRun({ seed: 5, holeNumber: 5 }).pin).toEqual(HOLES[1].pin);
+    expect(holes).toEqual(courseForRun(5));
+    for (let n = 1; n <= 9; n++) expect(holeForRun({ seed: 5, holeNumber: n })).toEqual(generatedHoleForRun(5, n));
     let r = createRun(5);
-    for (let i = 0; i < 4; i++) r = nextHole(r);
-    expect(r).toMatchObject({ holeNumber: 5, act: 1, holeInAct: 1 });
+    const seen: [number, number, string, boolean][] = [];
+    for (let i = 0; i < 9; i++) {
+      const h = holeForRun(r);
+      seen.push([r.act, r.holeInAct, h.style!, isBossHole(h)]);
+      // the run's act and place in it are the generator's
+      expect(holePlace(r.holeNumber)).toEqual({ act: r.act, holeInAct: r.holeInAct });
+      // the shop opens after the boss hole of acts 1 and 2 only
+      expect(actEnds(r)).toBe(r.holeInAct === 2 && r.holeNumber < 9);
+      r = nextHole(r);
+    }
+    expect(seen).toEqual([
+      [0, 0, 'meadow', false], [0, 1, 'meadow', false], [0, 2, 'meadow', true],
+      [1, 0, 'links', false], [1, 1, 'links', false], [1, 2, 'links', true],
+      [2, 0, 'badlands', false], [2, 1, 'badlands', false], [2, 2, 'badlands', true],
+    ]);
+    // another seed, other holes
+    expect(holeForRun({ seed: 6, holeNumber: 1 })).not.toEqual(holeForRun({ seed: 5, holeNumber: 1 }));
   });
 
   it('the special balls: chosen in turn, used up', () => {
@@ -417,13 +433,18 @@ describe('a run in the session', () => {
     s.start();
     expect(s.run).toMatchObject({ seed: 4, holeNumber: 1, bank: 15 });
     expect(s.holes).toHaveLength(9);
-    expect(s.club.name).toBe('7 Iron');
-    expect(s.runSnapshot()).toMatchObject({ slot: 1, stats: { carry: 1 } });
+    // the run's hole 1 is generated: built behind the loading card (the title showed the course's)
+    expect(s.state).toBe('loading');
+    expect(s.hole).toEqual(generatedHoleForRun(4, 1));
+    load(s);
+    expect(s.state).toBe('flyover');
+    expect(s.runSnapshot()).toMatchObject({ stats: { carry: 1 } });
+    const par = s.hole.par;
     playHole(s);
     expect(s.state).toBe('card');
     const strokes = s.scores[0]!;
-    expect(s.run!.history[0]).toMatchObject({ hole: 1, par: 3, strokes });
-    expect(s.run!.bank).toBe(Math.max(0, 15 - (strokes - 3)));
+    expect(s.run!.history[0]).toMatchObject({ hole: 1, par, strokes });
+    expect(s.run!.bank).toBe(Math.max(0, 15 - (strokes - par)));
     // every swing wore its club
     expect(s.run!.bag.some(c => c.durability < 100)).toBe(true);
     s.start();
@@ -443,6 +464,7 @@ describe('a run in the session', () => {
     const play = () => {
       const s = arcadeSession(21);
       s.start();
+      load(s);
       playHole(s);
       s.start();
       s.menuAction('swing');
@@ -457,6 +479,7 @@ describe('a run in the session', () => {
   it('the bank at 0 ends the run at the card: run over, then a new run', () => {
     const s = arcadeSession(6);
     s.start();
+    load(s);
     s.run!.bank = 1;
     playHole(s);
     if (s.run!.status === 'playing') s.run!.status = 'over'; // a par or better on hole 1 still pays out
@@ -471,6 +494,7 @@ describe('a run in the session', () => {
   it('hole 3 done: the draft, then the pro shop, then hole 4', () => {
     const s = arcadeSession(10);
     s.start();
+    load(s);
     for (let h = 1; h <= 3; h++) {
       s.run!.bank = 30;
       playHole(s);

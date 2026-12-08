@@ -54,6 +54,11 @@ export function courseForRun(seed: number): Hole[] {
   return Array.from({ length: RUN_HOLES }, (_, i) => generatedHoleForRun(seed, i + 1));
 }
 
+/** The daily run's day: the UTC calendar date as YYYY-MM-DD (the day dailySeed uses). */
+export function dailyKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 /** The daily seed: the same for every player on a UTC calendar day (from the date's year,
  * month and day only, not the time). */
 export function dailySeed(date: Date): number {

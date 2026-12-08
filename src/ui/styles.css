@@ -466,6 +466,11 @@ button.ghost:active {
   display: grid;
 }
 /* a one-press putt: one step */
+#swing-card.fly #readout,
+#swing-card.fly #strip,
+#swing-card.fly #pbar {
+  visibility: hidden;
+}
 #swing-card.one #steps li:nth-child(2) {
   display: none;
 }
