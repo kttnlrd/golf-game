@@ -109,3 +109,18 @@ export function runStats(run: Pick<RunState, 'upgrades'>): ClubStats {
 export function speedForCarry(carry: number): number {
   return carry === 1 ? 1 : carry ** IT.carrySpeedExponent;
 }
+
+/** A launch as a club's stats change it: the speed for its carry and its spin (a putt keeps
+ * its speed: the putt meter is fitted to the hole). Unchanged stats give the same launch. */
+export function adjustLaunch<L extends { speed: number; backspinRpm?: number; sidespinRpm?: number }>(launch: L, stats: ClubStats, putter: boolean): L {
+  if (putter) return launch;
+  const out = { ...launch, speed: launch.speed * speedForCarry(stats.carry) };
+  if (stats.spin !== 1) {
+    if (out.backspinRpm !== undefined) out.backspinRpm *= stats.spin;
+    if (out.sidespinRpm !== undefined) out.sidespinRpm *= stats.spin;
+  }
+  return out;
+}
+
+/** The marker as the accuracy zone's width changes it (wider: a miss reads nearer centre). */
+export const scaleMarker = (marker: number, stats: ClubStats): number => marker / Math.max(0.05, stats.accuracy);

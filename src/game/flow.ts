@@ -9,6 +9,9 @@
 //   card ──Next hole──▶ loading ──▶ flyover;  finished ──Play again──▶ loading
 //   card | finished ──Replay──▶ replay
 //   any state but loading ──a hole jump (window.courseEngine) or Restart hole──▶ loading
+//   Arcade (the run branch): card ──▶ draft ──▶ loading | shop (an act's end) ──▶ loading;
+//   card | settle (a putter broke, no spare) ──▶ runOver;  finished ──▶ runWon | runOver;
+//   runOver | runWon ──New run──▶ loading;  title ──Continue run──▶ draft | shop
 
 /** Every state of the round. */
 export type FlowState =
@@ -39,7 +42,15 @@ export type FlowState =
   /** The final card after the last hole, with Play again. */
   | 'finished'
   /** The next hole is built behind the hole card. */
-  | 'loading';
+  | 'loading'
+  /** Arcade: pick 1 of 3 after a hole's card. */
+  | 'draft'
+  /** Arcade: the pro shop between acts. */
+  | 'shop'
+  /** Arcade: the run is over (the bank empty, or no putter). */
+  | 'runOver'
+  /** Arcade: the run won (hole 9 finished with strokes left). */
+  | 'runWon';
 
 export const FLOW_STATES: readonly FlowState[] = [
   'title',
@@ -56,11 +67,15 @@ export const FLOW_STATES: readonly FlowState[] = [
   'card',
   'finished',
   'loading',
+  'draft',
+  'shop',
+  'runOver',
+  'runWon',
 ];
 
 /** The transitions the round makes, before the hole jumps are added. */
 const ROUND: Readonly<Record<FlowState, readonly FlowState[]>> = {
-  title: ['flyover'],
+  title: ['flyover', 'draft', 'shop'],
   flyover: ['address'],
   // the meter starts
   address: ['swing'],
@@ -71,14 +86,18 @@ const ROUND: Readonly<Record<FlowState, readonly FlowState[]>> = {
   flight: ['rolling', 'settle'],
   rolling: ['flight', 'settle'],
   // the next shot (walking there unless already there), or the cup
-  settle: ['walk', 'address', 'holed'],
+  settle: ['walk', 'address', 'holed', 'runOver'],
   walk: ['address'],
   // a shot too short to replay goes straight to the card
   holed: ['replay', 'card', 'finished'],
   replay: ['card', 'finished'],
-  card: ['replay', 'loading'],
-  finished: ['replay', 'loading'],
+  card: ['replay', 'loading', 'draft', 'runOver'],
+  finished: ['replay', 'loading', 'runWon', 'runOver'],
   loading: ['flyover'],
+  draft: ['shop', 'loading'],
+  shop: ['loading'],
+  runOver: ['loading'],
+  runWon: ['loading'],
 };
 
 /** The transitions allowed out of each state: the round's, and from any state but loading a

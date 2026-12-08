@@ -4,7 +4,7 @@
 // The hints read their labels from here, so a rebound key shows in every hint.
 
 /** Every action the game knows. */
-export type Action = 'swing' | 'aimLeft' | 'aimRight' | 'clubUp' | 'clubDown' | 'confirm' | 'skip' | 'toggleView' | 'mute' | 'unplayable';
+export type Action = 'swing' | 'aimLeft' | 'aimRight' | 'clubUp' | 'clubDown' | 'confirm' | 'skip' | 'toggleView' | 'mute' | 'unplayable' | 'ball';
 
 /** The actions in the order the controls panel lists them, with their names. */
 export const ACTIONS: readonly { id: Action; name: string; note?: string }[] = [
@@ -18,6 +18,7 @@ export const ACTIONS: readonly { id: Action; name: string; note?: string }[] = [
   { id: `toggleView`, name: `Putt view` },
   { id: `mute`, name: `Sound on/off` },
   { id: `unplayable`, name: `Unplayable`, note: `then 1 to 4` },
+  { id: `ball`, name: `Special ball`, note: `Arcade` },
 ];
 
 /** A gamepad button by its standard-mapping name (Xbox layout). */
@@ -48,6 +49,7 @@ export function defaultBindings(): Bindings {
     toggleView: { key: [`KeyV`], pad: [`Y`] },
     mute: { key: [`KeyM`], pad: [`Back`] },
     unplayable: { key: [`KeyU`], pad: [`X`] },
+    ball: { key: [`KeyB`], pad: [`RB`] },
   };
 }
 
