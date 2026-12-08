@@ -178,6 +178,9 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view.
 - `camera.chaseBack`, `camera.chaseBackPerSpeed`, `camera.chaseBackExtraMax`, `camera.chaseUp`, `camera.chaseDamping`, `camera.chaseMinSpeed`: ball chase view.
 - `camera.groundClearance`: least height above the terrain.
+- `camera.riseMax`, `camera.risePerSpeed`: the chase camera rises above `chaseUp` by `risePerSpeed` metres per m/s of the ball's ground speed, up to `riseMax`, so long shots are seen from higher and the landing area stays in view.
+- `camera.lineSamples`, `camera.lineClearance`: the line from the ball to the camera is sampled at this many points; where the terrain comes within `lineClearance` metres of it (tapering to none at the ball), the camera is raised until it clears (no hill between the camera and the ball).
+- `camera.frameMargin`: the ball is kept within this fraction of the half field of view (the smaller of horizontal and vertical) from the centre; when the damped look lags further, it is turned toward the ball.
 - `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`, `camera.titleOrbitCentreZ`: title screen orbit.
 
 ## render

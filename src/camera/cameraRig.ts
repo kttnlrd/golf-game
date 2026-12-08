@@ -1,6 +1,7 @@
 // The camera's states: flyover from tee to pin, address (behind the golfer down the aim
 // line), putt (lower and closer), flight (chasing the ball) and hold (watching it settle).
-// Damped moves, never below the ground.
+// Damped moves, never below the ground, never with a hill between the camera and what it
+// looks at, and never with the ball out of frame.
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { Course, XYZ, XZ } from '../game/types';
@@ -24,6 +25,10 @@ export class CameraRig {
   tLook = new THREE.Vector3();
   /** Scratch for the chase and hold targets: no allocation a frame. */
   private _target = new THREE.Vector3();
+  private _f = new THREE.Vector3();
+  private _b = new THREE.Vector3();
+  private _q = new THREE.Quaternion();
+  private _q2 = new THREE.Quaternion();
   /** Last ground direction of flight, kept while the ball is too slow to give one. */
   fdx: number | undefined;
   fdz: number | undefined;
@@ -103,13 +108,62 @@ export class CameraRig {
         this.fdz = ballVel.z / speed;
       }
       const back = C.chaseBack + Math.min(speed * C.chaseBackPerSpeed, C.chaseBackExtraMax),
-        target = this._target.set(b.x - (this.fdx || 0) * back, b.y + C.chaseUp, b.z - (this.fdz || 0) * back);
+        // long shots: higher with the ball's ground speed, so the landing area stays in view
+        rise = Math.min(C.riseMax, speed * C.risePerSpeed),
+        target = this._target.set(b.x - (this.fdx || 0) * back, b.y + C.chaseUp + rise, b.z - (this.fdz || 0) * back);
       this.pos.lerp(target, 1 - Math.exp(-dt * C.chaseDamping));
       this.look.set(b.x, b.y, b.z);
     } else if (this.mode === 'hold' && this.ball) this.look.lerp(this._target.set(this.ball.x, this.ball.y, this.ball.z), k);
     const floor = this.course.heightAt(this.pos.x, this.pos.z) + C.groundClearance;
     if (this.pos.y < floor) this.pos.y = floor;
+    if (this.mode !== 'flyover' && this.ball) this.pos.y = Math.max(this.pos.y, this.clearLine(this.ball, this.pos));
+    if (this.ball && (this.mode === 'flight' || this.mode === 'hold')) this.keepInFrame(this.ball);
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);
+  }
+
+  /**
+   * The least camera height at which the line from the ball to the camera clears the terrain
+   * at every sample, by lineClearance at the camera's end, tapering to none at the ball (which
+   * sits on the ground). The camera's own spot is groundClearance's.
+   */
+  clearLine(look: XYZ, cam: XYZ): number {
+    const h = this.course.heightAt,
+      n = C.lineSamples;
+    let need = -Infinity;
+    for (let i = 1; i < n; i++) {
+      const s = i / n,
+        ground = h(look.x + (cam.x - look.x) * s, look.z + (cam.z - look.z) * s) + C.lineClearance * s;
+      // the line's height at s is look.y + s (cam.y - look.y); it must be >= ground
+      if (ground > look.y) need = Math.max(need, look.y + (ground - look.y) / s);
+    }
+    return need;
+  }
+
+  /** Turns the look toward the ball when it is further off centre than frameMargin allows. */
+  keepInFrame(ball: XYZ): void {
+    const cam = this.camera,
+      half = THREE.MathUtils.degToRad(cam.fov) / 2,
+      limit = C.frameMargin * Math.min(half, Math.atan(Math.tan(half) * cam.aspect)),
+      f = this._f.subVectors(this.look, this.pos),
+      dist = f.length(),
+      b = this._b.set(ball.x - this.pos.x, ball.y - this.pos.y, ball.z - this.pos.z);
+    if (dist < 1e-6 || b.lengthSq() < 1e-6) return;
+    f.divideScalar(dist);
+    b.normalize();
+    const angle = Math.acos(THREE.MathUtils.clamp(f.dot(b), -1, 1));
+    if (angle <= limit) return;
+    // rotate f toward b by (angle - limit), in the plane they share
+    const q = this._q.setFromUnitVectors(f, b),
+      part = this._q2.identity().slerp(q, (angle - limit) / angle);
+    f.applyQuaternion(part);
+    this.look.copy(this.pos).addScaledVector(f, dist);
+  }
+
+  /** The angle (rad) between the camera's view direction and the ball. */
+  offCentre(ball: XYZ): number {
+    const f = this._f.subVectors(this.look, this.pos).normalize(),
+      b = this._b.set(ball.x - this.pos.x, ball.y - this.pos.y, ball.z - this.pos.z).normalize();
+    return Math.acos(THREE.MathUtils.clamp(f.dot(b), -1, 1));
   }
 }
