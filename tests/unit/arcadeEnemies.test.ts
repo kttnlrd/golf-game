@@ -492,3 +492,49 @@ describe('enemies never act at address, in the swing or while a shot is under wa
     expect(fights).toBeGreaterThan(0);
   }, 120_000);
 });
+
+describe('enemies with the roam and the special balls', () => {
+  it('a fight starts from the roam and ends back in the roam', () => {
+    const s = sessionOn(ARCADE_TEST_HOLES, 3, 5),
+      moves: string[] = [];
+    s.flow.on((to, from) => moves.push(`${from}>${to}`));
+    for (let i = 0; i < 60 * 90 && !s.flow.is('card', 'holed'); i++) playStep(s, { short: 0.6 });
+    expect(moves).toContain('roam>combat');
+    expect(moves).toContain('combat>roam');
+    expect(moves).not.toContain('combat>walk');
+  });
+
+  it("a boom ball's blast hurts, throws and stuns the enemy bodies inside it, wherever their spawn is", () => {
+    const s = sessionOn(ARCADE_TEST_HOLES, 3, 5);
+    s.update(STEP);
+    const world = s.hazards!.entities,
+      gaggle = world.live.find(l => l.def.type === 'enemy_spawn' && l.def.params?.kind === 'goose')!,
+      geese = (gaggle.state as unknown as { bodies: EnemyBody[] }).bodies;
+    // the gaggle walked off its spot: the blast goes where the geese are, 6 m from the spawn
+    for (const b of geese) b.x += 6;
+    const at = { x: geese[0].x, y: 0, z: geese[0].z },
+      hp = geese.map(b => b.hp),
+      seen: string[] = [];
+    s.on(e => {
+      if (e.type === 'enemy') seen.push(e.event.type);
+    });
+    (s as unknown as { boomAt(p: { x: number; y: number; z: number }): void }).boomAt(at);
+    const near = geese.filter(b => Math.hypot(b.x - at.x, b.z - at.z) < CONFIG['arcade.walk'].balls.boom.radius + 3);
+    expect(near.length).toBeGreaterThan(0);
+    for (let i = 0; i < geese.length; i++) if (near.includes(geese[i])) expect(geese[i].hp).toBeLessThan(hp[i]);
+    expect(seen).toContain('hit');
+    expect(gaggle.cleared ?? false).toBe(false);
+  });
+
+  it('a ghost ball at rest is left alone; any other ball at rest is theirs', () => {
+    const s = sessionOn(ARCADE_TEST_HOLES, 3, 5),
+      p = s as unknown as { shotBall: string | null; enemyFlags(): void; enemyHost: { ballRest: unknown } };
+    s.update(STEP);
+    p.shotBall = 'ball-ghost';
+    p.enemyFlags();
+    expect(p.enemyHost.ballRest).toBeNull();
+    p.shotBall = 'ball-sticky';
+    p.enemyFlags();
+    expect(p.enemyHost.ballRest).not.toBeNull();
+  });
+});

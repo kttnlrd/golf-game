@@ -4,13 +4,29 @@ import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../../src/config';
-import { CLIP_DOWNSWING, backswingTime, downswingTime, walkClip } from '../../src/player/golferModel';
+import { CLIP_DOWNSWING, attackTime, backswingTime, downswingTime, walkClip } from '../../src/player/golferModel';
 import META from '../../assets/golfer/golfer.json';
 
 const GLB = resolve(import.meta.dirname, '../../assets/golfer/golfer.glb');
 const m = (clip: 'swing' | 'putt', k: string) => (META.clips[clip].markers as Record<string, number>)[k];
 
 describe('the realistic golfer: clip timing', () => {
+  it("Arcade's attack: the wind-up along the backswing, then through impact into part of the follow-through, never back up", () => {
+    expect(attackTime(0.3, 1, false)).toBeCloseTo(backswingTime(false, 0.3), 9);
+    expect(attackTime(1, 1, false)).toBeCloseTo(m('swing', 'top'), 9);
+    for (const wind of [0.3, 0.65, 1]) {
+      let last = -Infinity;
+      // the strike: k from the wind-up down through 0 (impact) to -1 (the finish)
+      for (let k = wind; k >= -1; k -= 0.05) {
+        const t = attackTime(wind, k, true);
+        expect(t).toBeGreaterThanOrEqual(last - 1e-9);
+        last = t;
+      }
+      expect(attackTime(wind, 0, true)).toBeCloseTo(m('swing', 'impact'), 9);
+      expect(attackTime(wind, -1, true)).toBeGreaterThan(m('swing', 'impact'));
+    }
+  });
+
   it('flow.downswingTime is the swing clip top-to-impact time, so impact lands on the strike step', () => {
     expect(CONFIG.flow.downswingTime).toBeCloseTo(CLIP_DOWNSWING, 2);
   });

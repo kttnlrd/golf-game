@@ -17,22 +17,28 @@ green.
   `HazardField` (`field.ts`) adds the silly green and steps everything at the ball's fixed
   1/240 s substep, so a hazard's effect is the same at any frame rate. Randomness comes from the
   session's seeded `entities` stream: a replay is exact.
-- **Unknown types** (`pickup`, `enemy_spawn` until another branch registers them) are skipped
-  with a dev warning (`EntityWorld.ignored` lists them); the schema still checks their params.
+- **Pickups and enemies** are entities too: `pickup` (`src/game/entities/pickup.ts`, the roam's
+  scrounging) and `enemy_spawn` (`src/game/enemies/`, `docs/enemies.md`). A type nothing
+  registers is skipped with a dev warning (`EntityWorld.ignored` lists them).
+- **The boom ball's blast** (`EntityWorld.blast`): a barrel inside it goes off (`onBlast`), an
+  enemy spawn's bodies inside it are hurt and thrown (`blastParts`, by where each body is), any
+  other hazard inside it is cleared; pickups and roads are left alone.
 - **Wear**: hazards never touch durability. They call `ctx.wear?.(cause)` (`'explosion'` today);
   the session passes it to the run's `wear()` on the club in hand (`Session.wearClub`).
 - **The run's hazard factor**: a cursed upgrade's `hazards` stat (Lucky Charm x2) multiplies each
   barrel's, sprinkler's and gust's `strength` in play (`scaleHazards`, `field.ts`). Placement is
   the generator's from the seed alone, so a seed and the daily run are the same course for all.
 - **A ball at rest**: a barrel's blast reaches it too and knocks it on its way (`ctx.knock`);
-  the session plays it on from the flyover, address, the walk or the swing with no stroke
+  the session plays it on from the flyover, address, the roam (or the walk), a fight or the swing with no stroke
   counted (penalties still are), and in settle the shot simply goes on. A turntable carries a
   ball at rest round the cup with its ridges (`GreenField.carry`); at address the golfer's
   stance follows it.
 - **View** (`src/view/entities/`): meshes, particles (each capped at
   `arcade.hazards.particles.maxScreenShare` of the view's height and not drawn within
-  `nearCull` m of the camera, so a leaf by the putting camera is no blob), the golfer's knock stagger, the green's
+  `nearCull` m of the camera, so a leaf by the putting camera is no blob), the green's
   moving mesh, the "Silly green" chip and the sounds (through the mixer's sfx bus).
+- **The golfer in a blast**: knocked back while he roams and staggering (`session.stagger`, the
+  play view's wobble on either golfer).
 - **Snapshot** (`window.__game`): Arcade adds `entities` (each one's state), `greenModifier` and
   `arcadeTime`.
 

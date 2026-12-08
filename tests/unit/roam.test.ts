@@ -27,6 +27,18 @@ function walk(w: RoamWorld, input: RoamInput, seconds: number, start = { x: 0, z
 const FORWARD: RoamInput = { x: 0, y: 1, run: false };
 
 describe('the free walk', () => {
+  it('the keys turn the camera and him (A/D), and W then walks where the camera looks', () => {
+    const s = createRoam({ x: 0, z: 0 }, 0);
+    for (let t = 0; t < 0.5; t += DT) stepRoam(s, { x: 0, y: 0, run: false, turn: 1 }, world(), DT);
+    expect(s.camYaw).toBeCloseTo(W.keyTurnRate * 0.5, 1);
+    expect(Math.abs(s.heading - s.camYaw)).toBeLessThan(0.3); // he follows a little behind
+    expect(roamSpeed(s)).toBe(0);
+    const yaw = s.camYaw;
+    for (let t = 0; t < 1; t += DT) stepRoam(s, FORWARD, world(), DT);
+    // along the turned camera's forward (the game's yaw: sin along +x, -cos along z)
+    expect(Math.atan2(s.x, -s.z)).toBeCloseTo(yaw, 1);
+  });
+
   it('walks forward (away from the camera) at walk speed, faster running', () => {
     const s = walk(world(), FORWARD, 2);
     expect(s.z).toBeCloseTo(0, 6);
