@@ -49,7 +49,9 @@ manual run; the save's `savedAt`/round dates are wall time (not in `state()`).
   `--repeat-each=5` beside 14 busy CPU loops.
 - `npm run perf:check`: low/medium/high run on the merged game (SwiftShader; numbers in
   `production/qa/perf/perf-check.json`, draws and triangles at address as before).
-- CI: see the tag's run (below).
+- CI: https://github.com/kttnlrd/golf-game/actions/runs/48041247102 — success in 3 min 8 s
+  (498 unit tests; 13 boot/hook specs in 43 s; course engine and robustness, 5 specs, 1.6 min).
+  Linux gives the same round: scores 5, 4, 5, 7,127 states, sha256 `38a591bc85766dfc`.
 
 ## Notes
 
