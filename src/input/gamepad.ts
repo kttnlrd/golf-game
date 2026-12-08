@@ -56,6 +56,9 @@ export interface PadReader {
   readonly connected: boolean;
   /** The stick's aim now, -1 to 1. */
   readonly aim: number;
+  /** Arcade's walk: the left stick past the dead zone (x right, y forward: pushed up), each
+   * -1 to 1. */
+  readonly stick: { x: number; y: number };
   /** The next button press goes to fn instead of the actions (the controls panel); null stops. */
   capture(fn: ((b: PadButton) => void) | null): void;
   /** Lets go of everything held (the window lost focus). */
@@ -74,6 +77,7 @@ export function createPadReader(opts: {
   let held = new Set<PadButton>(),
     stickClub: Action | null = null,
     aim = 0,
+    stick = { x: 0, y: 0 },
     connected = false,
     capturing: ((b: PadButton) => void) | null = null;
   /** Actions held down, so a button released after a rebind still lets go of what it pressed. */
@@ -94,6 +98,7 @@ export function createPadReader(opts: {
     if (stickClub) handlers.up(stickClub);
     stickClub = null;
     aim = 0;
+    stick = { x: 0, y: 0 };
   }
 
   return {
@@ -102,6 +107,9 @@ export function createPadReader(opts: {
     },
     get aim() {
       return aim;
+    },
+    get stick() {
+      return stick;
     },
     capture(fn) {
       capturing = fn;
@@ -155,6 +163,7 @@ export function createPadReader(opts: {
       }
       held = next;
       aim = capturing ? 0 : stickAim(x, config);
+      stick = capturing ? { x: 0, y: 0 } : { x: applyDeadZone(x, config.deadZone), y: -applyDeadZone(y, config.deadZone) };
       // the stick up or down: one club a push (stick up is negative y, a longer club)
       const want: Action | null = y <= -config.stickClubAt ? `clubUp` : y >= config.stickClubAt ? `clubDown` : null;
       if (stickClub && Math.abs(y) < config.stickClubRelease) {

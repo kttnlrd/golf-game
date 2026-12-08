@@ -69,7 +69,9 @@ export type EntityEvent =
   | { type: 'sprinkler'; id: string; on: boolean }
   | { type: 'gust'; id: string; on: boolean }
   /** The golfer is knocked by a blast from (x, z). */
-  | { type: 'knock'; id: string; x: number; z: number; seconds: number };
+  | { type: 'knock'; id: string; x: number; z: number; seconds: number }
+  /** The golfer picked up a pickup (the walk branch): its kind and, for a ball, its item. */
+  | { type: 'pickup'; id: string; kind: string; item?: string; x: number; z: number };
 
 /** What a type does. `S` is its state: plain data (the hook snapshots it). */
 export interface EntityBehaviour<S extends object = object> {
@@ -84,6 +86,9 @@ export interface EntityBehaviour<S extends object = object> {
   onBallContact?(state: S, ball: BallBody, ctx: EntityCtx, e: HoleEntity, from: XYZ): boolean;
   /** Each step the golfer is on the hole (and at the strike, with club set). */
   onGolferContact?(state: S, golfer: GolferBody, ctx: EntityCtx, e: HoleEntity): void;
+  /** A boom ball's blast at `at` within `radius` (the walk branch's): what this entity does
+   * (a barrel goes off). Absent: a hazard or enemy within the radius is cleared (out of play). */
+  onBlast?(state: S, ctx: EntityCtx, e: HoleEntity, at: XZ, radius: number): void;
   /** The wind this entity adds at a point (m/s), or null. */
   windAt?(state: S, x: number, z: number, e: HoleEntity): XZ | null;
   /** A short state for the hook: positions and flags, numbers rounded by the caller. */
@@ -95,4 +100,6 @@ export interface LiveEntity {
   def: HoleEntity;
   behaviour: EntityBehaviour;
   state: Record<string, unknown>;
+  /** Cleared by a boom ball's blast (EntityWorld.blast): out of play, not drawn. */
+  cleared?: boolean;
 }

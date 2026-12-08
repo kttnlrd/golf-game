@@ -79,12 +79,29 @@ export class EntityWorld {
   update(dt: number): void {
     this.time += dt;
     this.ctx.time = this.time;
-    for (const l of this.live) l.behaviour.update(l.state, dt, this.ctx, l.def);
+    for (const l of this.live) if (!l.cleared) l.behaviour.update(l.state, dt, this.ctx, l.def);
+  }
+
+  /**
+   * A boom ball's blast at `at` (the walk branch): every entity within `radius` of it either
+   * does its own thing (onBlast: a barrel goes off and chains) or, a hazard or an enemy with
+   * none, is cleared (out of play). Pickups and roads are left alone. Returns the ids hit.
+   */
+  blast(at: XZ, radius: number): string[] {
+    const hit: string[] = [];
+    for (const l of this.live) {
+      if (l.cleared || l.def.type === 'pickup' || l.def.type === 'car_road') continue;
+      if (Math.hypot(l.def.x - at.x, l.def.z - at.z) >= radius) continue;
+      hit.push(l.def.id);
+      if (l.behaviour.onBlast) l.behaviour.onBlast(l.state, this.ctx, l.def, at, radius);
+      else l.cleared = true;
+    }
+    return hit;
   }
 
   /** The moving ball before a substep: true when an entity carries it (placed it itself). */
   carry(ball: BallBody, dt: number): boolean {
-    for (const l of this.live) if (l.behaviour.carry?.(l.state, ball, this.ctx, l.def, dt)) return true;
+    for (const l of this.live) if (!l.cleared && l.behaviour.carry?.(l.state, ball, this.ctx, l.def, dt)) return true;
     return false;
   }
 
@@ -92,13 +109,13 @@ export class EntityWorld {
    * it, in the hole's order. True when one did. */
   ballContact(ball: BallBody, from: XYZ): boolean {
     let hit = false;
-    for (const l of this.live) if (l.behaviour.onBallContact?.(l.state, ball, this.ctx, l.def, from)) hit = true;
+    for (const l of this.live) if (!l.cleared && l.behaviour.onBallContact?.(l.state, ball, this.ctx, l.def, from)) hit = true;
     return hit;
   }
 
   /** The golfer this step (or at the strike, club set). */
   golferContact(golfer: GolferBody): void {
-    for (const l of this.live) l.behaviour.onGolferContact?.(l.state, golfer, this.ctx, l.def);
+    for (const l of this.live) if (!l.cleared) l.behaviour.onGolferContact?.(l.state, golfer, this.ctx, l.def);
   }
 
   /** The wind the entities add at a point (m/s), into out. */
@@ -106,6 +123,7 @@ export class EntityWorld {
     out.x = 0;
     out.z = 0;
     for (const l of this.live) {
+      if (l.cleared) continue;
       const w = l.behaviour.windAt?.(l.state, x, z, l.def);
       if (w) {
         out.x += w.x;
@@ -117,7 +135,7 @@ export class EntityWorld {
 
   /** Each entity for the hook: id, type, position and its state. */
   snapshot(round: (v: number) => number): Record<string, unknown>[] {
-    return this.live.map(l => ({ id: l.def.id, type: l.def.type, x: round(l.def.x), z: round(l.def.z), ...roundAll(l.behaviour.snapshot?.(l.state, l.def) ?? {}, round) }));
+    return this.live.map(l => ({ id: l.def.id, type: l.def.type, x: round(l.def.x), z: round(l.def.z), ...roundAll(l.behaviour.snapshot?.(l.state, l.def) ?? {}, round), ...(l.cleared ? { cleared: true } : {}) }));
   }
 }
 

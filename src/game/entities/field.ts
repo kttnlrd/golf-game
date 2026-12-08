@@ -8,7 +8,7 @@ import { CONFIG } from '../../config';
 import type { BallSim, SurfaceOverrides } from '../ball';
 import { mulberry32, type Rng } from '../rng';
 import { createGreenField, timedHeight, type GreenField } from '../sillyGreens';
-import type { Course, XZ } from '../types';
+import type { Course, XYZ, XZ } from '../types';
 import './index';
 import { EntityWorld, numParam } from './registry';
 import type { EntityEvent, GolferBody, HoleEntity, WearCause } from './types';
@@ -150,6 +150,13 @@ export class HazardField {
     ctx.restingBall = null;
     ctx.restBall = null;
     this.entities.golferContact(g);
+  }
+
+  /** A boom ball's first landing at `at` (the walk branch): its blast on the views, and the
+   * entities within `radius` go off (barrels, chaining) or are cleared. Returns the ids hit. */
+  boom(at: XYZ, radius: number): string[] {
+    this.entities.ctx.emit({ type: 'explosion', id: 'boom-ball', x: at.x, y: at.y, z: at.z, strength: radius });
+    return this.entities.blast(at, radius);
   }
 
   /** A putt is over: the tilting green tilts again. */

@@ -410,7 +410,7 @@ function playHole(s: Session, maxSteps = 30000): void {
   let steps = 0;
   const step = () => (s.update(STEP), steps++);
   while (steps < maxSteps && !s.flow.is('card', 'finished', 'runOver')) {
-    if (s.flow.is('flyover', 'walk', 'replay')) s.pressSwing();
+    if (s.flow.is('flyover', 'walk', 'roam', 'replay')) s.pressSwing();
     if (s.state === 'address' && s.meter.state === 'idle') {
       const target = Math.max(0.035, s.putt ? s.putt.pin : Math.min(1, (s.distToPin() / s.club.carry) * 0.97));
       s.pressSwing();

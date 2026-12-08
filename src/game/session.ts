@@ -11,7 +11,11 @@ import { buildCourse } from './course';
 import { playRules, type Difficulty, type PlayRules } from './difficulty';
 import { windRangeFor } from './style';
 import { HazardField } from './entities/field';
-import type { EntityEvent, GolferBody } from './entities/types';
+import type { EntityEvent, GolferBody as EntityGolfer } from './entities/types';
+import { golferAt, type GolferBody } from './golferBody';
+import { NO_MOVE, createRoam, knockRoam, pressureAt, roamSpeed, startAuto, stepRoam, type RoamInput, type RoamState, type RoamWorld } from './roam';
+import { ballEffect, bestOf, splitBalls } from './specialBalls';
+import { chooseBall, collectPickup, repairClub, wornSlots } from './arcade/pickups';
 import { Flow, type FlowState } from './flow';
 import { HOLES } from './holes';
 import { bearing, ellipseEdgeDistance, yawDir } from './math';
@@ -50,6 +54,8 @@ import { wearInRun, type WearCause, type WearOutcome } from './arcade/wear';
 const FLOW = CONFIG.flow;
 const POSE = CONFIG.swingPose;
 const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
+/** Arcade's walk, pickups and special balls (config arcade.walk). */
+const WALK = CONFIG[`arcade.walk`];
 
 /** What a view hears: a sound to play, a banner to show, the grass to press. */
 export type SessionEvent =
@@ -76,7 +82,11 @@ export type SessionEvent =
   /** Arcade: a club wore (the HUD's bar; a crack, a snap, a break). */
   | { type: 'wear'; itemId: string; outcome: WearOutcome }
   /** Arcade: a hazard's moment (a blast, a bounce, a gust): its sound and particles. */
-  | { type: 'hazard'; event: EntityEvent };
+  | { type: 'hazard'; event: EntityEvent }
+  /** Arcade: a pickup collected on the walk (its kind and the toast's words). */
+  | { type: 'pickup'; kind: string; text: string }
+  /** Arcade: a boom ball went off at (x, z): the entities within radius were hit (ids). */
+  | { type: 'boom'; x: number; z: number; radius: number; hit: string[] };
 
 /** A recorded ball position, for the replay. */
 export interface Sample extends XYZ {
@@ -208,6 +218,16 @@ export class Session {
   pickedUp = false;
   /** Arcade: the hole's hazards and silly green (null in Casual and Real). */
   hazards: HazardField | null = null;
+  /** Arcade: the player walks to the ball himself (flow `roam`); null otherwise. */
+  roam: RoamState | null = null;
+  /** Arcade: seconds walked this hole (the pace bar; Session.pressure). */
+  paceT = 0;
+  /** Arcade: the split ball's two side balls while they fly (the middle one is `ball`). */
+  splits: BallSim[] = [];
+  /** Arcade: the split balls not kept, fading where they stopped (t: seconds since). */
+  splitFade: (XYZ & { t: number })[] = [];
+  /** Arcade: repair kits picked up that wait for the player to choose a club. */
+  repairWaiting = 0;
   /** Arcade: club wear from a hazard: by default the run's wear() on the club in hand
    * (wearClub, design/arcade-contracts.md); set to listen in instead (tests). */
   wear: ((cause: WearCause) => void) | null = null;
@@ -252,6 +272,15 @@ export class Session {
   /** Arcade: the ball in play was knocked from rest by a hazard: no stroke when it stops. */
   private knocked = false;
   private previewAt = -Infinity;
+  /** The walking input this step (setMove). */
+  private move: RoamInput = NO_MOVE;
+  /** The golfer as the game sees him (Session.golfer), kept up to date every step. */
+  private body: GolferBody = golferAt(0, 0);
+  /** Seconds left of a knock's stagger (knockGolfer). */
+  private knockT = 0;
+  /** The split ball's side balls' recordings (the kept one's becomes the replay's). */
+  private splitRecords: Sample[][] = [];
+  private roamWorldCache: { course: Course; world: RoamWorld } | null = null;
 
   constructor(opts: SessionOptions) {
     this.holes = this.baseHoles = opts.holes ?? HOLES;
@@ -293,6 +322,27 @@ export class Session {
   groundAt(x: number, z: number): number {
     return this.hazards ? this.hazards.heightAt(x, z) : this.course.heightAt(x, z);
   }
+  /** The golfer's body (golferBody.ts), updated every step in every state: walking (the walk,
+   * the free roam), or at the ball (address and after: the stance, which is the ball's spot). The
+   * enemies branch reads it. */
+  get golfer(): GolferBody {
+    return this.body;
+  }
+
+  /** Arcade: the pace bar's pressure, 0 to 1 (roam.ts pressureAt): dawdling on the walk raises
+   * it, and the enemies branch reads it. 0 outside Arcade. */
+  get pressure(): number {
+    return this.rules.difficulty === `arcade` ? pressureAt(this.paceT, this.hole.par) : 0;
+  }
+
+  /** Arcade: in roam, the golfer is near enough the ball to address it. */
+  get nearBall(): boolean {
+    const r = this.roam;
+    if (!r || !this.ball) return false;
+    const p = this.ball.position;
+    return Math.hypot(p.x - r.x, p.z - r.z) <= WALK.reachBall;
+  }
+
   distToPin(): number {
     const p = this.ballPos;
     return Math.hypot(this.hole.pin.x - p.x, this.hole.pin.z - p.z);
@@ -408,6 +458,10 @@ export class Session {
       this.endWalk();
       return;
     }
+    if (f.state === `roam`) {
+      this.roamConfirm();
+      return;
+    }
     if (f.state === `replay`) {
       this.endReplay();
       return;
@@ -474,6 +528,7 @@ export class Session {
   /** Enter: skips the walk or the replay. */
   skip(): void {
     if (this.flow.state === `walk`) this.endWalk();
+    else if (this.flow.state === `roam`) this.roamConfirm();
     if (this.flow.state === `replay`) this.endReplay();
   }
 
@@ -520,6 +575,7 @@ export class Session {
   goToHole(index: number): boolean {
     if (this.flow.state === `loading` || !this.ready || index < 0 || index >= this.holes.length) return false;
     this.walk = null;
+    this.roam = null;
     this.replay = null;
     this.holding = false;
     this.pending = null;
@@ -577,7 +633,7 @@ export class Session {
     // Arcade: the hole's hazards and silly green, on the session's seeded stream
     const hazards = (this.hazards =
       rules.difficulty === `arcade`
-        ? new HazardField(course, { rng: this.random.entities?.(), emit: event => this.emit({ type: `hazard`, event }), wear: cause => (this.wear ? this.wear(cause) : void this.wearClub(cause)),
+        ? new HazardField(course, { rng: this.random.entities?.(), emit: event => this.onEntityEvent(event), wear: cause => (this.wear ? this.wear(cause) : void this.wearClub(cause)),
             // a cursed upgrade's hazard factor (runStats hazards, e.g. Lucky Charm x2): stronger hazards
             strength: this.run ? runStats(this.run).hazards : 1,
           })
@@ -630,6 +686,12 @@ export class Session {
     this.stroke = 1;
     this.pickedUp = false;
     this.relief = null;
+    this.roam = null;
+    this.paceT = 0;
+    this.knockT = 0;
+    this.splits = [];
+    this.splitRecords = [];
+    this.splitFade = [];
     this.holeMishits = 0;
     this.holeGimme = false;
     this.shotSlot = -1;
@@ -731,7 +793,10 @@ export class Session {
       launch = shotParams({ clubId: this.club.id, power, accuracy, lie: this.lie, aimYaw: this.yaw, putterRange: puttRange(this.rules, this.distToPin()), lies: this.rules.lies }),
       shot = this.run ? this.arcadeStrike(launch) : launch;
     this.shotHistory.push({ x: this.ballPos.x, z: this.ballPos.z });
-    ball.launch(shot);
+    this.splits = [];
+    this.splitRecords = [];
+    // Arcade: the special ball struck flies its effect (specialBalls.ts)
+    ball.launch({ ...shot, effect: this.run ? ballEffect(this.shotBall) : null });
     this.emit({ type: `strike`, power, putter: this.putting });
     // Arcade: the club coming through sets off a barrel within its reach
     this.hazards?.strike(this.stance, ball);
@@ -748,6 +813,13 @@ export class Session {
 
   private onBallEvent(type: BallEvent, data: BallEventData): void {
     const v = this.ball!.velocity;
+    // Arcade's special balls: the split at the apex, the boom on landing, a skip off the water
+    if (type === `apex`) this.splitBall();
+    if (type === `boom` && data) this.boomAt(data);
+    if (type === `skip`) {
+      this.emit({ type: `splash` });
+      this.emit({ type: `banner`, text: `Skip!`, seconds: 0.8 });
+    }
     if (type === `holed`) {
       this.emit({ type: `banner`, text: `In the hole!`, seconds: 1.5 });
       this.emit({ type: `cup` });
@@ -820,7 +892,9 @@ export class Session {
     // the golfer walks from where he played to his stance at the ball
     const from = stanceFeet(this.stance, this.stance.yaw, this.swing, this.putting);
     this.prepareShot();
-    this.flow.go(this.startWalk(from) ? `walk` : `address`);
+    // Arcade: the player walks there himself (roam); else the walk
+    if (this.rules.difficulty === `arcade`) this.flow.go(this.startRoam(from) ? `roam` : `address`);
+    else this.flow.go(this.startWalk(from) ? `walk` : `address`);
   }
 
   /** Picks up at the maximum score: the hole is scored at double par, then the card (no
@@ -873,6 +947,196 @@ export class Session {
     this.swing = 0;
     this.takeStance();
     this.flow.go(`address`);
+  }
+
+  // ---- Arcade: the free walk to the ball (roam.ts) ------------------------------------------
+  /** The player's walking input for the next steps: a direction in the camera's frame (x right,
+   * y away; up to 1) and run (input/: WASD or the arrows, the left stick, the touch stick). */
+  setMove(input: RoamInput): void {
+    this.move = input;
+  }
+
+  /** The ground the golfer walks on (this hole's; a moving green's height now). */
+  private roamWorld(): RoamWorld {
+    const c = this.course;
+    if (this.roamWorldCache?.course !== c)
+      this.roamWorldCache = { course: c, world: { heightAt: (x, z) => this.groundAt(x, z), surfaceAt: c.surfaceAt, trees: c.trees } };
+    return this.roamWorldCache.world;
+  }
+
+  /** Sets out from `from` (where he played from) facing the ball; false when he is already
+   * within reach of it (straight to address). */
+  private startRoam(from: XZ): boolean {
+    const p = this.ballPos;
+    if (Math.hypot(p.x - from.x, p.z - from.z) <= WALK.reachBall) return false;
+    this.roam = createRoam(from, bearing(from, p));
+    return true;
+  }
+
+  /** Space, Enter or the button while roaming: at the ball, address it; walking there on "To
+   * ball", be there now; else set off "To ball". */
+  roamConfirm(): void {
+    const r = this.roam;
+    if (this.flow.state !== `roam` || !r) return;
+    if (r.auto || this.nearBall) this.endRoam();
+    else this.toBall();
+  }
+
+  /** "To ball" (T, the button): the golfer walks straight to his stance at the ball; again: be
+   * there now. */
+  toBall(): void {
+    const r = this.roam;
+    if (this.flow.state !== `roam` || !r) return;
+    if (r.auto) {
+      this.endRoam();
+      return;
+    }
+    startAuto(r, stanceFeet(this.stance, this.stance.yaw, 0, this.putting));
+  }
+
+  /** One step of the roam: the walk (and its footsteps), the pace clock; at the ball after "To
+   * ball", or stopped within reach of it, the stance. */
+  private roamStep(dt: number): void {
+    const r = this.roam!;
+    if (stepRoam(r, this.move, this.roamWorld(), dt)) this.emit({ type: `footstep`, surface: this.course.surfaceAt(r.x, r.z) });
+    this.paceT += dt;
+    const moving = this.move.x !== 0 || this.move.y !== 0;
+    if (r.auto ? r.auto.t >= r.auto.dur : !r.knock && !moving && this.nearBall && roamSpeed(r) < WALK.stopSpeed) this.endRoam();
+  }
+
+  /** At the ball: the golfer takes his stance (any waiting repair kit goes on the most worn
+   * club). */
+  private endRoam(): void {
+    if (this.flow.state !== `roam`) return;
+    this.roam = null;
+    this.settleRepairs();
+    this.swing = 0;
+    this.takeStance();
+    this.flow.go(`address`);
+  }
+
+  /** Knocked (the enemies branch; a barrel's blast while walking): a brief stagger, pushed
+   * `strength` m/s along `dir` (radians, the game's yaw, or a direction on the ground) while
+   * roaming. Drops nothing. */
+  knockGolfer(dir: number | XZ, strength: number): void {
+    const yaw = typeof dir === `number` ? dir : Math.atan2(dir.x, -dir.z),
+      K = WALK.knock;
+    if (this.roam) knockRoam(this.roam, yaw, Math.max(0, strength), K.seconds);
+    this.knockT = K.seconds;
+    const b = this.body;
+    // the view's stagger (the same as a blast's)
+    this.emit({ type: `hazard`, event: { type: `knock`, id: `golfer`, x: b.x - Math.sin(yaw), z: b.z + Math.cos(yaw), seconds: K.seconds } });
+  }
+
+  /** The golfer's body this step (Session.golfer). */
+  private updateBody(dt: number): void {
+    this.knockT = Math.max(0, this.knockT - dt);
+    const b = this.body,
+      r = this.roam,
+      w = this.walk,
+      knocked = this.knockT > 0;
+    if (this.flow.state === `roam` && r) {
+      const speed = roamSpeed(r);
+      b.x = r.x;
+      b.z = r.z;
+      b.heading = r.heading;
+      b.speed = speed;
+      b.state = r.knock || knocked ? `knocked` : speed < 0.05 ? `idle` : r.running ? `running` : `walking`;
+    } else if (this.flow.state === `walk` && w) {
+      b.x = w.at.x;
+      b.z = w.at.z;
+      b.heading = w.yaw;
+      b.speed = w.dist / w.dur;
+      b.state = knocked ? `knocked` : `walking`;
+    } else if (this.ball) {
+      // at the ball (address, the swing) and after it until he walks: his stance at the ball
+      const st = this.stance;
+      b.x = st.x;
+      b.z = st.z;
+      b.heading = st.yaw;
+      b.speed = 0;
+      b.state = knocked ? `knocked` : this.flow.is(`address`, `swing`, `downswing`) ? `address` : `idle`;
+    }
+  }
+
+  /** A hole entity's moment: a pickup gives the run its reward; a blast that reaches the golfer
+   * while he walks knocks him back; the views hear every one. */
+  private onEntityEvent(event: EntityEvent): void {
+    if (event.type === `pickup`) this.collect(event);
+    else if (event.type === `knock` && this.roam) {
+      const r = this.roam;
+      knockRoam(r, Math.atan2(r.x - event.x, -(r.z - event.z)), WALK.knock.fromBlast, event.seconds);
+    }
+    this.emit({ type: `hazard`, event });
+  }
+
+  /** A pickup collected (pickups.ts): the run's reward through its own functions, and a toast. */
+  private collect(e: Extract<EntityEvent, { type: 'pickup' }>): void {
+    const r = this.run;
+    if (!r) {
+      // Arcade without a run (the test holes): nothing to add to
+      this.emit({ type: `pickup`, kind: e.kind, text: `Found: ${e.kind.replace(`_`, ` `)}` });
+      return;
+    }
+    const gain = collectPickup(r, e.kind, e.item);
+    this.setRun(gain.run);
+    if (gain.repairWaiting) this.repairWaiting++;
+    this.emit({ type: `pickup`, kind: e.kind, text: gain.text });
+  }
+
+  // ---- Arcade: the split and boom balls ----------------------------------------------------
+  /** The split ball at its apex: two side balls (specialBalls.ts splitBalls) fly on beside it,
+   * each with its own recording from here. */
+  private splitBall(): void {
+    const ball = this.ball!,
+      sides = splitBalls(ball);
+    for (const c of sides) {
+      c.wind = { ...this.wind };
+      c.onEvent = (type, data) => {
+        if ((type === `land` || type === `bounce`) && data) this.emit({ type: `land`, surface: data.surface!, speed: data.speed ?? 0 });
+        if (type === `water`) this.emit({ type: `splash` });
+        if (type === `holed`) this.emit({ type: `cup` });
+      };
+    }
+    this.splits = sides;
+    this.splitRecords = sides.map(() => this.record.map(q => ({ ...q })));
+    this.emit({ type: `banner`, text: `Split!`, seconds: 1 });
+  }
+
+  /** The split's balls have all stopped: the player keeps the best (holed, else nearest the
+   * pin; a lost ball, water or out of bounds last); the others fade where they are. */
+  private resolveSplit(): void {
+    const all = [this.ball!, ...this.splits],
+      pin = this.hole.pin,
+      i = bestOf(
+        all.map(b => ({ phase: b.phase === `rest` && isLostBall(this.course, b.position) ? `ob` : b.phase, position: b.position })),
+        pin,
+      );
+    if (i > 0) {
+      const kept = all[i],
+        main = this.ball!;
+      kept.onEvent = main.onEvent;
+      this.ball = kept;
+      const rec = this.splitRecords[i - 1];
+      this.record.length = 0;
+      this.record.push(...rec);
+      if (kept.phase === `holed`) {
+        this.emit({ type: `banner`, text: `In the hole!`, seconds: 1.5 });
+        this.emit({ type: `cup` });
+      }
+    }
+    for (const b of all) if (b !== this.ball && b.phase !== `holed` && b.phase !== `water`) this.splitFade.push({ x: b.position.x, y: b.position.y, z: b.position.z, t: 0 });
+    this.splits = [];
+    this.splitRecords = [];
+  }
+
+  /** The boom ball's first landing: the hazards (and enemies) round it go off or are cleared
+   * (HazardField.boom); the enemies branch hears it as a `boom` event. */
+  private boomAt(at: XYZ): void {
+    const radius = WALK.balls.boom.radius,
+      hit = this.hazards ? this.hazards.boom(at, radius) : [];
+    this.emit({ type: `banner`, text: `Boom!`, seconds: 1.2 });
+    this.emit({ type: `boom`, x: at.x, z: at.z, radius, hit });
   }
 
   // ---- The replay of the holing shot ------------------------------------------------------
@@ -967,6 +1231,7 @@ export class Session {
   /** The next hole's world is built behind the hole card, then worldReady() tees off. */
   private buildHole(index: number): void {
     this.walk = null;
+    this.roam = null;
     this.replay = null;
     this.holding = false;
     this.pending = null;
@@ -991,8 +1256,10 @@ export class Session {
     this.shotLie = this.lie;
     this.shotFrom = { x: this.ballPos.x, z: this.ballPos.z };
     this.shotPutter = putter;
-    this.shotBall = r.activeBall;
-    if (r.activeBall) this.setRun(useBall(r));
+    // a special ball is used up when struck (not on a whiff: no speed to speak of)
+    const struck = !!r.activeBall && launch.speed > WALK.balls.whiffSpeed;
+    this.shotBall = struck ? r.activeBall : null;
+    if (struck) this.setRun(useBall(r));
     if (this.shotMishit) this.holeMishits++;
     const cause: WearCause = this.lie === `bunker` ? `bunker` : this.shotMishit ? `mishit` : `swing`;
     this.wearClub(cause, this.slot, { mishit: this.shotMishit });
@@ -1042,6 +1309,7 @@ export class Session {
 
   /** The hole is done (holed or picked up): the bank, coins and style. */
   private runHoleDone(): void {
+    this.settleRepairs();
     const r = this.run!,
       strokes = this.scores[this.holeIndex] ?? this.stroke,
       holedShot = !this.pickedUp && !this.holeGimme,
@@ -1166,8 +1434,43 @@ export class Session {
 
   /** The next special ball for the next shot (at address, the meter idle). */
   cycleBall(): void {
-    if (!this.run || this.flow.state !== `address` || this.meter.state !== `idle`) return;
+    if (!this.run || !this.canChooseBall()) return;
     this.setRun(cycleBall(this.run));
+    this.preview?.refresh();
+  }
+
+  /** Whether the special ball may be changed now: walking to the ball, or at it with the meter
+   * idle. */
+  canChooseBall(): boolean {
+    return this.flow.state === `roam` || (this.flow.state === `address` && this.meter.state === `idle`);
+  }
+
+  /** The inventory's choice: this special ball (owned) or the normal ball (null) for the next
+   * shot. */
+  selectBall(id: string | null): void {
+    if (!this.run || !this.canChooseBall()) return;
+    const next = chooseBall(this.run, id);
+    if (next === this.run) return;
+    this.setRun(next);
+    this.preview?.refresh();
+  }
+
+  /** A waiting repair kit goes on bag slot `slot` (the inventory's choice). */
+  chooseRepair(slot: number): void {
+    const r = this.run;
+    if (!r || this.repairWaiting <= 0 || !r.bag[slot]) return;
+    this.repairWaiting--;
+    this.setRun(repairClub(r, slot));
+    this.emit({ type: `pickup`, kind: `repair`, text: `Repair kit: +${WALK.pickups.repair} to ${clubItem(r.bag[slot].itemId).name}` });
+  }
+
+  /** The repair kits still waiting go on the most worn clubs (the walk is over). */
+  private settleRepairs(): void {
+    for (; this.repairWaiting > 0 && this.run; this.repairWaiting--) {
+      const worn = wornSlots(this.run);
+      if (worn.length) this.setRun(repairClub(this.run, worn[0]));
+    }
+    this.repairWaiting = 0;
   }
 
   /** Continue run (the title): at the ball where it was saved, in the draft or the shop, or
@@ -1269,6 +1572,7 @@ export class Session {
       this.updatePreview();
     }
     if (f.state === `walk`) this.walkStep(dt);
+    if (f.state === `roam` && this.roam) this.roamStep(dt);
     if (f.state === `holed`) {
       this.timer += dt;
       if (this.timer * 1000 >= FLOW.scorecardDelayMs) {
@@ -1289,6 +1593,12 @@ export class Session {
     // Arcade: the hazards and the green move on whatever the ball is doing
     if (this.hazards && !this.arcadeStepped) this.hazards.advance(dt, this.ball, false, this.golferBody(), this.wind);
     if (this.hazards) this.afterHazards();
+    // the split balls not kept fade away
+    if (this.splitFade.length) {
+      for (const q of this.splitFade) q.t += dt;
+      this.splitFade = this.splitFade.filter(q => q.t < WALK.balls.split.fadeSeconds);
+    }
+    this.updateBody(dt);
   }
 
   /** Arcade, after the hazards' step: a ball at rest that a blast knocked is played on (no
@@ -1297,10 +1607,11 @@ export class Session {
   private afterHazards(): void {
     const f = this.flow,
       ball = this.ball!;
-    if (this.hazards!.takeKnock() && ball.phase !== `rest` && f.is(`flyover`, `address`, `swing`, `walk`, `settle`)) {
+    if (this.hazards!.takeKnock() && ball.phase !== `rest` && f.is(`flyover`, `address`, `swing`, `walk`, `roam`, `settle`)) {
       if (!f.is(`settle`)) {
         this.knocked = true;
         this.walk = null;
+        this.roam = null;
         this.holding = false;
         this.pending = null;
         this.meter.reset();
@@ -1322,9 +1633,10 @@ export class Session {
   }
 
   /** Arcade: where the golfer is for the hazards (walking, or standing at the ball). */
-  private golferBody(): GolferBody | null {
+  private golferBody(): EntityGolfer | null {
     const reach = CONFIG.arcade.hazards.barrel.golferReach;
     if (this.flow.state === `walk` && this.walk) return { x: this.walk.at.x, z: this.walk.at.z, reach };
+    if (this.flow.state === `roam` && this.roam) return { x: this.roam.x, z: this.roam.z, reach };
     if (this.flow.is(`address`, `swing`, `downswing`, `flight`, `rolling`, `settle`)) return { x: this.stance.x, z: this.stance.z, reach };
     return null;
   }
@@ -1359,6 +1671,12 @@ export class Session {
       this.hazards.advance(dt, ball, f.is(`flight`, `rolling`), this.golferBody(), this.wind);
       this.arcadeStepped = true;
     } else ball.step(dt);
+    // the split ball's side balls (plain balls; the hazards act on the middle one only)
+    for (let i = 0; i < this.splits.length; i++) {
+      const b = this.splits[i];
+      b.step(dt);
+      if (f.is(`flight`, `rolling`)) this.splitRecords[i].push({ t: this.recordT + dt, x: b.position.x, y: b.position.y, z: b.position.z, air: b.phase === `flight` });
+    }
     if (f.is(`flight`, `rolling`)) {
       this.recordT += dt;
       this.recordSample();
@@ -1371,20 +1689,11 @@ export class Session {
     const last = this.flightDots[this.flightDots.length - 1];
     if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) this.flightDots.push({ x: p.x, z: p.z });
     const moving = f.is(`flight`, `rolling`);
-    if (moving && SHOT_OVER.has(ball.phase)) {
-      // a ball at rest that cannot be found (deep in the woods): lost, stroke and distance
-      if (ball.phase === `rest` && isLostBall(this.course, ball.position)) ball.declareLost();
-      // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
-      else if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.gimmeRadius())) {
-        ball.holeOut();
-        this.holeGimme = true;
-        this.stroke += 1;
-        this.emit({ type: `banner`, text: `Gimme`, seconds: 1.4 });
-        this.emit({ type: `cup` });
-      }
-      f.go(`settle`);
-      this.timer = 0;
-    } else if (moving) {
+    if (moving && SHOT_OVER.has(ball.phase) && this.splits.every(b => SHOT_OVER.has(b.phase))) {
+      // a split: the best of the three is the ball in play now
+      if (this.splits.length) this.resolveSplit();
+      this.ballOver();
+    } else if (moving && !SHOT_OVER.has(ball.phase)) {
       // in the air (or bouncing) or along the ground
       const along = ball.phase === `roll`;
       if (along !== (f.state === `rolling`)) f.go(along ? `rolling` : `flight`);
@@ -1393,5 +1702,23 @@ export class Session {
       this.timer += dt;
       if (this.timer > FLOW.settleTime) this.endShot();
     }
+  }
+
+  /** The ball in play stopped (at rest, in the cup, the water or out of bounds): lost or a
+   * gimme first, then the settle. */
+  private ballOver(): void {
+    const ball = this.ball!;
+    // a ball at rest that cannot be found (deep in the woods): lost, stroke and distance
+    if (ball.phase === `rest` && isLostBall(this.course, ball.position)) ball.declareLost();
+    // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
+    else if (ball.phase === `rest` && isGimme(ball.position, this.hole.pin, this.gimmeRadius())) {
+      ball.holeOut();
+      this.holeGimme = true;
+      this.stroke += 1;
+      this.emit({ type: `banner`, text: `Gimme`, seconds: 1.4 });
+      this.emit({ type: `cup` });
+    }
+    this.flow.go(`settle`);
+    this.timer = 0;
   }
 }

@@ -46,6 +46,10 @@ export interface InputActions {
   unplayable(): void;
   /** Arcade: B (pad RB): the next special ball. */
   ball?(): void;
+  /** Arcade's walk: T (pad LB): "To ball". */
+  toBall?(): void;
+  /** Arcade: I (pad RT): the bag opens or closes. */
+  inventory?(): void;
   /** Arcade's menus: an action while the draft, the shop or the run's end is open (true: taken). */
   menu?(action: import('../input/bindings').Action, once: boolean): boolean;
 }
@@ -56,6 +60,11 @@ export interface Input {
   readonly aimHold: number;
   /** One step of the game (dt seconds): reads the pads and times the view's hold-to-swing. */
   poll(dt: number): void;
+  /** Arcade's walk: the direction held now (x right, y forward, up to 1 long) from the move
+   * keys and the arrows, the pad's left stick and the touch stick, and whether to run. */
+  readonly move: { x: number; y: number; run: boolean };
+  /** The touch stick (ui/roam.ts): its push (x right, y forward, up to 1), or 0, 0 let go. */
+  setTouchMove(x: number, y: number): void;
 }
 
 export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions): Input {
@@ -78,7 +87,26 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     },
   });
   setPadReader(pad);
+  let touch = { x: 0, y: 0 };
   const input: Input = {
+    get move() {
+      if (openPanel()) return { x: 0, y: 0, run: false };
+      const k = router.move(),
+        p = pad.stick;
+      let x = k.x + p.x + touch.x,
+        y = k.y + p.y + touch.y;
+      const l = Math.hypot(x, y);
+      if (l > 1) {
+        x /= l;
+        y /= l;
+      }
+      // run: the key, or a stick pushed (nearly) all the way
+      const stick = Math.max(Math.hypot(p.x, p.y), Math.hypot(touch.x, touch.y));
+      return { x, y, run: k.run || stick >= CONFIG[`arcade.walk`].runStick };
+    },
+    setTouchMove(x, y) {
+      touch = { x, y };
+    },
     get aimHold() {
       if (openPanel()) return 0;
       return Math.max(-1, Math.min(1, router.aim() + pad.aim));
