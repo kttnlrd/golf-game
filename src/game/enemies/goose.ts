@@ -84,7 +84,17 @@ export function updateGoose(b: EnemyBody, dt: number, host: EnemyHost, id: strin
       if (!host.moving || moveToward(b, b.homeX, b.homeZ, Q.speed * 0.6, dt) < 0.3) setMode(b, 'graze');
       break;
   }
-  // the gaggle keeps apart
+  // the gaggle keeps apart, and off the golfer's feet
+  if (host.moving && !b.defeated) {
+    const dx = b.x - g.x,
+      dz = b.z - g.z,
+      d = Math.hypot(dx, dz),
+      clear = Q.reach * 0.75;
+    if (d > 1e-6 && d < clear) {
+      b.x += (dx / d) * (clear - d);
+      b.z += (dz / d) * (clear - d);
+    }
+  }
   if (host.moving)
     for (const o of flock) {
     if (o === b || o.gone || o.defeated) continue;

@@ -106,10 +106,10 @@ export function updateGopher(b: EnemyBody, dt: number, host: EnemyHost, id: stri
         if (to) {
           host.moveBall(to.x, to.z);
           host.event({ type: 'moveBall', id, x: to.x, z: to.z });
-          // it ran off with the ball and stands beside its new lie
+          // it ran off with the ball and stands past its new lie (its new den clear of the ball)
           b.heading = headingTo(b.x, b.z, to.x, to.z);
-          b.x = to.x + Math.sin(b.heading) * 0.5;
-          b.z = to.z - Math.cos(b.heading) * 0.5;
+          b.x = to.x + Math.sin(b.heading) * 1.1;
+          b.z = to.z - Math.cos(b.heading) * 1.1;
         }
       }
       setMode(b, 'dive');

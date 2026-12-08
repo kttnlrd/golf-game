@@ -98,7 +98,7 @@ export function ploverMesh(): EnemyMesh {
   stars.position.set(0.3, 0.35, 0);
   bird.add(body, belly, head, cap, mask, beak, wingL, wingR, legs, stars);
   // a little bigger than life, so it reads from the walking camera
-  bird.scale.setScalar(1.6);
+  bird.scale.setScalar(1.2);
   group.add(bird);
   group.traverse(o => ((o as THREE.Mesh).castShadow = true));
   const mats = materialsOf(group);
@@ -136,8 +136,8 @@ export function gopherMesh(): EnemyMesh {
     earGeo = new THREE.SphereGeometry(0.045, 5, 4),
     eyeGeo = new THREE.SphereGeometry(0.022, 5, 4),
     eyeMat = mat('#111111'),
-    mound = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.28, 9), mat('#6b4a2b')),
-    hole = new THREE.Mesh(new THREE.CircleGeometry(0.2, 9), mat('#1c140c')),
+    mound = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.5, 0.2, 9), mat('#6b4a2b')),
+    hole = new THREE.Mesh(new THREE.CircleGeometry(0.15, 9), mat('#1c140c')),
     bump = new THREE.Mesh(new THREE.SphereGeometry(0.35, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), mat('#7a5634')),
     stars = stunStars(0.2);
   body.position.y = 0.3;
@@ -155,8 +155,8 @@ export function gopherMesh(): EnemyMesh {
   critter.add(body, head, snout, teeth, stars);
   critter.scale.setScalar(1.3);
   hole.rotation.x = -Math.PI / 2;
-  hole.position.y = 0.285;
-  mound.position.y = 0.14;
+  hole.position.y = 0.205;
+  mound.position.y = 0.1;
   const den = new THREE.Group();
   den.add(mound, hole);
   group.add(critter, bump);
