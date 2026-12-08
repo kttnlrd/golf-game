@@ -41,6 +41,8 @@ export interface World {
   boot(): void;
   /** The title's loading bar says Tee off was pressed and waits for the course. */
   showWaiting(): void;
+  /** Builds the grass again (a quality tier's grass level); not between holes. */
+  rebuildGrass(): void;
   /** The world's animations (flag, grass, trees, water, terrain) for this step. */
   update(time: number, wind: XZ, camera: THREE.PerspectiveCamera): void;
 }
@@ -194,6 +196,15 @@ export function createWorld(stage: Stage, session: Session, hud: Hud, opts: Worl
   const camPos = new THREE.Vector3();
   Object.defineProperty(w, `progress`, { get: () => progressNow });
   w.showWaiting = () => hud.loading(progressNow, true);
+  w.rebuildGrass = () => {
+    // not built yet (or between holes): it is built at the new level
+    if (!bake || !w.grass || session.state === `loading`) return;
+    scene.remove(w.grass.group);
+    disposeObject(w.grass.group);
+    w.grass = createGrass(session.course, bake, renderer);
+    scene.add(w.grass.group);
+    session.pressAgain();
+  };
   w.update = (time, wind, cam) => {
     w.flag.update(time, wind, camPos.copy(cam.position));
     w.grass.update(time, wind, cam);

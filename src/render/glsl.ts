@@ -19,18 +19,30 @@ float cloudLight(vec2 xz) {
 }
 `;
 
-/** The ground colour by surface: rough, fringe, striped fairway, checked green, sand, mud. */
+/** The ground colour by surface: rough, fringe, striped fairway, checked green, sand, mud.
+ * TERRAIN_DETAIL (the quality tier, render/quality.ts): 2 the full look; 1 without the dry
+ * patches; 0 also without the edge jitter, the fine noise and the sand grain. */
 export const GROUND_COLOR_GLSL = `
+#ifndef TERRAIN_DETAIL
+#define TERRAIN_DETAIL 2
+#endif
 vec3 groundColor(vec3 wp) {
   vec2 xz = wp.xz;
+#if TERRAIN_DETAIL > 0
   // jitter the mask lookup so surface edges are irregular, not pixel-straight
   vec2 j = vec2(vnoise(xz * 0.9), vnoise(xz * 0.9 + 31.7)) - 0.5;
   vec4 m = bakeMask(xz + j * 0.7);
-  float macro = fbm(xz * 0.035);
   float micro = vnoise(xz * 3.1);
+#else
+  vec4 m = bakeMask(xz);
+  float micro = 0.5;
+#endif
+  float macro = fbm(xz * 0.035);
 
   vec3 rough = mix(vec3(0.24, 0.39, 0.13), vec3(0.31, 0.45, 0.16), macro);
+#if TERRAIN_DETAIL > 1
   rough = mix(rough, vec3(0.36, 0.40, 0.17), smoothstep(0.62, 0.8, fbm(xz * 0.08 + 9.0)) * 0.6); // dry patches
+#endif
   rough *= 0.92 + 0.12 * micro;
 
   float stripe = step(0.5, fract(xz.y / 12.0));
@@ -39,11 +51,17 @@ vec3 groundColor(vec3 wp) {
 
   float check = step(0.5, fract(xz.y / 4.0)) * 0.5 + step(0.5, fract(xz.x / 4.0)) * 0.5;
   vec3 green = mix(vec3(0.36, 0.66, 0.24), vec3(0.42, 0.72, 0.28), check);
+#if TERRAIN_DETAIL > 0
   green *= 0.97 + 0.05 * vnoise(xz * 8.0);
+#endif
 
   vec3 fringe = vec3(0.32, 0.56, 0.19) * (0.95 + 0.08 * micro);
 
+#if TERRAIN_DETAIL > 0
   float grain = vnoise(xz * 22.0) * 0.6 + vnoise(xz * 5.0) * 0.4;
+#else
+  float grain = 0.5;
+#endif
   vec3 sand = mix(vec3(0.80, 0.71, 0.50), vec3(0.90, 0.82, 0.62), grain);
 
   vec3 c = rough;

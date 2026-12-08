@@ -1,0 +1,156 @@
+{
+  "note": "Headless Chromium with SwiftShader (software WebGL on the CPU). Frame times are NOT representative of real GPUs: compare tiers and commits on the same machine only. Draw calls and triangles are exact.",
+  "date": "2026-12-08T09:24:45.219Z",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "scenario": "hole 1: title orbit 3 s, Tee off, flyover skipped, address on the tee 4 s; Math.random and Date.now seeded; resolution adaptation off",
+  "tiers": {
+    "low": {
+      "title": {
+        "frames": 30,
+        "seconds": 3.1,
+        "fps": 9.7,
+        "frameMs": {
+          "mean": 103.33,
+          "p50": 100,
+          "p95": 116.7,
+          "max": 116.7
+        },
+        "drawCalls": {
+          "mean": 52,
+          "max": 52
+        },
+        "triangles": {
+          "mean": 250323,
+          "max": 251340
+        },
+        "geometries": 52,
+        "textures": 6,
+        "programs": 17,
+        "pixelRatio": 1
+      },
+      "address": {
+        "frames": 17,
+        "seconds": 4.07,
+        "fps": 4.2,
+        "frameMs": {
+          "mean": 239.21,
+          "p50": 249.9,
+          "p95": 250,
+          "max": 250
+        },
+        "drawCalls": {
+          "mean": 52,
+          "max": 52
+        },
+        "triangles": {
+          "mean": 332320,
+          "max": 332320
+        },
+        "geometries": 52,
+        "textures": 6,
+        "programs": 17,
+        "pixelRatio": 1
+      }
+    },
+    "medium": {
+      "title": {
+        "frames": 14,
+        "seconds": 3.03,
+        "fps": 4.6,
+        "frameMs": {
+          "mean": 216.66,
+          "p50": 216.7,
+          "p95": 233.4,
+          "max": 233.4
+        },
+        "drawCalls": {
+          "mean": 61,
+          "max": 61
+        },
+        "triangles": {
+          "mean": 296291,
+          "max": 297327
+        },
+        "geometries": 52,
+        "textures": 8,
+        "programs": 19,
+        "pixelRatio": 1
+      },
+      "address": {
+        "frames": 10,
+        "seconds": 4.42,
+        "fps": 2.3,
+        "frameMs": {
+          "mean": 441.66,
+          "p50": 449.9,
+          "p95": 450.1,
+          "max": 450.1
+        },
+        "drawCalls": {
+          "mean": 86,
+          "max": 86
+        },
+        "triangles": {
+          "mean": 491139,
+          "max": 491139
+        },
+        "geometries": 52,
+        "textures": 8,
+        "programs": 19,
+        "pixelRatio": 1
+      }
+    },
+    "high": {
+      "title": {
+        "frames": 8,
+        "seconds": 3.37,
+        "fps": 2.4,
+        "frameMs": {
+          "mean": 420.81,
+          "p50": 416.7,
+          "p95": 449.9,
+          "max": 449.9
+        },
+        "drawCalls": {
+          "mean": 61,
+          "max": 61
+        },
+        "triangles": {
+          "mean": 532578,
+          "max": 537422
+        },
+        "geometries": 52,
+        "textures": 8,
+        "programs": 19,
+        "pixelRatio": 1
+      },
+      "address": {
+        "frames": 4,
+        "seconds": 4.2,
+        "fps": 1,
+        "frameMs": {
+          "mean": 1049.95,
+          "p50": 1050,
+          "p95": 1083.2,
+          "max": 1083.2
+        },
+        "drawCalls": {
+          "mean": 86,
+          "max": 86
+        },
+        "triangles": {
+          "mean": 908074,
+          "max": 908074
+        },
+        "geometries": 52,
+        "textures": 8,
+        "programs": 19,
+        "pixelRatio": 1
+      }
+    }
+  },
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+}

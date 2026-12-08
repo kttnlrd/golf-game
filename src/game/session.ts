@@ -98,6 +98,22 @@ export interface SessionOptions {
   holes?: readonly Hole[];
 }
 
+/** The round as it stands, to save and to resume (game/save.ts keeps it with the putts and a
+ * time). A hole's shot is saved at address: the ball, its lie, the stroke about to be played. */
+export interface RoundState {
+  difficulty: Difficulty;
+  /** The hole's index (0-based). */
+  hole: number;
+  /** The stroke about to be played (1 on the tee). */
+  stroke: number;
+  scores: (number | null)[];
+  ball: XZ;
+  lie: Surface;
+  wind: XZ;
+  /** Where each shot this hole was played from. */
+  history: XZ[];
+}
+
 /** The time-of-day wind, as the game has always had it. */
 export const clockRandom: RandomSource = { wind: () => mulberry32(Date.now() & 65535) };
 
@@ -161,6 +177,8 @@ export class Session {
   private readonly random: RandomSource;
   private readonly testPutt: number;
   private lastPress: XZ | null = null;
+  /** A saved round to take up when the next hole is built (resume). */
+  private resumeWith: RoundState | null = null;
   /** The unplayable options worked out for the ball where it lies (key: where, and the stroke). */
   private relief: { key: string; options: UnplayableRelief[] } | null = null;
 
@@ -224,6 +242,23 @@ export class Session {
       this.relief = { key, options: eligible ? unplayableOptions(this.course, p, previous, this.rules.surfaces) : [] };
     }
     return this.relief.options.length ? this.relief.options : null;
+  }
+
+  /** The round as it stands (null before the first hole has a ball). */
+  roundState(): (RoundState & { putting: boolean }) | null {
+    const b = this.ball;
+    if (!b) return null;
+    return {
+      difficulty: this.rules.difficulty,
+      hole: this.holeIndex,
+      stroke: this.stroke,
+      scores: [...this.scores],
+      ball: { x: b.position.x, z: b.position.z },
+      lie: this.lie,
+      wind: { ...this.wind },
+      history: this.shotHistory.map(p => ({ x: p.x, z: p.z })),
+      putting: this.putting,
+    };
   }
 
   /** Listens to the session's events; returns the way to stop. */
@@ -392,6 +427,29 @@ export class Session {
     return true;
   }
 
+  /** Takes up a saved round (Continue round on the title, Restart hole anywhere): its
+   * difficulty and card, then its hole with the ball where it was saved, at address (no
+   * flyover). On the title with that hole already built it starts at once; otherwise the hole
+   * is built again in place first (loading). False when it cannot be done now (loading, or
+   * the first hole not built yet). */
+  resume(r: RoundState): boolean {
+    if (this.flow.state === `loading` || !this.ready || r.hole < 0 || r.hole >= this.holes.length) return false;
+    this.difficulty = r.difficulty;
+    this.rules = playRules(r.difficulty);
+    this.scores = this.holes.map((_, i) => r.scores[i] ?? null);
+    this.resumeWith = { ...r, scores: [...this.scores], ball: { ...r.ball }, wind: { ...r.wind }, history: r.history.map(p => ({ ...p })) };
+    if (this.flow.state === `title` && r.hole === this.holeIndex) {
+      this.startHole();
+      return true;
+    }
+    return this.goToHole(r.hole);
+  }
+
+  /** The pressed grass again (the grass was built again: a quality change). */
+  pressAgain(): void {
+    if (this.ball && this.aiming) this.pressFeet();
+  }
+
   /** A new wind each hole: 0 to max km/h, any direction, stored in m/s. */
   private rollWind(): void {
     const rand = this.random.wind(),
@@ -405,6 +463,10 @@ export class Session {
     const { course, hole, rules } = this;
     this.topDown = false;
     this.rollWind();
+    const resume = this.resumeWith;
+    this.resumeWith = null;
+    // a saved round: its wind (the roll above still drawn, so the seed's streams stay in step)
+    if (resume) this.wind = { ...resume.wind };
     const ball = new BallSim({
       heightAt: course.heightAt,
       surfaceAt: course.surfaceAt,
@@ -445,7 +507,16 @@ export class Session {
     this.flightDots = [];
     const line = holeLine(hole);
     this.fly = { t: 0, duration: flyoverTime(line) };
-    this.flow.go(`flyover`);
+    if (resume) {
+      // where it was saved: the ball, its lie, the stroke and the shots so far; no flyover
+      ball.place(resume.ball.x, resume.ball.z);
+      this.stroke = resume.stroke;
+      this.lie = resume.lie;
+      this.shotHistory = resume.history;
+      this.flow.go(`flyover`);
+      this.fly.t = this.fly.duration;
+      this.flow.go(`address`);
+    } else this.flow.go(`flyover`);
     this.prepareShot();
   }
 

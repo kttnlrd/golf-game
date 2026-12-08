@@ -2,6 +2,9 @@
 // flow.maxFrameDt, as the game has always run), then a drawing; in a manual run (?manual=1)
 // nothing runs until step(n): n fixed steps of 1/60 s, then one drawing. Work asked for the
 // next frame (the loading's slices) runs at the next frame, or at the start of the next step.
+// Paused (setPaused: a lost graphics context, the error card) the game's time stands still
+// (steps of 0) while the frames go on; the next frame is asked for first, so a step that
+// throws (reported by the error screen) does not stop the loop.
 import * as THREE from 'three';
 
 /** A manual run's step. */
@@ -14,6 +17,9 @@ export interface Loop {
   step(n?: number, draw?: boolean): void;
   /** Runs fn at the next frame, or in a manual run at the start of the next step. */
   nextFrame(fn: () => void): void;
+  /** Stops the game's time (true) or lets it run again. */
+  setPaused(on: boolean): void;
+  readonly paused: boolean;
 }
 
 export interface LoopOptions {
@@ -34,20 +40,28 @@ export function createLoop(o: LoopOptions): Loop {
   // to page visibility: that stops time in a page reported hidden (as automated browsers can
   // be), and maxDt already caps the step after a hidden tab.
   const timer = new THREE.Timer();
+  let paused = false;
   function frame(): void {
-    timer.update();
-    o.update(Math.min(timer.getDelta(), o.maxDt));
-    o.render();
     requestAnimationFrame(frame);
+    timer.update();
+    const dt = Math.min(timer.getDelta(), o.maxDt);
+    o.update(paused ? 0 : dt);
+    o.render();
   }
   return {
+    setPaused(on) {
+      paused = on;
+    },
+    get paused() {
+      return paused;
+    },
     start() {
       if (!o.manual) requestAnimationFrame(frame);
     },
     step(n = 1, draw = true) {
       for (let i = 0; i < n; i++) {
         for (const fn of later.splice(0)) fn();
-        if (o.ready()) o.update(STEP);
+        if (o.ready()) o.update(paused ? 0 : STEP);
       }
       if (draw && o.ready()) o.render();
     },

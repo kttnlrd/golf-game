@@ -1,5 +1,6 @@
-// The renderer, the scene with its sky and light, the camera, the window's size and the
-// adaptive resolution. Draws what the other views put in the scene; knows nothing of the game.
+// The renderer, the scene with its sky and light, the camera and the window's size. The pixel
+// ratio and the sun's shadow are the quality tiers' (render/quality.ts, installed by
+// app/robust.ts). Draws what the other views put in the scene; knows nothing of the game.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CONFIG } from '../config';
@@ -14,12 +15,12 @@ export interface Stage {
   camera: THREE.PerspectiveCamera;
   /** The sun's direction (the bake's light, the ball's shading). */
   sunDir: THREE.Vector3;
+  /** The sun (its shadow follows the quality tier). */
+  sun: THREE.DirectionalLight;
   /** Moves the sun's shadow box with what the camera looks at. */
   followSun(p: { x: number; y: number; z: number }): void;
   /** Called with the window's height on every resize (the dots' size follows it). */
   onResize(fn: (height: number) => void): void;
-  /** Adaptive resolution: drops the pixel ratio when frames are slow, raises it when fast. */
-  adapt(dt: number): void;
   render(): void;
 }
 
@@ -65,13 +66,13 @@ export function createStage(): Stage {
   window.addEventListener(`resize`, resize);
   resize();
 
-  const perf = { acc: 0, n: 0, ratio: maxPixelRatio };
   return {
     canvas,
     renderer,
     scene,
     camera,
     sunDir,
+    sun,
     followSun(p) {
       sun.position.set(p.x + sunDir.x * R.sunDistance, p.y + sunDir.y * R.sunDistance, p.z + sunDir.z * R.sunDistance);
       sun.target.position.set(p.x, p.y, p.z);
@@ -79,22 +80,6 @@ export function createStage(): Stage {
     onResize(fn) {
       resizers.push(fn);
       fn(window.innerHeight);
-    },
-    adapt(dt) {
-      perf.acc += dt;
-      perf.n++;
-      if (perf.acc < 1) return;
-      const mean = perf.acc / perf.n;
-      perf.acc = 0;
-      perf.n = 0;
-      let ratio = perf.ratio;
-      if (mean > 1 / R.slowFps) ratio = Math.max(maxPixelRatio * R.minPixelRatioScale, ratio - R.pixelRatioDown);
-      else if (mean < 1 / R.fastFps) ratio = Math.min(maxPixelRatio, ratio + R.pixelRatioUp);
-      if (Math.abs(ratio - perf.ratio) > 0.01) {
-        perf.ratio = ratio;
-        renderer.setPixelRatio(ratio);
-        resize();
-      }
     },
     render() {
       renderer.render(scene, camera);

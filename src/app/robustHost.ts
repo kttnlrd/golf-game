@@ -1,0 +1,35 @@
+// The robustness layer's host (app/robust.ts) for this game: the stage's renderer, scene and
+// sun, the session's state and round (game/session.ts roundState and resume: the save data's
+// round is the session's), the loop's pause, the world's trees and grass. A change of state
+// is heard from the flow, so the autosave runs in step with the game (a manual run's too).
+import { HOLES } from '../game/holes';
+import type { Session } from '../game/session';
+import type { Stage } from '../view/scene';
+import type { World } from '../view/world';
+import type { Loop } from './loop';
+import type { RobustHost } from './robust';
+
+export function robustHost(stage: Stage, session: Session, world: World, loop: Loop, manual: boolean): RobustHost {
+  return {
+    renderer: stage.renderer,
+    scene: stage.scene,
+    camera: stage.camera,
+    sun: stage.sun,
+    canvas: stage.canvas,
+    holes: HOLES.map(h => ({ par: h.par, tee: h.tee })),
+    manual,
+    state: () => session.state,
+    ready: () => session.ready,
+    snapshot: () => session.roundState(),
+    setPaused: on => loop.setPaused(on),
+    onState: fn => session.flow.on((to, from) => fn(to, from)),
+    trees: () => world.trees ?? null,
+    rebuildGrass: () => world.rebuildGrass(),
+    resumeRound: r => {
+      const ok = session.resume(r);
+      // the title card's facts follow the saved round's difficulty
+      if (ok) document.getElementById(`diff-${r.difficulty}`)?.click();
+      return ok;
+    },
+  };
+}

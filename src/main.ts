@@ -6,6 +6,8 @@
 import './ui/styles.css';
 import { aimTurn, bindControls, storedDifficulty } from './app/controls';
 import { installGameHook } from './app/gameHook';
+import { installRobust } from './app/robust';
+import { robustHost } from './app/robustHost';
 import { createLoop } from './app/loop';
 import { createSound } from './audio/sound';
 import { CONFIG } from './config';
@@ -56,8 +58,6 @@ const loop = createLoop({
       session.update(dt);
       return;
     }
-    // a manual run draws the same at any speed: the resolution stays put
-    if (!manual) stage.adapt(dt);
     session.update(dt, aimTurn(input));
     play.update(dt);
     hudView.update();
@@ -93,6 +93,8 @@ void import('./courseEngine').then(m =>
   }),
 );
 
+// errors, save data and Continue round, quality tiers, context loss (app/robust.ts)
+installRobust(robustHost(stage, session, world, loop, manual));
 announceBuild();
 world.boot();
 installGameHook(session, loop);

@@ -1,0 +1,110 @@
+/* The robustness layer's screens: settings (gear), Continue round, the graphics-restoring
+   card and the error card. They reuse the game's paper, sheet, overlay and button styles. */
+.sheet {
+  position: relative;
+}
+/* the gear: a 44 px target in the sheet's top-right corner */
+button.gear {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border-radius: 50%;
+}
+button.gear svg {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#settings,
+#gfx-restore,
+#error-screen {
+  z-index: 30;
+}
+#error-screen {
+  z-index: 40;
+}
+#settings .sheet,
+#error-screen .sheet,
+#gfx-restore .sheet {
+  max-width: min(440px, 92vw);
+}
+#settings h2,
+#error-screen h2,
+#gfx-restore h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 28px;
+  margin: 4px 0 12px;
+}
+.seg-row {
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  display: inline-flex;
+  padding: 2px;
+}
+.seg-row .seg {
+  font-family: var(--serif);
+  color: var(--ink);
+  border-radius: 999px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 16px;
+}
+.seg-row .seg[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+#quality-note {
+  margin: 8px 0 12px;
+}
+#stats {
+  margin: 0 0 16px;
+  line-height: 1.6;
+}
+/* Continue round, under Tee off */
+#continue {
+  display: block;
+  margin: 10px auto 0;
+}
+.sheet .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 14px;
+}
+#error-screen p,
+#gfx-restore p {
+  margin: 0 0 6px;
+  line-height: 1.5;
+}
+#error-details {
+  width: 100%;
+  min-height: 90px;
+  margin-top: 10px;
+  font: 11px/1.4 ui-monospace, monospace;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 0;
+  border-radius: 4px;
+  resize: vertical;
+}
+@media (height<=500px) {
+  #settings h2,
+  #error-screen h2,
+  #gfx-restore h2 {
+    font-size: 22px;
+    margin: 2px 0 8px;
+  }
+  #error-details {
+    min-height: 50px;
+  }
+}

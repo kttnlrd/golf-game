@@ -326,7 +326,7 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `forest.nearDistance`: within this, trees draw as meshes rather than billboards.
 
 ## grass
-- `grass.low`, `grass.high`: blade layers for low and high quality; each has `n` (grid size), `spacing`, `bladeH`, `bladeW`.
+- `grass.min`, `grass.low`, `grass.high`: blade layers for the quality tiers' grass levels (Low, Medium, High); each has `n` (grid size), `spacing`, `bladeH`, `bladeW`. `min` is a short, sparse patch (about 32k blades at most) for slow devices.
 - `grass.pressSlots`: footprints remembered for flattening grass.
 - `grass.centreAhead`: how far ahead of the camera the grass patch is centred.
 - `grass.tilesPerSide`: each grass layer's square is cut into this many tiles a side; only tiles in view, inside the fade circle and over ground that grows grass are drawn.
@@ -373,3 +373,20 @@ Gamepad (Gamepad API, standard mapping); the bindings themselves are in src/inpu
 - `input.deadZone`: stick deflection under this is ignored; above it, the rest of the travel maps to 0 to 1.
 - `input.stickClubAt`, `input.stickClubRelease`: the left stick pushed up or down past `stickClubAt` changes club once; it must come back under `stickClubRelease` before it changes again.
 - `input.padAimCurve`: the aim speed is the stick's deflection (after the dead zone) to this power, so small pushes aim finely.
+
+## quality
+The quality tiers (`src/render/quality.ts`, `docs/robustness.md`). High is the look the game shipped with.
+- `quality.storageKey`: the localStorage key the settings menu's choice is kept under.
+- `quality.default`: the choice before the player makes one (`auto`).
+- `quality.tiers.<low|medium|high>`: `maxPixelRatio` (the cap before the adaptive scale), `grass` (`min`, `low` or `high` layers), `shadows` and `shadowMapSize` (the sun's shadow), `treeNearDistance` (trees nearer than this are meshes, further ones billboards; High is `forest.nearDistance`), `terrainDetail` (0 to 2: the ground shader's noise layers), `waterDetail` (0 or 1: wave normals and foam noise).
+- `quality.benchSkipFrames`, `quality.benchFrames`: Auto's startup benchmark skips this many frames of the title orbit (shader compiles), then takes the median of this many.
+- `quality.benchSlowMs`, `quality.benchFastMs`: a median over the slow time steps a tier down (two over twice it), under the fast time a tier up (to the hints' ceiling).
+- `quality.adaptWindowS`: frame times are averaged over windows this long for the adaptive resolution (`render.slowFps` and the rest) and the in-play step down.
+- `quality.downgradeMs`, `quality.downgradeAfterS`: Auto steps a tier down when windows average over this many ms for this long at the lowest resolution scale.
+- `quality.lowMemoryGb`, `quality.midMemoryGb`, `quality.lowCores`, `quality.midCores`: device hints: at or under the low values Auto starts at Low, at or under the mid values at Medium.
+
+## robust
+- `robust.saveKey`: the localStorage key of the save data (`src/game/save.ts`).
+- `robust.restoreTimeoutS`: a lost WebGL context not restored within this many seconds: the card offers Restart hole.
+- `robust.autoContinueKey`: the sessionStorage flag Restart hole sets so the reloaded page continues the saved round at once.
+- `robust.faultAfterFrames`: `?fault=frame` throws after this many frames at address.

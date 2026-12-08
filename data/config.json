@@ -395,6 +395,10 @@
     "nearDistance": 75
   },
   "grass": {
+    "min": [
+      { "n": 150, "spacing": 0.16, "bladeH": 0.28, "bladeW": 0.07 },
+      { "n": 100, "spacing": 0.5, "bladeH": 0.34, "bladeW": 0.16 }
+    ],
     "low": [
       { "n": 230, "spacing": 0.11, "bladeH": 0.26, "bladeW": 0.05 },
       { "n": 170, "spacing": 0.36, "bladeH": 0.34, "bladeW": 0.12 }
@@ -457,5 +461,31 @@
     "stickClubAt": 0.6,
     "stickClubRelease": 0.35,
     "padAimCurve": 1.6
+  },
+  "quality": {
+    "storageKey": "golf.quality",
+    "default": "auto",
+    "tiers": {
+      "low": { "maxPixelRatio": 1, "grass": "min", "shadows": false, "shadowMapSize": 512, "treeNearDistance": 40, "terrainDetail": 0, "waterDetail": 0 },
+      "medium": { "maxPixelRatio": 1.5, "grass": "low", "shadows": true, "shadowMapSize": 512, "treeNearDistance": 60, "terrainDetail": 1, "waterDetail": 1 },
+      "high": { "maxPixelRatio": 2, "grass": "high", "shadows": true, "shadowMapSize": 1024, "treeNearDistance": 75, "terrainDetail": 2, "waterDetail": 1 }
+    },
+    "benchSkipFrames": 15,
+    "benchFrames": 45,
+    "benchSlowMs": 26,
+    "benchFastMs": 12,
+    "adaptWindowS": 1,
+    "downgradeMs": 30,
+    "downgradeAfterS": 4,
+    "lowMemoryGb": 2,
+    "midMemoryGb": 4,
+    "lowCores": 2,
+    "midCores": 4
+  },
+  "robust": {
+    "saveKey": "golf.save",
+    "restoreTimeoutS": 8,
+    "autoContinueKey": "golf.autoContinue",
+    "faultAfterFrames": 30
   }
 }

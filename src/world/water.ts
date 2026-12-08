@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Course, XZ } from '../game/types';
 import { BAKE_GLSL, bakeUniforms, type Bake } from '../render/bake';
 import { NOISE_GLSL } from '../render/glsl';
+import { currentQuality } from '../render/quality';
 
 export interface Water {
   mesh: THREE.Mesh;
@@ -33,6 +34,8 @@ export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): 
       uniforms,
       transparent: true,
       fog: true,
+      // the quality tier's detail: 0 drops the wave normals and the foam noise
+      defines: { WATER_DETAIL: currentQuality().waterDetail },
       vertexShader: `
       varying vec3 vWorld;
       #include <fog_pars_vertex>
@@ -59,9 +62,13 @@ export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): 
         float ground = bakeHeight(vWorld.xz);
         float depth = uWaterY - ground;
         if (depth < 0.0) discard;
+        #if WATER_DETAIL > 0
         float e = 0.15;
         float h = waves(vWorld.xz);
         vec3 n = normalize(vec3(h - waves(vWorld.xz + vec2(e, 0.0)), e * 2.5, h - waves(vWorld.xz + vec2(0.0, e))));
+        #else
+        vec3 n = vec3(0.0, 1.0, 0.0);
+        #endif
         vec3 v = normalize(cameraPosition - vWorld);
         float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
         vec3 shallow = vec3(0.20, 0.42, 0.38), deep = vec3(0.05, 0.20, 0.30);
@@ -70,7 +77,11 @@ export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): 
         col = mix(col, sky, 0.15 + 0.7 * fres);
         float spec = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 180.0);
         col += vec3(1.0, 0.95, 0.85) * spec * 1.8;
+        #if WATER_DETAIL > 0
         float foam = (1.0 - smoothstep(0.0, 0.07, depth)) * (0.6 + 0.4 * vnoise(vWorld.xz * 6.0 + uTime));
+        #else
+        float foam = (1.0 - smoothstep(0.0, 0.07, depth)) * 0.8;
+        #endif
         col = mix(col, vec3(0.92, 0.95, 0.95), foam * 0.7);
         float alpha = mix(0.55, 0.92, smoothstep(0.0, 0.8, depth));
         gl_FragColor = vec4(col * 1.6, alpha);
@@ -80,6 +91,7 @@ export function createWater(course: Course, bake: Bake, sunDir: THREE.Vector3): 
       }`,
     }),
   );
+  mesh.material.userData.detail = `water`;
   mesh.position.set(pond.x, course.waterY, pond.z);
   return {
     mesh,

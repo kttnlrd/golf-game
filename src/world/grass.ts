@@ -7,11 +7,17 @@ import type { Course, XZ } from '../game/types';
 import { BAKE_GLSL, bakeUniforms, type Bake } from '../render/bake';
 import { CLOUD_LIGHT_GLSL, NOISE_GLSL } from '../render/glsl';
 import { GrassCoverage, visibleTiles, type TileLayer } from './grassTiles';
+import { currentQuality } from '../render/quality';
 
-/** The grass quality: ?grass=off|low|high, else low on touch screens and high elsewhere. */
+/** The grass quality: ?grass=off|min|low|high, else the quality tier's (render/quality.ts). */
 export function grassQuality(): string {
-  const coarse = matchMedia(`(pointer: coarse)`).matches;
-  return new URLSearchParams(location.search).get(`grass`) || (coarse ? `low` : `high`);
+  return new URLSearchParams(location.search).get(`grass`) || currentQuality().grass;
+}
+
+/** The blade layers for a grass quality (none for `off`). */
+function grassLayers(quality: string): GrassLayer[] {
+  if (quality === `off`) return [];
+  return quality === `min` ? CONFIG.grass.min : quality === `low` ? CONFIG.grass.low : CONFIG.grass.high;
 }
 
 /** How many press points (ball, feet) the shader takes. */
@@ -155,7 +161,7 @@ export function createGrass(
   culling = typeof location === `undefined` || new URLSearchParams(location.search).get(`grasscull`) !== `off`,
 ): Grass {
   const coverage = new GrassCoverage(bake.grid, bake.maskTex.image.data as Uint8Array, course.waterY, CONFIG.grass.coverageCell),
-    layers: GrassLayer[] = quality === `off` ? [] : quality === `low` ? CONFIG.grass.low : CONFIG.grass.high,
+    layers: GrassLayer[] = grassLayers(quality),
     shared = {
       ...bakeUniforms(bake),
       uTime: { value: 0 },

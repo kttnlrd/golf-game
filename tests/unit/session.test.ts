@@ -138,3 +138,45 @@ describe('a hole jump (window.courseEngine, Restart hole)', () => {
     expect(s.ballPos.x).toBeCloseTo(s.hole.tee.x, 6);
   });
 });
+
+describe('save data: the round state and resume (eng/robust, engine 2)', () => {
+  it('roundState is what resume takes: the same hole, ball, lie, stroke, card and wind, at address', () => {
+    const a = seededSession(9);
+    a.start();
+    for (let i = 0; i < 400 && a.state !== 'address'; i++) a.update(STEP);
+    a.pressSwing();
+    for (let i = 0; i < 200 && a.meter.power < 0.6; i++) a.update(STEP);
+    a.releaseSwing();
+    for (let i = 0; i < 200 && a.meter.state === 'accuracy' && a.meter.marker < -0.01; i++) a.update(STEP);
+    a.pressSwing();
+    for (let i = 0; i < 20000 && a.state !== 'address'; i++) (a.state === 'walk' ? a.pressSwing() : 0, a.update(STEP));
+    const saved = a.roundState()!;
+    expect(saved).toMatchObject({ hole: 0, stroke: 2, difficulty: 'casual' });
+    expect(saved.history).toHaveLength(1);
+
+    // a new page: the title, its first hole built; Continue round
+    const b = seededSession(1234);
+    const flow: FlowState[] = [];
+    b.flow.on(to => flow.push(to));
+    expect(b.resume(saved)).toBe(true);
+    expect(b.state).toBe('address');
+    expect(flow).toEqual(['flyover', 'address']);
+    const back = b.roundState()!;
+    expect(back).toEqual({ ...saved, putting: back.putting });
+    expect(b.club.id).toBe(a.club.id);
+  });
+
+  it('from the middle of another hole: rebuilt in place (loading), then at the saved ball', () => {
+    const s = seededSession(4);
+    s.start();
+    for (let i = 0; i < 400 && s.state !== 'address'; i++) s.update(STEP);
+    const r = { difficulty: 'real' as const, hole: 1, stroke: 3, scores: [4, null, null], ball: { x: 1, z: -100 }, lie: 'fairway' as const, wind: { x: 2, z: -1 }, history: [{ x: 0, z: 0 }] };
+    expect(s.resume(r)).toBe(true);
+    expect(s.state).toBe('loading');
+    expect(s.resume(r)).toBe(false); // not while loading
+    s.worldReady();
+    expect(s.state).toBe('address');
+    expect(s.roundState()).toMatchObject({ ...r, ball: { x: 1, z: -100 } });
+    expect(s.rules.difficulty).toBe('real');
+  });
+});
