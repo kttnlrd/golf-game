@@ -731,6 +731,7 @@ export class Session {
       // the flagstick stays in (R 13.2) and the bunkers have lips
       flagstick: true,
       bunkerLips: course.bunkerLips ?? [],
+      rocks: course.rocks ?? [],
     });
     this.ball = ball;
     ball.wind = this.wind;
@@ -1042,7 +1043,7 @@ export class Session {
   private roamWorld(): RoamWorld {
     const c = this.course;
     if (this.roamWorldCache?.course !== c)
-      this.roamWorldCache = { course: c, world: { heightAt: (x, z) => this.groundAt(x, z), surfaceAt: c.surfaceAt, trees: c.trees } };
+      this.roamWorldCache = { course: c, world: { heightAt: (x, z) => this.groundAt(x, z), surfaceAt: c.surfaceAt, trees: c.rocks?.length ? [...c.trees, ...c.rocks.map(r => ({ x: r.x, z: r.z, trunkRadius: r.r * 0.85 }))] : c.trees } };
     return this.roamWorldCache.world;
   }
 

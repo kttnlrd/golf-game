@@ -48,6 +48,28 @@ export interface HoleEntity {
   params?: Record<string, number | string | boolean | number[]>;
 }
 
+/** A hill (h > 0) or a hollow (h < 0) laid over the terrain: an ellipse of ground raised by h
+ * metres at its centre, easing to nothing at its outline. `flat` (0 to 0.9) keeps that share of
+ * the radius level at the full height: a plateau (a raised green, a tee on a ridge). A long thin
+ * one is a ridge across the fairway. */
+export interface Mound extends Ellipse {
+  h: number;
+  flat?: number;
+}
+
+/** A hole's shape in height (docs/course-format.md): the tee's and the green's ground raised (or
+ * lowered) by `tee` and `green` metres, eased between them along the hole, and mounds. */
+export interface Elevation {
+  tee?: number;
+  green?: number;
+  mounds?: Mound[];
+}
+
+/** A boulder placed on a hole: centre and radius in metres. */
+export interface HoleRock extends XZ {
+  r: number;
+}
+
 /** A hole as data (data/holes/hole<n>.json; every field in docs/course-format.md). */
 export interface Hole {
   number: number;
@@ -68,17 +90,25 @@ export interface Hole {
   /** The pond, or null for a hole with no water. */
   water: Ellipse | null;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Hills, hollows, ridges and the tee's and green's heights; none: the gentle noise alone. */
+  elevation?: Elevation;
+  /** Boulders the ball ricochets off (and the golfer walks round). */
+  rocks?: HoleRock[];
   /** The woods, when not forest.* from the config: how many trees are scattered, whether
    * the hole-1 thinning right of and behind the green applies, and clumps placed on purpose
    * (a dogleg's corner): n trees within r metres of (x, z), kept off the fairway. `trees` are
    * single trees placed by hand (planted after the rest); `remove` takes out every scattered
-   * or clumped tree within r metres of a point (the editor's "remove tree"). */
+   * or clumped tree within r metres of a point (the editor's "remove tree"). A clump's `s`
+   * scales its trees and `kind` makes them all pines or round trees (tall pines lining a
+   * dogleg); `big` are specimen trees. */
   forest?: {
     count?: number;
     thinRight?: boolean;
-    clusters?: (XZ & { r: number; n: number })[];
+    clusters?: (XZ & { r: number; n: number; s?: number; kind?: 'pine' | 'round' })[];
     trees?: XZ[];
     remove?: (XZ & { r: number })[];
+    /** Specimen trees: `s` is the scale (a normal tree is 0.75 to 1.45; a big one 2 to 3). */
+    big?: (XZ & { s: number; kind?: 'pine' | 'round' })[];
   };
   /** The look (Arcade's acts); none is `meadow`, exactly the hand-made look. */
   style?: HoleStyle;
@@ -88,6 +118,16 @@ export interface Hole {
   entities?: HoleEntity[];
   /** Free-form markers for the game (`boss`, the generator's `act`, `template`, `retries`). */
   params?: Record<string, number | string | boolean>;
+}
+
+/** A rock on the built course: where it stands (y the ground), its radius, and its collision
+ * sphere's centre height (the sphere's radius is r; it sits partly buried). */
+export interface Rock extends XYZ {
+  r: number;
+  cy: number;
+  /** Placed on the hole (true) or scattered by the style (false). */
+  placed: boolean;
+  rot: number;
 }
 
 /** `dead`: a bare, branching tree (Badlands); its canopy is thin. */
@@ -117,6 +157,8 @@ export interface Course {
   waterY: number;
   corridorDist: (x: number, z: number) => number;
   trees: Tree[];
+  /** Boulders and outcrops (the hole's and the style's scatter): the ball ricochets off them (none when absent). */
+  rocks?: Rock[];
   seed: number;
   /** The bunkers' lips, for the ball (BallSim.setBunkerLips). */
   bunkerLips?: BunkerLip[];

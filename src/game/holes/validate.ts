@@ -21,6 +21,9 @@ export type HoleRule =
   | 'trees-clear'
   | 'par-length'
   | 'completable'
+  | 'rocks'
+  | 'slopes'
+  | 'corridor'
   | 'entities'
   | 'course';
 
@@ -78,7 +81,7 @@ export function schemaIssues(data: unknown): HoleIssue[] {
   if (!isObj(data)) return [{ rule: 'schema', path: '$', message: 'a hole file must hold one JSON object' }];
   const h = data,
     $ = '$';
-  known(h, $, ['$schema', 'number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'forest', 'style', 'greenModifier', 'entities', 'params']);
+  known(h, $, ['$schema', 'number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'elevation', 'rocks', 'forest', 'style', 'greenModifier', 'entities', 'params']);
   num(h, 'number', $, { int: true, min: 1 });
   num(h, 'par', $, { int: true });
   if (typeof h.par === 'number' && ![3, 4, 5].includes(h.par)) bad('$.par', 'must be 3, 4 or 5');
@@ -116,7 +119,7 @@ export function schemaIssues(data: unknown): HoleIssue[] {
     if (!isObj(h.forest)) bad('$.forest', 'must be an object');
     else {
       const f = h.forest;
-      known(f, '$.forest', ['count', 'thinRight', 'clusters', 'trees', 'remove']);
+      known(f, '$.forest', ['count', 'thinRight', 'clusters', 'trees', 'remove', 'big']);
       num(f, 'count', '$.forest', { int: true, min: 0, optional: true });
       if (f.thinRight !== undefined && typeof f.thinRight !== 'boolean') bad('$.forest.thinRight', 'must be true or false');
       const list = (k: string, extra: string[], check: (o: Obj, path: string) => void) => {
@@ -128,10 +131,43 @@ export function schemaIssues(data: unknown): HoleIssue[] {
           if (point(p, path, extra)) check(p as Obj, path);
         });
       };
-      list('clusters', ['r', 'n'], (o, p) => (num(o, 'r', p, { min: 1 }), num(o, 'n', p, { int: true, min: 1 })));
+      const kind = (o: Obj, p: string) => {
+        if (o.kind !== undefined && o.kind !== 'pine' && o.kind !== 'round') bad(`${p}.kind`, 'must be pine or round');
+      };
+      list('clusters', ['r', 'n', 's', 'kind'], (o, p) => (num(o, 'r', p, { min: 1 }), num(o, 'n', p, { int: true, min: 1 }), num(o, 's', p, { min: 0.3, optional: true }), kind(o, p)));
       list('trees', [], () => {});
       list('remove', ['r'], (o, p) => num(o, 'r', p, { min: 0.1 }));
+      list('big', ['s', 'kind'], (o, p) => (num(o, 's', p, { min: 0.3 }), kind(o, p)));
     }
+  }
+  // the hole's shape in height: the tee's and green's heights and mounds (hills, hollows, ridges)
+  if (h.elevation !== undefined) {
+    if (!isObj(h.elevation)) bad('$.elevation', 'must be an object { tee?, green?, mounds? }');
+    else {
+      const e = h.elevation;
+      known(e, '$.elevation', ['tee', 'green', 'mounds']);
+      num(e, 'tee', '$.elevation', { optional: true });
+      num(e, 'green', '$.elevation', { optional: true });
+      if (e.mounds !== undefined) {
+        if (!Array.isArray(e.mounds)) bad('$.elevation.mounds', 'must be a list');
+        else
+          e.mounds.forEach((m, i) => {
+            const path = `$.elevation.mounds[${i}]`;
+            if (!point(m, path, ['rx', 'rz', 'rot', 'h', 'flat'])) return;
+            const o = m as Obj;
+            num(o, 'rx', path, { min: 0.5 });
+            num(o, 'rz', path, { min: 0.5 });
+            num(o, 'rot', path, { optional: true });
+            num(o, 'h', path);
+            num(o, 'flat', path, { min: 0, optional: true });
+            if (typeof o.flat === 'number' && o.flat > 0.9) bad(`${path}.flat`, 'must be at most 0.9');
+          });
+      }
+    }
+  }
+  if (h.rocks !== undefined) {
+    if (!Array.isArray(h.rocks)) bad('$.rocks', 'must be a list');
+    else h.rocks.forEach((r, i) => point(r, `$.rocks[${i}]`, ['r']) && num(r as Obj, 'r', `$.rocks[${i}]`, { min: 0.3 }));
   }
   // Arcade: the look, the silly green, placed entities and free-form markers (all optional)
   if (h.style !== undefined && !(HOLE_STYLES as readonly unknown[]).includes(h.style)) bad('$.style', `must be one of ${HOLE_STYLES.join(', ')}`);
@@ -275,17 +311,32 @@ export function shotsToGreen(hole: Hole, course: Course = buildCourse(hole), lim
     fan = V.searchFanDeg * (Math.PI / 180),
     pin = hole.pin,
     toPin = (p: XZ) => Math.hypot(pin.x - p.x, pin.z - p.z);
+  // the ground's height on a coarse grid (the rise to a landing need not be exact), cached
+  const heights = new Map<number, number>(),
+    coarse = (x: number, z: number): number => {
+      const i = Math.round(x / 4),
+        j = Math.round(z / 4),
+        key = i * 100003 + j;
+      let h = heights.get(key);
+      if (h === undefined) heights.set(key, (h = course.heightAt(i * 4, j * 4)));
+      return h;
+    };
   let spots: XZ[] = [hole.tee];
   for (let shot = 1; shot <= limit; shot++) {
     const next = new Map<string, XZ>();
     for (const p of spots) {
-      const aim = Math.atan2(pin.x - p.x, -(pin.z - p.z));
+      const aim = Math.atan2(pin.x - p.x, -(pin.z - p.z)),
+        from = coarse(p.x, p.z);
       for (let k = 0; k < V.searchDirections; k++) {
         const yaw = aim - fan + (2 * fan * k) / (V.searchDirections - 1),
           dx = Math.sin(yaw),
           dz = -Math.cos(yaw);
         for (const d of distances) {
-          const q = { x: p.x + dx * d, z: p.z + dz * d };
+          // uphill plays longer, downhill shorter: the carry less the rise to where it lands
+          // (validate.elevationCarry metres a metre), looked up once
+          const q0 = { x: p.x + dx * d, z: p.z + dz * d },
+            rise = (coarse(q0.x, q0.z) - from) * V.elevationCarry,
+            q = rise ? { x: p.x + dx * Math.max(1, d - rise), z: p.z + dz * Math.max(1, d - rise) } : q0;
           if (!inBounds(hole, q.x, q.z)) continue;
           const s = course.surfaceAt(q.x, q.z);
           if (s === 'green') return shot;
@@ -358,6 +409,62 @@ export function validateHole(hole: Hole, course: Course = buildCourse(hole)): Ho
     want = parForLength(len);
   if (hole.par !== want)
     add('par-length', `par ${hole.par} at ${len.toFixed(0)} m: par 3 is up to ${V.par3MaxM} m, par 4 up to ${V.par4MaxM} m, par 5 beyond (this length is a par ${want})`, '$.par');
+
+  // rocks: none on the tee box or the green, in a pond or a bunker, or on the play line
+  (hole.rocks ?? []).forEach((r, i) => {
+    const path = `$.rocks[${i}]`,
+      at = { x: r.x, z: r.z };
+    if (Math.abs(r.x - teeBox.x) <= teeBox.w / 2 + r.r + V.rockTeeClear && Math.abs(r.z - teeBox.z) <= teeBox.d / 2 + r.r + V.rockTeeClear) add('rocks', `rock ${i} stands on or by the tee box`, path, at);
+    else if (ellipseDist(green, r.x, r.z) < 1 + (r.r + 0.5) / Math.min(green.rx, green.rz)) add('rocks', `rock ${i} stands on the green`, path, at);
+    else if (polylineDist(centre, r.x, r.z) < r.r + V.treeCentreClear) add('rocks', `rock ${i} stands on the play line`, path, at);
+    else if (['water', 'bunker'].includes(course.surfaceAt(r.x, r.z))) add('rocks', `rock ${i} stands in ${course.surfaceAt(r.x, r.z) === 'water' ? 'the pond' : 'a bunker'}`, path, at);
+  });
+
+  // slopes: a level tee box, a putting surface no steeper than validate.greenSlopeMax anywhere,
+  // and a fairway no steeper than validate.fairwaySlopeMax along its centre line
+  const slope = (x: number, z: number, e = 0.5) =>
+    Math.hypot(course.heightAt(x + e, z) - course.heightAt(x - e, z), course.heightAt(x, z + e) - course.heightAt(x, z - e)) / (2 * e);
+  {
+    let worst = 0;
+    for (const [fx, fz] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) worst = Math.max(worst, slope(teeBox.x + fx * teeBox.w, teeBox.z + fz * teeBox.d));
+    if (worst > V.teeSlopeMax) add('slopes', `the tee box slopes ${(worst * 100).toFixed(0)} % (at most ${(V.teeSlopeMax * 100).toFixed(0)} %)`, '$.teeBox', teeBox);
+  }
+  {
+    const r = Math.max(green.rx, green.rz),
+      n = 12;
+    let worst = 0,
+      where: XZ = green;
+    for (let i = 0; i <= n; i++)
+      for (let j = 0; j <= n; j++) {
+        const x = green.x - r + (2 * r * i) / n,
+          z = green.z - r + (2 * r * j) / n;
+        if (course.surfaceAt(x, z) !== 'green') continue;
+        const k = slope(x, z, 0.3);
+        if (k > worst) ((worst = k), (where = { x, z }));
+      }
+    if (worst > V.greenSlopeMax) add('slopes', `the green slopes ${(worst * 100).toFixed(1)} % at its steepest (at most ${(V.greenSlopeMax * 100).toFixed(1)} %)`, '$.green', where);
+  }
+  for (const p of sampleLine(hole.fairway.points, 10)) {
+    const k = slope(p.x, p.z, 3);
+    // (a pond's bank and a bunker's dip are their own business)
+    if (k > V.fairwaySlopeMax && course.surfaceAt(p.x, p.z) === 'fairway' && !(hole.water && ellipseDist(hole.water, p.x, p.z) < 2.6) && !hole.bunkers.some(b => ellipseDist(b, p.x, p.z) < 1.6)) {
+      add('slopes', `the fairway slopes ${(k * 100).toFixed(0)} % on its centre line (at most ${(V.fairwaySlopeMax * 100).toFixed(0)} %)`, '$.fairway.points', p);
+      break;
+    }
+  }
+
+  // the corridor: the fairway's centre line keeps a clear channel validate.corridorClear metres
+  // either side, free of trunks, canopies and rocks (a dogleg's corner is guarded, not blocked)
+  for (const t of course.trees)
+    if (polylineDist(hole.fairway.points, t.x, t.z) < V.corridorClear + Math.max(t.trunkRadius, t.canopy.radius * 0.6)) {
+      add('corridor', `a tree stands in the fairway's corridor`, '$.forest', { x: t.x, z: t.z });
+      break;
+    }
+  for (const r of course.rocks ?? [])
+    if (polylineDist(hole.fairway.points, r.x, r.z) < V.corridorClear + r.r) {
+      add('corridor', `a rock stands in the fairway's corridor`, '$.rocks', { x: r.x, z: r.z });
+      break;
+    }
 
   // playable: the green reached from the tee within par + 2 shots, never resting in water or OB
   if (shotsToGreen(hole, course) === null) add('completable', `the green cannot be reached in ${hole.par + 2} shots from the tee without landing in water or out of bounds`, '$', pin);

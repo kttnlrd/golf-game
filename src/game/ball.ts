@@ -4,7 +4,7 @@
 import { CONFIG, DEG } from '../config';
 import { canRollUp, lipCrossing, type BunkerLip } from './bunkerLip';
 import type { SpecialBall } from './specialBalls';
-import type { HeightFn, Surface, SurfaceFn, Tree, XYZ, XZ } from './types';
+import type { HeightFn, Rock, Surface, SurfaceFn, Tree, XYZ, XZ } from './types';
 
 const SIM = CONFIG.sim;
 const AERO = CONFIG.aero;
@@ -455,6 +455,85 @@ function throughCanopy(tree: Tree, pos: XYZ, vel: XYZ, spin: XYZ, random: () => 
   spin.z *= TREE.canopySpinKeep;
 }
 
+// ---- Rocks ------------------------------------------------------------------------------
+
+const ROCK = CONFIG.rocks;
+
+/**
+ * The ball against a rock's sphere over the move from (x0, y0, z0) to pos: on a hit it is put
+ * back on the sphere's skin where the path met it and its velocity sent back off the surface
+ * (rock.restitution of the normal speed, rock.tangentKeep of the rest), a hard ricochet. A
+ * rolling ball meets it side on (the normal kept level). A slow hit is given a little sideways
+ * speed off the rock (rock.minEscape), so a ball cannot settle balanced on top. True on a hit.
+ */
+function hitRock(r: Rock, x0: number, y0: number, z0: number, pos: XYZ, vel: XYZ, spin: XYZ, rolling: boolean): boolean {
+  const reach = r.r + BALL_RADIUS,
+    dx = pos.x - x0,
+    dy = pos.y - y0,
+    dz = pos.z - z0,
+    ox = x0 - r.x,
+    oy = y0 - r.cy,
+    oz = z0 - r.z;
+  // the first point of the move inside the sphere (or its end, already inside)
+  const a = dx * dx + dy * dy + dz * dz,
+    b = ox * dx + oy * dy + oz * dz,
+    c = ox * ox + oy * oy + oz * oz - reach * reach;
+  let t = 0;
+  if (c > 0) {
+    if (a < 1e-12 || b >= 0) return false;
+    const disc = b * b - a * c;
+    if (disc < 0 || ((t = (-b - Math.sqrt(disc)) / a), t > 1)) return false;
+  }
+  let nx = ox + dx * t,
+    ny = rolling ? 0 : oy + dy * t,
+    nz = oz + dz * t;
+  let nl = Math.hypot(nx, ny, nz);
+  if (nl < 1e-9) {
+    const h = Math.hypot(vel.x, vel.z) || 1;
+    nx = -vel.x / h;
+    nz = -vel.z / h;
+    ny = 0;
+    nl = 1;
+  }
+  nx /= nl;
+  ny /= nl;
+  nz /= nl;
+  const vn = vel.x * nx + vel.y * ny + vel.z * nz;
+  if (vn >= 0 && c > 0) return false;
+  const keep = ROCK.tangentKeep,
+    out = Math.max(0, -vn) * ROCK.restitution;
+  vel.x = (vel.x - vn * nx) * keep + out * nx;
+  vel.y = (vel.y - vn * ny) * keep + out * ny;
+  vel.z = (vel.z - vn * nz) * keep + out * nz;
+  // off the top: never left balanced there
+  const level = Math.hypot(nx, nz);
+  if (Math.hypot(vel.x, vel.z) < ROCK.minEscape) {
+    const ex = level > 1e-3 ? nx / level : 1,
+      ez = level > 1e-3 ? nz / level : 0;
+    vel.x += ex * ROCK.minEscape;
+    vel.z += ez * ROCK.minEscape;
+  }
+  spin.x *= ROCK.spinKeep;
+  spin.y *= ROCK.spinKeep;
+  spin.z *= ROCK.spinKeep;
+  // on the skin, a hair outside
+  const k = reach + 1e-3;
+  if (rolling) {
+    const hx = x0 + dx * t - r.x,
+      hz = z0 + dz * t - r.z,
+      hl = Math.hypot(hx, hz) || 1,
+      // the sphere's level radius at the ball's height
+      lr = Math.sqrt(Math.max(1e-6, k * k - (pos.y - r.cy) ** 2));
+    pos.x = r.x + (hx / hl) * lr;
+    pos.z = r.z + (hz / hl) * lr;
+  } else {
+    pos.x = r.x + nx * k;
+    pos.y = r.cy + ny * k;
+    pos.z = r.z + nz * k;
+  }
+  return true;
+}
+
 /**
  * Rules of Golf 13.2c: a ball at rest against the flagstick in the hole is holed if any part
  * of it is below the surface, i.e. it touches the stick (centre within a hair of stick radius
@@ -505,6 +584,8 @@ export interface BallSimOptions {
   /** The bunkers' lips (course.bunkerLips). None by default, so the original build's numbers
    * hold; the game sets them (setBunkerLips). */
   bunkerLips?: BunkerLip[];
+  /** Rocks the ball ricochets off (course.rocks); none by default. */
+  rocks?: Rock[];
 }
 
 /** The flagstick: a thin vertical cylinder standing in the middle of the cup. */
@@ -569,8 +650,9 @@ export class BallSim {
   /** The flagstick as a pole (base on the ground at the cup), or null for none. */
   private _stick: Pole | null = null;
   private _lips: BunkerLip[] = [];
+  private _rocks: Rock[] = [];
 
-  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces, flagstick, bunkerLips }: BallSimOptions = {}) {
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces, flagstick, bunkerLips, rocks }: BallSimOptions = {}) {
     if (surfaces && Object.keys(surfaces).length) {
       const merged: Record<string, SurfacePhysics> = { ...SURFACES };
       for (const [k, o] of Object.entries(surfaces)) merged[k] = { ...merged[k], ...o };
@@ -588,7 +670,32 @@ export class BallSim {
     this.setObstacles(obstacles || []);
     this.setFlagstick(flagstick ?? false);
     this.setBunkerLips(bunkerLips ?? []);
+    this._rocks = rocks ?? [];
     this.place(0, 0);
+  }
+
+  /** The rocks the ball ricochets off (course.rocks); [] for none. */
+  setRocks(rocks: readonly Rock[]): void {
+    this._rocks = [...rocks];
+  }
+
+  /** The ball against the rocks this substep (an event per hit, as a trunk's). */
+  _rockCollide(x0: number, y0: number, z0: number, rolling: boolean): boolean {
+    const rocks = this._rocks;
+    if (!rocks.length) return false;
+    const p = this.position;
+    let hit = false;
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i],
+        reach = r.r + BALL_RADIUS + 1;
+      if (Math.abs(p.x - r.x) > reach || Math.abs(p.z - r.z) > reach || p.y > r.cy + reach) continue;
+      const speed = Math.hypot(this.velocity.x, this.velocity.y, this.velocity.z);
+      if (hitRock(r, x0, y0, z0, p, this.velocity, this.spin, rolling)) {
+        hit = true;
+        this._emit('tree', { x: p.x, y: p.y, z: p.z, part: 'rock', speed });
+      }
+    }
+    return hit;
   }
 
   /** The bunkers' lips the ball must clear (course.bunkerLips); [] for none. */
@@ -904,6 +1011,7 @@ export class BallSim {
     // the ghost ball passes through trees and the flagstick; the heavy one through canopies
     if (fx !== `ghost`) {
       this._treeCollide(x0, y0, z0, fx !== `heavy`);
+      if (this._rocks.length) this._rockCollide(x0, y0, z0, false);
       if (this._stick && this._stickCollide(x0, y0, z0)) return;
     }
     if (this._lips.length) this._lipCollide(x0, y0, z0, false);
@@ -1035,6 +1143,7 @@ export class BallSim {
     c._surfaces = this._surfaces;
     c._stick = this._stick ? { ...this._stick } : null;
     c._lips = this._lips;
+    c._rocks = this._rocks;
     c.position = { ...this.position };
     c.velocity = { ...this.velocity };
     c.spin = { ...this.spin };
@@ -1073,6 +1182,15 @@ export class BallSim {
     p.z += v.z * dt;
     p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
     if (!ghost && this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    if (!ghost && this._rocks.length && this._rockCollide(x0, y0, z0, true)) {
+      p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+      // off a rock fast enough, it leaves the ground again
+      if (Math.hypot(this.velocity.x, this.velocity.z) > ROCK.hopSpeed) {
+        this.velocity.y = Math.max(this.velocity.y, ROCK.hopLift);
+        this.phase = 'bounce';
+        return;
+      }
+    }
     if (!ghost && this._stick && this._stickCollide(x0, y0, z0)) return;
     if (this._lips.length && this._lipCollide(x0, y0, z0, true) && this.phase !== 'roll') return;
     if (!(this.cup && this._cupCheck()) && stopped) {

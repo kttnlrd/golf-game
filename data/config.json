@@ -75,6 +75,7 @@
     "gridCell": 10,
     "gridMargin": 1
   },
+  "rocks": { "restitution": 0.62, "tangentKeep": 0.8, "spinKeep": 0.4, "minEscape": 0.8, "hopSpeed": 6, "hopLift": 1.5 },
   "clubs": [
     { "id": "driver", "name": "Driver", "carry": 210, "ballSpeed": 64.68, "launchDeg": 12.4, "backspinRpm": 2500, "tour": [167, 10.9, 2686] },
     { "id": "3w", "name": "3 Wood", "carry": 190, "ballSpeed": 59.14, "launchDeg": 10.7, "backspinRpm": 3340, "tour": [158, 9.2, 3655] },
@@ -454,7 +455,7 @@
     "greenWaterMax": 0.12,
     "minPuttingShare": 0.6,
     "bunkerWaterMax": 0,
-    "treeCentreClear": 3,
+    "treeCentreClear": 3, "rockTeeClear": 4, "teeSlopeMax": 0.04, "greenSlopeMax": 0.035, "fairwaySlopeMax": 0.3, "corridorClear": 5, "elevationCarry": 1,
     "carryFractions": [1, 0.8, 0.6, 0.4],
     "searchFanDeg": 70,
     "searchDirections": 29,
