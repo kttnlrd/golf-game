@@ -12,6 +12,7 @@ import { createLoop } from './app/loop';
 import { createSound } from './audio/sound';
 import { CONFIG } from './config';
 import { HOLES } from './game/holes';
+import { courseForRun, dailySeed } from './game/arcade/runCourse';
 import { seededStreams } from './game/rng';
 import { Session, clockRandom } from './game/session';
 import { manual, params, seeded, seedFrom } from './hook';
@@ -27,10 +28,16 @@ import { createWorld } from './view/world';
 // otherwise the wind comes from the time of day and the canopy from Math.random, as always.
 const streams = seeded ? seededStreams(seedFrom(1)) : null,
   windRng = streams?.(`wind`);
+// ?mode=arcade&gen=<seed> (or gen=daily): an Arcade run's nine generated holes
+// (game/arcade/runCourse.ts) in place of the course, for trying and checking the generator
+// until the run itself is wired in; with &hole=<1-9> it starts at that hole.
+const gen = params.get(`mode`) === `arcade` ? params.get(`gen`) : null,
+  holes = gen === null ? HOLES : courseForRun(gen === `daily` ? dailySeed(new Date()) : Number(gen) >>> 0);
 const session = new Session({
-  difficulty: storedDifficulty(),
+  difficulty: gen === null ? storedDifficulty() : `arcade`,
+  holes,
   /** ?hole=<n> (checks and screenshots): the round starts at hole n. */
-  firstHole: Math.min(HOLES.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1,
+  firstHole: Math.min(holes.length, Math.max(1, Math.round(Number(params.get(`hole`)) || 1))) - 1,
   /** ?putt=<metres>: each hole starts on the green that far from the pin, short and left. */
   testPutt: Number(params.get(`putt`)) || 0,
   random: streams && windRng ? { wind: () => windRng, ball: streams(`ball`) } : clockRandom,
@@ -87,6 +94,7 @@ void import('./courseEngine').then(m =>
     renderer: stage.renderer,
     scene: stage.scene,
     audioBuffers: () => sound.bufferCount(),
+    holes: () => session.holes,
     holeIndex: () => session.holeIndex,
     loading: () => session.state === `loading` || !session.ready,
     goToHole: i => session.goToHole(i),

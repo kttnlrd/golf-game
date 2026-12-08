@@ -4,7 +4,6 @@
 // (?edit in the address, or the E key). No build but the dev server carries the editor: its
 // import sits behind import.meta.env.DEV, which Vite folds to false in a build.
 import type * as THREE from 'three';
-import { HOLES } from './game/holes';
 import type { Hole } from './game/types';
 import { resourceCounts, type ResourceCounts } from './render/resources';
 
@@ -14,6 +13,8 @@ export interface CourseEngineDeps {
   scene: THREE.Scene;
   /** The sound's decoded buffers. */
   audioBuffers(): number;
+  /** The holes being played (the course's, or an Arcade run's generated ones). */
+  holes(): readonly Hole[];
   /** The hole being played (0-based). */
   holeIndex(): number;
   /** Whether a hole is being built (a jump then waits). */
@@ -28,6 +29,8 @@ export interface CourseEngine {
   resourceCounts(): ResourceCounts;
   /** The hole being played, 1-based. */
   hole(): number;
+  /** The holes being played (the editor lists and opens these). */
+  holes(): readonly Hole[];
   /** Builds hole `n` (1-based) and tees off there; with `data`, plays that hole in its place
    * first (the editor's Play). Ignored while a hole is loading. */
   goToHole(n: number, data?: Hole): boolean;
@@ -46,14 +49,15 @@ export function wireCourseEngine(d: CourseEngineDeps): CourseEngine {
   const api: CourseEngine = {
     resourceCounts: () => resourceCounts(d.renderer, d.scene, d.audioBuffers()),
     hole: () => d.holeIndex() + 1,
+    holes: () => d.holes(),
     goToHole(n, data) {
       const i = Math.round(n) - 1;
-      if (d.loading() || i < 0 || i >= HOLES.length) return false;
-      if (data) (HOLES as Hole[])[i] = data;
+      if (d.loading() || i < 0 || i >= d.holes().length) return false;
+      if (data) (d.holes() as Hole[])[i] = data;
       d.goToHole(i);
       return true;
     },
-    nextHole: () => api.goToHole(((d.holeIndex() + 1) % HOLES.length) + 1),
+    nextHole: () => api.goToHole(((d.holeIndex() + 1) % d.holes().length) + 1),
   };
   window.courseEngine = api;
   if (import.meta.env.DEV) void import('./dev/editor/editor').then(m => m.installEditor(api));

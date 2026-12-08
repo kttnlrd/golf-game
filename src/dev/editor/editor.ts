@@ -9,7 +9,6 @@
 // hole in the game. Ctrl+Z undoes, Esc or E closes.
 import type { CourseEngine } from '../../courseEngine';
 import { buildCourse } from '../../game/course';
-import { HOLES } from '../../game/holes';
 import { formatHoleJson } from '../../game/holes/format';
 import type { Course, Ellipse, Hole, Surface, XZ } from '../../game/types';
 import { addBunker, addFairwayPoint, addTree, addWater, cloneHole, handles, moveHandle, pickHandle, removeAt, report, type Handle, type HoleReport } from './model';
@@ -60,7 +59,7 @@ export function installEditor(engine: CourseEngine): void {
 /** Opens the editor; returns its close function. */
 function openEditor(engine: CourseEngine, onClose: () => void): () => void {
   let index = engine.hole() - 1,
-    hole = cloneHole(HOLES[index]),
+    hole = cloneHole(engine.holes()[index]),
     course: Course = buildCourse(hole),
     rep: HoleReport = report(hole, course),
     tool: Tool = 'move',
@@ -112,7 +111,7 @@ function openEditor(engine: CourseEngine, onClose: () => void): () => void {
     ctx = canvas.getContext('2d')!,
     el = (k: string) => root.querySelector<HTMLElement>(`[data-k="${k}"]`)!,
     select = el('hole') as unknown as HTMLSelectElement;
-  select.innerHTML = HOLES.map((h, i) => `<option value="${i}">Hole ${h.number}</option>`).join('');
+  select.innerHTML = engine.holes().map((h, i) => `<option value="${i}">Hole ${h.number}</option>`).join('');
   select.value = String(index);
   el('tools').innerHTML = TOOLS.map(([t, label]) => `<button data-tool="${t}">${label}</button>`).join('');
 
@@ -304,7 +303,7 @@ function openEditor(engine: CourseEngine, onClose: () => void): () => void {
   }
   function load(i: number): void {
     index = i;
-    hole = cloneHole(HOLES[i]);
+    hole = cloneHole(engine.holes()[i]);
     undo = [];
     course = buildCourse(hole);
     view = fit();
@@ -397,7 +396,7 @@ function openEditor(engine: CourseEngine, onClose: () => void): () => void {
         if (undo.length) setHole(undo.pop()!, false);
         break;
       case 'revert':
-        setHole(cloneHole(HOLES[index]));
+        setHole(cloneHole(engine.holes()[index]));
         break;
       case 'save':
         void save();
