@@ -146,3 +146,30 @@ test('an injected frame fault: the error card once, Copy details, Restart hole',
   await page.waitForTimeout(2000);
   await expect(page.locator('#error-screen')).toHaveCount(0);
 });
+
+test('settings: the gear opens Graphics, a manual tier applies at once and is kept', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collect(page);
+  await page.goto(build(''));
+  await ready(page);
+  const gear = page.locator('#title button.gear');
+  await expect(gear).toBeVisible();
+  const box = (await gear.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await gear.click();
+  await expect(page.locator('#settings')).toBeVisible();
+  // software WebGL: Auto is on Low here
+  await expect(page.locator('#quality-auto')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#quality-note')).toHaveText('Auto: Low on this device');
+  await page.locator('#quality-medium').click();
+  await expect(page.locator('#quality-medium')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.__robust!.quality())).toMatchObject({ choice: 'medium', tier: 'medium' });
+  await page.screenshot({ path: 'test-results/robust-settings.png' });
+  await page.locator('#settings-done').click();
+  await expect(page.locator('#settings')).toBeHidden();
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => window.__robust!.quality())).toMatchObject({ choice: 'medium', tier: 'medium', phase: 'play' });
+  expect(errors).toEqual([]);
+});
