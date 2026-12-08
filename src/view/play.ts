@@ -48,7 +48,9 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
   const tellGolfer = (v: string) => {
     if (typeof document !== `undefined`) document.body.dataset.golfer = v;
   };
-  if (R.golferModel === `realistic`) {
+  // ?golfer=simple|realistic in the address overrides the config (checks, comparisons)
+  const golferKind = (typeof location === `undefined` ? null : new URLSearchParams(location.search).get(`golfer`)) ?? R.golferModel;
+  if (golferKind === `realistic`) {
     tellGolfer(`loading`);
     loadGolferModel().then(
       m => {
