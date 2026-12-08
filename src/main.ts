@@ -662,6 +662,15 @@ const input = bindInput(canvas, hud, {
   },
 });
 hud.setMuted(sound.muted);
+// [io wiring] the version line, the sound panel (mixer volumes) and the controls panel (rebinding)
+import { announceBuild } from './version';
+import { mountSoundPanel } from './audio/soundPanel';
+import { addTitleControlsButton, mountControlsPanel } from './input/controlsPanel';
+announceBuild();
+const controlsPanel = mountControlsPanel({ click: () => sound.click() });
+mountSoundPanel(sound, { onMute: m => hud.setMuted(m), openControls: () => controlsPanel.open() });
+addTitleControlsButton(() => controlsPanel.open());
+// [/io wiring]
 hud.setDifficulty(difficulty);
 hud.courseFacts(
   HOLES.length,
