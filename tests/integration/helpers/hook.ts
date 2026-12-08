@@ -60,11 +60,21 @@ export async function stepUntil(page: Page, states: string[], max = 3600): Promi
   return r.n;
 }
 
+/** A key pressed through the hook: down, one step, up (no browser input pipeline, so the
+ * same under any load). */
+export const press = (page: Page, code: string): Promise<void> => page.evaluate(c => window.game!.press(c), code);
+
+/** A key held down (true) or let go (false) through the hook, no step. */
+export const hold = (page: Page, code: string, on: boolean): Promise<void> => page.evaluate(([c, o]) => window.game!.hold(c, o), [code, on] as const);
+
+/** A click on an element through the hook (by id, selector or text=): no actionability wait. */
+export const click = (page: Page, target: string): Promise<void> => page.evaluate(t => window.game!.click(t), target);
+
 /** Tee off with Enter and skip the flyover with Space: at address. */
 export async function teeOff(page: Page): Promise<void> {
-  await page.keyboard.press('Enter');
+  await press(page, 'Enter');
   await stepUntil(page, ['flyover']);
-  await page.keyboard.press('Space');
+  await press(page, 'Space');
   await stepUntil(page, ['address']);
 }
 

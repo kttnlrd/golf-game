@@ -1,14 +1,15 @@
 // Walking between shots (tag course/golf-1): after the ball stops the golfer walks to it
 // (body data-state "walk"), the camera behind him; it ends at the ball by itself within
 // flow.walkMaxTime, or at once on Space, Enter or a tap. A manual run (src/hook.ts): the
-// checks step the game 1/60 s a step, so the walk's length is counted, not timed.
+// checks step the game 1/60 s a step, so the walk's length is counted, not timed, and every
+// key goes through window.game (no browser input pipeline), so the same under any load.
 import { expect, test, type Page } from '@playwright/test';
-import { openManual, state, step, stepUntil, teeOff } from './helpers/hook';
+import { hold, openManual, press, state, step, stepUntil, teeOff } from './helpers/hook';
 
 /** Tee off, skip the flyover, hit a full shot (hold to 60 %, release, tap): until the walk. */
 async function hitFromTee(page: Page): Promise<void> {
   await teeOff(page);
-  await page.keyboard.down('Space');
+  await hold(page, 'Space', true);
   await step(page, 1);
   // the meter is running (idle it reads 100 %)
   await expect(page.locator('#swing-label')).toHaveText('Release');
@@ -18,14 +19,14 @@ async function hitFromTee(page: Page): Promise<void> {
     g.step(0);
   });
   expect(Number(await page.locator('#p-value').textContent())).toBeGreaterThanOrEqual(60);
-  await page.keyboard.up('Space');
+  await hold(page, 'Space', false);
   await step(page, 1);
   await expect(page.locator('#swing-label')).toHaveText('Tap');
-  await page.keyboard.press('Space');
+  await press(page, 'Space');
   await stepUntil(page, ['walk']);
 }
 
-test('after the ball stops the golfer walks to it, and arrives by himself', async ({ page }) => {
+test('after the ball stops the golfer walks to it, and arrives by himself @hook', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = await openManual(page, 'seed=4');
   await hitFromTee(page);
@@ -46,11 +47,12 @@ test('after the ball stops the golfer walks to it, and arrives by himself', asyn
 });
 
 for (const key of ['Space', 'Enter'])
-  test(`${key} skips the walk`, async ({ page }) => {
+  test(`${key} skips the walk @hook`, async ({ page }) => {
     test.setTimeout(120_000);
     const errors = await openManual(page, 'seed=4');
     await hitFromTee(page);
-    await page.keyboard.press(key);
+    expect((await state(page)).state).toBe('walk');
+    await press(page, key);
     await expect(page.locator('body')).toHaveAttribute('data-state', 'address');
     await step(page, 1);
     // the skip did not start a swing
