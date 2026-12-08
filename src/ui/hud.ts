@@ -4,6 +4,7 @@ import { CONFIG } from '../config';
 import type { SwingMeter } from '../game/meter';
 import type { Club } from '../game/clubs';
 import type { Surface } from '../game/types';
+import type { Difficulty } from '../game/difficulty';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -53,6 +54,8 @@ export interface Hud {
   banner(text: string, seconds?: number): void;
   scorecard(on: boolean, card?: { par?: number; score?: number; result?: string }): void;
   title(on: boolean): void;
+  /** The title card's difficulty chooser shows the choice. */
+  setDifficulty(d: Difficulty): void;
   /** The title's loading bar: progress 0 to 1 (hidden at 1); waiting: Tee off was pressed. */
   loading(progress: number, waiting: boolean): void;
   on(id: string, fn: (e: PointerEvent) => void): void;
@@ -261,6 +264,11 @@ export function createHud(): Hud {
         $(`sc-score`).textContent = $(`sc-score-t`).textContent = String(score);
         $(`sc-result`).textContent = String(result);
       }
+    },
+    setDifficulty(d) {
+      $(`diff-casual`).setAttribute(`aria-pressed`, String(d === `casual`));
+      $(`diff-real`).setAttribute(`aria-pressed`, String(d === `real`));
+      setText($(`diff-note`), d === `casual` ? `Big cup, gimmes, one-press putts` : `Real cup, no gimmes, accuracy tap on putts`);
     },
     title(on) {
       $(`title`).classList.toggle(`hidden`, !on);

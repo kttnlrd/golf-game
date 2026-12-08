@@ -5,6 +5,7 @@
 // each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
 import { CONFIG } from '../config';
 import type { Hud } from '../ui/hud';
+import type { Difficulty } from '../game/difficulty';
 
 const FLOW = CONFIG.flow;
 
@@ -25,6 +26,8 @@ export interface InputActions {
   toggleMute(): void;
   /** V or the view button: the putting camera, behind the ball or top-down. */
   toggleView(): void;
+  /** The title card's Casual / Real buttons. */
+  setDifficulty(d: Difficulty): void;
   /** Any gesture (key, click, tap): the sound may start. */
   gesture(): void;
 }
@@ -98,6 +101,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     for (const k of Object.keys(input.keys)) input.keys[k] = false;
   });
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
+  for (const d of [`casual`, `real`] as const) document.getElementById(`diff-${d}`)!.addEventListener(`click`, () => act.setDifficulty(d));
   document.getElementById(`replay`)!.addEventListener(`click`, act.start);
 
   // a gesture lets the sound start (a touch's pointerdown is not one; its pointerup is)
@@ -107,7 +111,9 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     if (e.code === `KeyM` && !e.repeat) act.toggleMute();
     if (e.code === `KeyV` && !e.repeat) act.toggleView();
     // Enter or Space on the title or the scorecard: Tee off / Play again
-    if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart()) {
+    // (on a focused difficulty button Enter and Space choose it: the button's own click)
+    const onChooser = (e.target as HTMLElement | null)?.classList?.contains(`seg`);
+    if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart() && !onChooser) {
       e.preventDefault();
       if (!e.repeat) act.start();
       return;

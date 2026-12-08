@@ -76,6 +76,39 @@ describe('the casual cup', () => {
 });
 
 describe('difficulty presets', () => {
+  it('Casual: big cup, gimmes, scaled one-press putts, slower putt meter', () => {
+    const c = playRules('casual');
+    expect(c).toMatchObject({ difficulty: 'casual', scaledPutt: true, puttAccuracy: false, gimmeRadius: 0.5, puttPowerRate: 0.45 });
+    expect(c.cup).toEqual({ radius: 0.16, captureSpeed: 2.4 });
+  });
+
+  it('Real: the original rules (cup 0.054 m, no gimme, 20 m putter, accuracy tap)', () => {
+    const r = playRules('real');
+    expect(r).toMatchObject({ difficulty: 'real', scaledPutt: false, puttAccuracy: true, gimmeRadius: 0, puttPowerRate: CONFIG.meter.powerRate });
+    expect(r.cup).toEqual({ radius: CONFIG.cup.radius, captureSpeed: undefined });
+  });
+
+  it('Real plays exactly as the original: putts at the cup match the default (golden) simulator', () => {
+    const r = playRules('real');
+    for (const power of [0.06, 0.15, 0.3, 0.5])
+      for (const offset of [0, 0.02, 0.05]) {
+        const run = (cup: { radius: number; captureSpeed?: number }, putterRange?: number) => {
+          const sim = new BallSim({ ...flatGreen(), cup: { x: offset, z: -3, ...cup } });
+          sim.place(0, 0);
+          sim.launch(shotParams({ clubId: 'putter', power, lie: 'green', putterRange }));
+          for (let i = 0; i < 60 * 30 && sim.phase === 'roll'; i++) sim.step(1 / 60);
+          return { phase: sim.phase, ...sim.position };
+        };
+        expect(run(r.cup, puttRange(r, 3))).toEqual(run({ radius: 0.054 }));
+      }
+    // and the preview from the golden scenario
+    const course = buildCourse(HOLE_1),
+      wind = { x: 1.2, z: -0.8 },
+      a = createPreview(course, wind).run({ x: 6, z: -142 }, 'putter', 0.4, 0, 'green', -0.3),
+      b = createPreview(course, wind, { cup: r.cup, puttRange: f => puttRange(r, Math.hypot(HOLE_1.pin.x - f.x, HOLE_1.pin.z - f.z)) }).run({ x: 6, z: -142 }, 'putter', 0.4, 0, 'green', -0.3);
+    expect(b).toEqual(a);
+  });
+
   it('unknown or missing stored values fall back to Casual', () => {
     expect(parseDifficulty(null)).toBe('casual');
     expect(parseDifficulty('hard')).toBe('casual');

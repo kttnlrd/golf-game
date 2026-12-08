@@ -97,3 +97,32 @@ test('no view button on the tee', async ({ page }) => {
   await expect(page.locator('#view-btn')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('difficulty: Real is chosen on the title, kept on reload, and its putts have the accuracy tap', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = await open(page, 'putt=4');
+  await expect(page.locator('#diff-casual')).toHaveAttribute('aria-pressed', 'true');
+  for (const id of ['#diff-casual', '#diff-real']) {
+    const b = await page.locator(id).boundingBox();
+    expect(b!.width).toBeGreaterThanOrEqual(44);
+    expect(b!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.locator('#diff-real').click();
+  await expect(page.locator('#diff-real')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('golf.difficulty'))).toBe('real');
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('#diff-real')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#diff-note')).toHaveText(/no gimmes/);
+  await toAddress(page);
+  // Real: the 20 m putter (pin mark at 4 / 20 of 100 %), two steps, the accuracy tap
+  await expect(page.locator('#swing-card')).not.toHaveClass(/\bone\b/);
+  await expect(page.locator('#steps li').nth(1)).toBeVisible();
+  await page.keyboard.down('Space');
+  await expect.poll(async () => parseFloat((await page.locator('#p-value').textContent()) ?? '0'), { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  await page.keyboard.up('Space');
+  await expect(page.locator('#swing-label')).toHaveText('Tap', { timeout: 30_000 });
+  await expect(page.locator('#strip')).toBeVisible();
+  await page.keyboard.press('Space');
+  expect(errors).toEqual([]);
+});

@@ -9,7 +9,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { CameraRig } from './camera/cameraRig';
 import { CONFIG } from './config';
 import { BallSim, BALL_RADIUS, type BallEvent, type BallEventData } from './game/ball';
-import { playRules, type PlayRules } from './game/difficulty';
+import { parseDifficulty, playRules, type Difficulty, type PlayRules } from './game/difficulty';
 import { pinPower, puttRange } from './game/putting';
 import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub } from './game/clubs';
 import { buildCourse } from './game/course';
@@ -132,8 +132,29 @@ const game: {
   putt: null,
 };
 let ball!: BallSim, previewCtl!: PreviewController;
-/** The round's rules (the difficulty). */
-let rules: PlayRules = playRules(`casual`);
+/** The difficulty chosen on the title card, kept in localStorage (default Casual). */
+let difficulty: Difficulty = parseDifficulty(readStored());
+/** The round's rules: the difficulty's, fixed when the round starts. */
+let rules: PlayRules = playRules(difficulty);
+
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(CONFIG.difficulty.storageKey);
+  } catch {
+    return null; // storage refused (a private window, a file page in some browsers)
+  }
+}
+
+/** The title card's choice: kept, and used from the next round on. */
+function setDifficulty(d: Difficulty): void {
+  difficulty = d;
+  hud.setDifficulty(d);
+  try {
+    localStorage.setItem(CONFIG.difficulty.storageKey, d);
+  } catch {
+    // not kept; the choice still holds for this visit
+  }
+}
 
 /** A new wind each round: 0 to max km/h, any direction, stored in m/s. */
 function rollWind(): void {
@@ -150,6 +171,8 @@ const testPutt = Math.max(0, Number(new URLSearchParams(location.search).get(`pu
 /** Tee off (and Play again): a fresh ball, wind and card, then the flyover. */
 function startRound(): void {
   if (game.state !== `title` && game.state !== `card`) return;
+  rules = playRules(difficulty);
+  rig.topDown = false;
   rollWind();
   ball = new BallSim({
     heightAt: course.heightAt,
@@ -434,6 +457,7 @@ const input = bindInput(canvas, hud, {
     game.yaw += r;
   },
   toggleView,
+  setDifficulty,
   toggleMute: () => {
     sound.start();
     sound.setMuted(!sound.muted);
@@ -442,6 +466,7 @@ const input = bindInput(canvas, hud, {
   gesture: () => sound.start(),
 });
 hud.setMuted(sound.muted);
+hud.setDifficulty(difficulty);
 
 function resize(): void {
   const w = window.innerWidth,

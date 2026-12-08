@@ -639,6 +639,31 @@ button.round {
   font-size: 26px;
   font-weight: 400;
 }
+/* the difficulty chooser on the title card: two segments, each a 44 px target */
+#difficulty {
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  justify-content: center;
+  margin: -6px auto 6px;
+  padding: 2px;
+  display: inline-flex;
+}
+#difficulty .seg {
+  font-family: var(--serif);
+  color: var(--ink);
+  border-radius: 999px;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 16px;
+}
+#difficulty .seg[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+#diff-note {
+  margin: 0 0 14px;
+}
 #loading {
   margin: -8px auto 14px;
   width: 180px;
@@ -701,6 +726,12 @@ button.round {
   }
   .sheet .rule {
     margin: 10px 0;
+  }
+  .sheet .facts {
+    margin-bottom: 12px;
+  }
+  #diff-note {
+    margin-bottom: 8px;
   }
   #card {
     gap: 8px;
@@ -786,5 +817,39 @@ button.round {
   #touch {
     left: max(12px, env(safe-area-inset-left));
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
+  }
+}
+/* very short screens (phones held sideways): the title card's difficulty chooser fits by
+   tightening the sheet round it */
+@media (height<=420px) {
+  .sheet {
+    padding: 10px 28px 12px;
+  }
+  .sheet h1 {
+    font-size: 34px;
+    margin: 0;
+  }
+  .sheet .rule {
+    margin: 6px 0;
+  }
+  .sheet .facts {
+    gap: 18px;
+    margin-bottom: 8px;
+  }
+  .sheet .facts b {
+    font-size: 18px;
+  }
+  #difficulty {
+    margin: 0 auto 2px;
+  }
+  #diff-note {
+    margin-bottom: 4px;
+  }
+  #loading {
+    margin: 0 auto 6px;
+  }
+  #title-keys {
+    margin-top: 6px;
+    line-height: 1.3;
   }
 }
