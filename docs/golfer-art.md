@@ -1,7 +1,7 @@
 # The realistic golfer
 
 A MakeHuman character (CC0) in golf clothes, animated with CMU golf motion capture, shipped
-as one compressed GLB (`assets/golfer/golfer.glb`, about 690 KB) plus its clip markers
+as one compressed GLB (`assets/golfer/golfer.glb`, about 672 KB) plus its clip markers
 (`assets/golfer/golfer.json`). `src/player/golferModel.ts` plays it; `src/view/play.ts`
 drives it from the session each game step. `render.golferModel: 'simple'` (or `?golfer=simple`)
 keeps the golfer built in code (`src/player/golfer.ts`), which also stands in while the GLB
@@ -12,7 +12,7 @@ Sources, licences and hashes: `assets/provenance.yaml`; credits: `CREDITS.md`.
 ## Pipeline
 
 `tools/golfer/build.sh <tools dir> [first stage]` runs it all. The tools directory is outside
-the repo (here `C:\Users\HarrisonDell\code\_tools\golfer\`) and holds:
+the repo (here `../_tools/golfer/`, beside the checkout) and holds:
 
 | What | Where it came from |
 |---|---|
@@ -28,9 +28,9 @@ modelled in `finalize_character.py`.
 | Stage | Script | Output |
 |---|---|---|
 | 1 | `build_character.py`: MPFB `HumanService.deserialize_from_dict`; male, age 0.62, muscle 0.6, weight 0.55, proportions 0.75, height 0.55, caucasian 0.9; rig `cmu_mb` (31 bones named as the CMU BVH's); skin `middleage_caucasian_male`, hair `short02`, `eyebrow001`, low-poly eyes; clothes polo, wool trousers, `shoes05`, short gloves; game-engine materials, no subdivision | `work/char_raw.blend` |
-| 2 | `finalize_character.py`: shape keys and masks applied; the right glove deleted (one glove, on the lead hand); body faces under the clothes deleted (every vertex weighted to a covered bone and a ray along its normal meets the clothes within 6 cm: 2,738 faces); the trousers' waist under the polo pulled in 2.5 cm (it poked through the hem at impact); textures resized and tinted (polo navy, trousers khaki, glove white; skin 1024, clothes 512, glove/eyebrow 256, eyes 128); plain PBR materials (base colour + roughness, metalness 0); cap (dome and bill, red, weighted to Head) with the hair under it deleted; each part decimated to a budget, the face and hands kept denser (a `keep` vertex group); LOD0 14,166 tris, 9 materials; LOD1 2,969 tris | `work/char_final.blend`, `work/tex/` |
+| 2 | `finalize_character.py`: shape keys and masks applied; the right glove deleted (one glove, on the lead hand); body faces under the clothes deleted (every vertex weighted to a covered bone and a ray along its normal meets the clothes within 6 cm: 2,738 faces); the right hand's skin spared from the glove mask; the trousers' waist under the polo pulled 2.5 cm inside it along level rays from the body's axis (it poked through); textures resized and tinted (polo navy, trousers khaki, glove white; skin 1024, clothes 512, glove/eyebrow 256, eyes 128); plain PBR materials (base colour + roughness, metalness 0); cap (dome and bill, red, weighted to Head) with the hair under it deleted; each part decimated to a budget, the face and hands kept denser (a `keep` vertex group); LOD0 14,164 tris, 9 materials; LOD1 2,971 tris | `work/char_final.blend`, `work/tex/` |
 | 3 | `retarget_export.py`: the clips below retargeted onto the rig, the club synthesized, glTF exported (NLA tracks, one animation per clip, WebP textures at quality 80, Y up) | `work/golfer_raw.glb` (2.1 MB), `golfer.json` |
-| 4 | gltf-transform `resample` (tolerance 0.0005), `prune`, `dedup`, `quantize`, `meshopt --level high` | `assets/golfer/golfer.glb` (688 KB) |
+| 4 | gltf-transform `resample` (tolerance 0.0005), `prune`, `dedup`, `quantize`, `meshopt --level high` | `assets/golfer/golfer.glb` (672 KB) |
 
 Checking aids: `analyse_bvh.py` and `analyse_events.py` (find swing events, walk cycles and
 reach low points in a BVH), `render_check.py` (character stills), `render_clip.py` (a clip's
@@ -61,33 +61,88 @@ root motion is removed (in place) and the speed recorded, so the game sets the w
 
 World-space rotation deltas from the T-pose: each frame a bone gets `S_f · S_T⁻¹ · T_ref`,
 where `S_T` is the source bone's T-pose world rotation and `T_ref` the rig posed into the same
-T-pose (each rig bone swung onto the source bone's direction; hips and hands by two
-directions so their twist matches; the clavicles left alone, which otherwise shrugged the
-shoulders). Then, per frame:
+T-pose: the whole rig turned about Z to face as the source does, then only the limb bones
+(upper and lower legs and arms) swung onto the source bone's direction (the rig stands in an A
+pose). The trunk, hip-joint, neck, head, clavicle, foot and hand bones keep the rig's own rest
+shape. (Turning them onto CMU's offsets, which are joint-centre estimates, bent the rest shape
+itself, 55° at each hip joint, 31° at the chest, 37° at the head: the trousers' seat pulled up
+the back in every pose and a sway back. See "Fixes" below.) Then, per frame:
 
 - Hips: placed by the middle of the source's upper legs, scaled by the ratio of leg lengths
   (from the UpLeg heads; CMU's Hips root sits about 10 cm above the hip joints).
-- Trunk: turned at LowerBack toward the source's shoulder line (the CMU trunk is shorter).
 - Posture: the CMU subject stands very upright at address, so the swing and putt get an extra
-  forward bend about the pelvis (26° swing, 30° putt), hips back 6–7 cm and down 3.5–4 cm,
-  faded out from impact to just after the finish in the swing.
-- Feet: two-bone IK onto the source's ankles (scaled), so they do not slide.
-- Hands: CMU's hand orientations are unusable (the relative hand rotation drifts up to 79°;
-  wrists clamp), so a club fitted to them came out 3–4.6 m long. Instead the club is
-  synthesized: the lead fist goes where the source's is relative to the shoulders; the
-  shaft direction is keyed in the lead arm's frame (address, top parallel, impact toward the
-  ball, finish) and slerped with the swing's phase (a late release); the trail fist is
-  IK'd 9 cm down the grip. The ball sits where the address shaft meets the ground at the
-  lie angle (58° club, 72° putter): 0.754 m from the feet for the swing, 0.522 m for the putt
-  (the game's `golfer.full.ballDistance` 0.72 and `putt.ballDistance` 0.5 are close enough
-  that the walks end where he stands). Fit: swing club 1.03 m, 7.4 cm off at impact; putter
-  0.92 m, 0.6 cm off. Fingers get a fixed grip curl in the at-ball clips, relaxed otherwise.
+  forward bend (16° swing, 22° putt), 70% of it a forward tilt of the pelvis about the hip
+  joints' line (the legs stay; the hip joints flex) and 30% at the lower back, hips back 5 cm
+  and down 3–3.5 cm, faded out from impact to just after the finish in the swing.
+- Legs: hinge IK (below) onto the source's ankles (scaled), so the feet do not slide; the knee
+  toward the toes.
+- Arms: hinge IK; an arm with no target keeps its hand where FK puts it.
+- Joints: knees and elbows are hinges. The rig bends them about the lower bone's own X axis
+  (flexion is +X on all four), so the IK turns the upper bone until that axis is square to the
+  limb's plane and the lower bone only turns about it. Wrists (twist 30°, swing 55°) and
+  ankles (20°, 45°) are held within limits from the parent's rest frame: the rig has no
+  forearm twist bones, and CMU's hands turn up to 100° from the forearm (wrung wrists).
+  `golfer.json` `check` records, per clip, the largest wrist and ankle turn before the limit,
+  the FK limbs' largest hinge error before the IK, the trail fist's largest miss of the grip
+  and the trunk's lean against the source's.
+- Hands: CMU's hand orientations are unusable, so a club fitted to them came out 3–4.6 m
+  long. Instead the club is synthesized: the lead fist goes where the source's is relative to
+  the shoulders; the shaft direction is keyed in the lead arm's frame (address, top
+  parallel, impact toward the ball, finish) and slerped with the swing's phase (a late
+  release); the trail fist is IK'd 9 cm down the grip (fist placing and the wrist limit run
+  three times, as the limit moves the fist). The ball sits where the address shaft meets the
+  ground at the lie angle (58° club, 72° putter): 0.741 m from the feet for the swing, 0.538 m
+  for the putt (the game's `golfer.full.ballDistance` 0.72 and `putt.ballDistance` 0.5 are
+  close enough that the walks end where he stands). Fit: club 0.91 m, 6.7 cm off at impact;
+  putter 0.80 m, 0.6 cm off.
+- Grip: each hand's frame comes from its rest mesh (PCA of the LOD0 hand: the fingers'
+  direction, the knuckle line, the palm normal toward the thighs). On the club the hand is
+  turned so its grip line (the knuckle line slanted toward the fingers, `GRIP_SLANT`) lies
+  on the shaft, then turned about the shaft half way (`GRIP_FACE`) toward the side the club
+  face sets (lead hand's back to the target, trail palm with the face). The elbow's swivel
+  about the shoulder-fist line is searched (±120°) for the least wrist turn, then the wrist
+  is held to `GRIP_LIMITS` and the arm IK'd again. `check` keeps each hand's wrist turn and
+  angle off the shaft (swing: lead 42°, trail 17°; putt and address: 0°).
+- Fingers: a fixed grip curl in the at-ball clips (85° at FingerBase, 95° at HandFinger1; the
+  rest fingers are fanned and need that much to wrap the grip), relaxed otherwise, about the
+  knuckles' line. The rig has one chain for all four fingers (FingerBase from mid-palm, a
+  short HandFinger1) and a thumb.
 - Club bones `ClubR` (child of RightHand: the club at the ball) and `ClubL` (child of LeftHand:
-  carried) are keyed in every clip; the game hangs its club meshes on them.
+  carried, hanging down the leg in the hand's frame with the arm hanging straight) are keyed
+  in every clip; the game hangs its club meshes on them.
 
-Problems left: the right hand is sometimes up to 15 cm short of the grip in the swing's
-fastest frames (IK out of reach); the club's toe/face direction is fixed from the address
-frame; no finger contact on the ball (the ball is parented to the fist).
+Problems left: the trail hand is sometimes up to 15 cm off the grip in the swing's fastest
+frames (IK out of reach); the club's toe/face direction is fixed from the address frame; no
+finger contact on the ball (the ball is parented to the fist); the hands are low-poly and the
+grip a single curl of all four fingers.
+
+## Fixes (art/golfer-fix)
+
+"Legs mangled and arms too", from the live build. Root causes, all in the pipeline:
+
+1. The T-pose match turned the rig's trunk, hip-joint, neck, head and foot bones onto CMU's
+   joint-centre offsets (see Retarget): a bent rest shape under every frame.
+2. The trousers' waistband and back seam poked out through the back of the polo as a spike
+   (the tuck moved vertices along their normals, which point up or sideways there); now each
+   vertex under the polo goes 2.5 cm inside it along a level ray from the body's axis.
+3. MPFB's glove mask deleted both hands' skin and only the left glove is kept: the right arm
+   ended in a stump at the wrist. The mask now spares the right hand.
+4. Shortest-arc two-bone IK twisted shins and forearms off their hinges; CMU's wrists and
+   ankles turned far past a human's range (see Joints).
+5. The address bend all at the lower back folded the back at the waist.
+6. Finger curl about each finger bone's X axis (32° off the knuckle line) bent the fingers
+   sideways into spikes.
+7. The hands were not on the club: the trail hand's fingers stayed open (the curl too weak,
+   and once with the palm's sign reversed, bent backward) and the hands were not turned to
+   the shaft (the lead hand up to 75° off it). See Grip.
+
+Not a cause: gltf-transform's quantize (an unquantized GLB draws the same).
+
+Checking: `node tools/golfer/viewer-shots.mjs <out dir> <glb> [label] [clip:t1,t2]` draws
+contact sheets of each clip (rows: times; columns: front, side, back, three-quarter; `VIEWS`,
+`TILE`, `LOD=1`, `SKEL=1`, `FOCUS=<bone> RAD=<m>` for close-ups, `GOLFER_JSON` for a build's
+own markers) through `tools/golfer/viewer/` on a Vite server. `GOLFER_ONLY=<clips>` runs
+stage 3 for some clips only (a quick look), `GOLFER_DIAG=1` prints the trunk's lean.
 
 ## In the game (`golferModel.ts`)
 

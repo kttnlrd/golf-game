@@ -55,6 +55,14 @@ def apply_non_armature(o):
         else:
             bpy.ops.object.modifier_apply(modifier=m.name)
 
+# the gloves' mask on the body deletes the skin of both hands; only the left glove is kept (below),
+# so the right hand's skin must stay out of the mask (else the right arm ends in a stump at the
+# wrist: the golfer had no right hand)
+body0 = next(o for o in meshes if part_of(o) == 'body')
+gm = body0.vertex_groups.get('Delete.toigo_gloves_short')
+if gm:
+    gm.remove([v.index for v in body0.data.vertices if v.co.x < 0])
+
 for o in meshes:
     apply_non_armature(o)
 
@@ -224,12 +232,27 @@ polo = next(o for o in meshes if part_of(o) == 'namuhekam_male_polo_shirt')
 pants = next(o for o in meshes if part_of(o) == 'toigo_wool_pants')
 pbm = bmesh.new(); pbm.from_mesh(polo.data); pbm.transform(polo.matrix_world)
 polo_tree = BVHTree.FromBMesh(pbm); pbm.free()
+# Each vertex under the polo (a ray out from the body's axis, level, meets the polo) goes at least
+# 2.5 cm inside it along that ray. (Along the vertex normal, as before, missed the waistband's
+# back seam and belt loops, whose normals point up or sideways: they poked out through the back
+# of the polo as a spike in every pose.)
+inv = pants.matrix_world.inverted()
 tucked = 0
+axis_y = sum((pants.matrix_world @ v.co).y for v in pants.data.vertices) / len(pants.data.vertices)
 for v in pants.data.vertices:
     co = pants.matrix_world @ v.co
-    nrm = (pants.matrix_world.to_3x3() @ v.normal).normalized()
-    if polo_tree.ray_cast(co - nrm * 0.005, nrm, 0.05)[0] is not None:
-        v.co -= v.normal.normalized() * 0.025
+    if co.z < 0.85: continue
+    out = Vector((co.x, co.y - axis_y, 0))
+    if out.length < 1e-4: continue
+    out.normalize()
+    start = Vector((0, axis_y, co.z)) + out * 0.02
+    hit = polo_tree.ray_cast(start, out, 0.4)[0]
+    if hit is None: continue
+    want = (hit - start).dot(out) - 0.025
+    have = (co - start).dot(out)
+    if have > want:
+        co = co - out * (have - want)
+        v.co = inv @ co
         tucked += 1
 print('trouser vertices tucked under the polo', tucked)
 

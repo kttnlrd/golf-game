@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { openManual, press, state, step, stepUntil } from './helpers/hook';
 
-const OUT = 'production/qa/evidence/merge-2';
+const OUT = process.env.SHOTS_OUT ?? 'production/qa/evidence/merge-2';
 test.skip(!process.env.SHOTS, 'evidence screenshots: SHOTS=1');
 mkdirSync(OUT, { recursive: true });
 /** Draws `frames` frames one step apart first: the view's blends and banners run on drawn
