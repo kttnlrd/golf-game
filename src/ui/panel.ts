@@ -1,6 +1,6 @@
 // A settings panel: a paper sheet over a dimmed backdrop, above the title and the HUD. While
 // one is open the game ignores its keys (input/hub.ts); Escape, the Done button or a click on
-// the backdrop closes it, and the focus goes back where it was.
+// the backdrop closes it, and the focus is let go (so Enter tees off after it).
 import './panels.css';
 import { setPanel } from '../input/hub';
 
@@ -79,9 +79,10 @@ export function createPanel(id: string, title: string): Panel {
         current = null;
         setPanel(null);
       }
-      back?.focus?.();
-      // the focus left on a HUD button would take the next Space (a click, not a swing)
-      if (back?.closest?.(`#hud`)) back.blur();
+      // back to the panel that opened it; otherwise the focus is let go, so Enter and Space go
+      // to the game (tee off, swing), not to the button that opened the panel
+      if (back?.closest?.(`.settings`)) back.focus();
+      else (document.activeElement as HTMLElement | null)?.blur?.();
     },
     onOpen(fn) {
       opened.push(fn);

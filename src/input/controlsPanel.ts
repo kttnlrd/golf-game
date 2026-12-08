@@ -36,11 +36,12 @@ export function mountControlsPanel(opts: { click?(): void } = {}): Panel {
     const b = bindings.get();
     const conflicts = bindings.conflicts();
     for (const { id } of ACTIONS) {
+      const mine = conflicts.filter(c => c.actions.includes(id));
       for (const d of [`key`, `pad`] as const) {
         const el = cells.get(`${id}:${d}`)!;
         if (waiting?.el !== el) el.textContent = bindingText(b, id, d);
+        el.classList.toggle(`conflict`, mine.some(c => c.device === d));
       }
-      const mine = conflicts.filter(c => c.actions.includes(id));
       const r = rows.get(id)!;
       r.tr.classList.toggle(`conflict`, mine.length > 0);
       const others = [...new Set(mine.flatMap(c => c.actions.filter(a => a !== id)))].map(name);
