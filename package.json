@@ -14,7 +14,8 @@
     "test:unit": "vitest run",
     "test:e2e": "npm run build:single && playwright test",
     "smoke": "npm run build:single && playwright test --grep @boot",
-    "perf": "vitest run -c tests/perf/vitest.config.ts"
+    "perf": "vitest run -c tests/perf/vitest.config.ts",
+    "validate:holes": "vitest run tests/unit/holeValidate.test.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

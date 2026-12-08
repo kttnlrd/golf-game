@@ -2,8 +2,42 @@
 // npm run build:single -> dist-single/index.html: one file with everything
 //                         inlined, which every check opens from disk
 // Vitest reads the test block; Playwright has its own config.
-import { defineConfig } from 'vitest/config';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { describeIssues, parseHole, validateHole } from './src/game/holes/validate';
+
+/** Checks every hole file (data/holes/*.json) against the format's schema and course rules
+ * before a build: a broken hole fails the build. The dev server only warns, so the editor can
+ * still open the hole to fix it. */
+function validateHoles(): Plugin {
+  let serve = false;
+  return {
+    name: 'validate-holes',
+    configResolved(c) {
+      serve = c.command === 'serve';
+    },
+    buildStart() {
+      const dir = resolve(__dirname, 'data/holes'),
+        lines: string[] = [];
+      for (const f of readdirSync(dir).filter(n => n.endsWith('.json'))) {
+        const file = resolve(dir, f);
+        this.addWatchFile(file);
+        try {
+          const issues = validateHole(parseHole(JSON.parse(readFileSync(file, 'utf8')), `data/holes/${f}`));
+          if (issues.length) lines.push(describeIssues(`data/holes/${f}`, issues));
+        } catch (e) {
+          lines.push(String((e as Error).message));
+        }
+      }
+      if (!lines.length) return;
+      const text = `hole validation failed:\n${lines.join('\n')}`;
+      if (serve) this.warn(text);
+      else this.error(text);
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
   // Relative paths, so the build works from any folder, itch.io included.
@@ -12,7 +46,7 @@ export default defineConfig(({ mode }) => ({
   // so Vite hashes them and the single file inlines them. A public folder would
   // not be inlined, so there is none.
   publicDir: false,
-  plugins: mode === 'single' ? [viteSingleFile()] : [],
+  plugins: [validateHoles(), ...(mode === 'single' ? [viteSingleFile()] : [])],
   // The game's page only: other pages in the project (one-shots in prototypes/)
   // are not scanned for packages.
   optimizeDeps: { entries: ['index.html'] },

@@ -174,6 +174,15 @@ export function buildCourse(hole: Hole): Course {
         plant(rand, x, z);
         k++;
       }
+    // removals first (they take out scattered and clumped trees only), then trees placed by
+    // hand; both after everything else, so a hole without them grows the same woods
+    const removed = forest.remove ?? [];
+    if (removed.length) {
+      const kept = trees.filter(t => !removed.some(r => Math.hypot(t.x - r.x, t.z - r.z) < r.r));
+      trees.length = 0;
+      trees.push(...kept);
+    }
+    for (const p of forest.trees ?? []) plant(rand, p.x, p.z);
   }
 
   return { hole, heightAt, surfaceAt, waterAt, waterY, corridorDist, trees, seed: hole.seed };
