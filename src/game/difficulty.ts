@@ -7,8 +7,10 @@ import { CONFIG } from '../config';
 import type { SurfaceOverrides } from './ball';
 import type { LieOverrides } from './clubs';
 
-export type Difficulty = 'casual' | 'real';
-export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real'];
+/** Arcade (design/arcade-contracts.md): Casual's putting aids, plus the hole's hazards and its
+ * silly green; the full mode is built on another branch. */
+export type Difficulty = 'casual' | 'real' | 'arcade';
+export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real', 'arcade'];
 
 const D = CONFIG.difficulty;
 

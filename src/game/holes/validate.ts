@@ -7,7 +7,9 @@
 // results as you drag. Every rule is described in docs/course-format.md. No browser in here.
 import { CONFIG } from '../../config';
 import { buildCourse } from '../course';
+import { ENTITY_TYPES } from '../entities/types';
 import { ellipseDist, polylineDist } from '../math';
+import { GREEN_MODIFIERS, createGreenField } from '../sillyGreens';
 import type { Course, Ellipse, Hole, XZ } from '../types';
 
 /** The rules, by id (an issue names the one it broke). */
@@ -20,6 +22,7 @@ export type HoleRule =
   | 'trees-clear'
   | 'par-length'
   | 'completable'
+  | 'entities'
   | 'course';
 
 /** One broken rule: which, what is wrong in words, the field (a JSON path) and where on the hole. */
@@ -76,7 +79,7 @@ export function schemaIssues(data: unknown): HoleIssue[] {
   if (!isObj(data)) return [{ rule: 'schema', path: '$', message: 'a hole file must hold one JSON object' }];
   const h = data,
     $ = '$';
-  known(h, $, ['$schema', 'number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'forest']);
+  known(h, $, ['$schema', 'number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'forest', 'entities', 'greenModifier']);
   num(h, 'number', $, { int: true, min: 1 });
   num(h, 'par', $, { int: true });
   if (typeof h.par === 'number' && ![3, 4, 5].includes(h.par)) bad('$.par', 'must be 3, 4 or 5');
@@ -129,6 +132,44 @@ export function schemaIssues(data: unknown): HoleIssue[] {
       list('clusters', ['r', 'n'], (o, p) => (num(o, 'r', p, { min: 1 }), num(o, 'n', p, { int: true, min: 1 })));
       list('trees', [], () => {});
       list('remove', ['r'], (o, p) => num(o, 'r', p, { min: 0.1 }));
+    }
+  }
+  if (h.greenModifier !== undefined && !(GREEN_MODIFIERS as readonly unknown[]).includes(h.greenModifier))
+    bad('$.greenModifier', `must be one of ${GREEN_MODIFIERS.join(', ')}`);
+  if (h.entities !== undefined) {
+    if (!Array.isArray(h.entities)) bad('$.entities', 'must be a list');
+    else {
+      const ids = new Set<unknown>();
+      h.entities.forEach((e, i) => {
+        const path = `$.entities[${i}]`;
+        if (!point(e, path, ['id', 'type', 'rot', 'params'])) return;
+        const o = e as Obj;
+        if (typeof o.id !== 'string' || !o.id) bad(`${path}.id`, 'must be text');
+        else if (ids.has(o.id)) bad(`${path}.id`, `"${o.id}" is used by another entity on this hole`);
+        ids.add(o.id);
+        if (!(ENTITY_TYPES as readonly unknown[]).includes(o.type)) bad(`${path}.type`, `must be one of ${ENTITY_TYPES.join(', ')}`);
+        num(o, 'rot', path, { optional: true });
+        if (o.params === undefined) return;
+        if (!isObj(o.params)) return void bad(`${path}.params`, 'must be an object');
+        const p = o.params;
+        for (const [k, v] of Object.entries(p)) {
+          const ok = typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (Array.isArray(v) && v.every(n => typeof n === 'number' && Number.isFinite(n)));
+          if (!ok) bad(`${path}.params.${k}`, 'must be a number, text, true/false or a list of numbers');
+        }
+        const positive = (k: string) => {
+          if (p[k] !== undefined && !(typeof p[k] === 'number' && (p[k] as number) > 0)) bad(`${path}.params.${k}`, 'must be a number above 0');
+        };
+        if (o.type === 'car_road') {
+          const road = p.path;
+          if (!Array.isArray(road) || road.length < 4 || road.length % 2) bad(`${path}.params.path`, 'must be a flat list [x0, z0, x1, z1, …] of at least 2 points');
+          ['speed', 'cars'].forEach(positive);
+        }
+        if (o.type === 'gust_zone') ['radius', 'strength', 'period'].forEach(positive);
+        if (o.type === 'pickup' && !['coins', 'ball', 'repair', 'club_part', 'lost_ball'].includes(p.kind as string))
+          bad(`${path}.params.kind`, 'must be one of coins, ball, repair, club_part, lost_ball');
+        if (o.type === 'enemy_spawn' && !['plover', 'gopher', 'goose', 'groundskeeper'].includes(p.kind as string))
+          bad(`${path}.params.kind`, 'must be one of plover, gopher, goose, groundskeeper');
+      });
     }
   }
   return out;
@@ -312,6 +353,18 @@ export function validateHole(hole: Hole, course: Course = buildCourse(hole)): Ho
     want = parForLength(len);
   if (hole.par !== want)
     add('par-length', `par ${hole.par} at ${len.toFixed(0)} m: par 3 is up to ${V.par3MaxM} m, par 4 up to ${V.par4MaxM} m, par 5 beyond (this length is a par ${want})`, '$.par');
+
+  // entities (Arcade): inside the OB line, off the tee box, clear of the pin; nothing standing
+  // on a green that moves (only a gust's circle or a road's anchor may lie over it)
+  const field = hole.greenModifier ? createGreenField(hole.greenModifier, course) : null;
+  (hole.entities ?? []).forEach((e, i) => {
+    const path = `$.entities[${i}]`,
+      at = { x: e.x, z: e.z };
+    if (!inBounds(hole, e.x, e.z)) add('entities', `${e.type} "${e.id}" is out of bounds`, path, at);
+    if (Math.abs(e.x - teeBox.x) <= teeBox.w / 2 && Math.abs(e.z - teeBox.z) <= teeBox.d / 2) add('entities', `${e.type} "${e.id}" is on the tee box`, path, at);
+    if (Math.hypot(e.x - pin.x, e.z - pin.z) < CONFIG.arcade.hazards.pinClear) add('entities', `${e.type} "${e.id}" is within ${CONFIG.arcade.hazards.pinClear} m of the pin`, path, at);
+    if (field?.timed && e.type !== 'gust_zone' && e.type !== 'car_road' && field.mask(e.x, e.z) > 0) add('entities', `${e.type} "${e.id}" stands on the ${hole.greenModifier} green (it moves)`, path, at);
+  });
 
   // playable: the green reached from the tee within par + 2 shots, never resting in water or OB
   if (shotsToGreen(hole, course) === null) add('completable', `the green cannot be reached in ${hole.par + 2} shots from the tee without landing in water or out of bounds`, '$', pin);

@@ -1,5 +1,7 @@
 // Shared types for the game's rules. No browser in here.
 import type { BunkerLip } from './bunkerLip';
+import type { HoleEntity } from './entities/types';
+import type { GreenModifierKind } from './sillyGreens';
 
 /** What the ground is at a point. */
 export type Surface = 'tee' | 'fairway' | 'rough' | 'bunker' | 'green' | 'water' | 'ob';
@@ -54,6 +56,11 @@ export interface Hole {
     trees?: XZ[];
     remove?: (XZ & { r: number })[];
   };
+  /** Arcade only: hazards and other things placed on the hole (src/game/entities/; types and
+   * params in docs/hazards.md). Ignored in Casual and Real. */
+  entities?: HoleEntity[];
+  /** Arcade only: the green's silly modifier (src/game/sillyGreens.ts), shown on the tee. */
+  greenModifier?: GreenModifierKind;
 }
 
 export type TreeKind = 'pine' | 'round';
@@ -85,4 +92,7 @@ export interface Course {
   seed: number;
   /** The bunkers' lips, for the ball (BallSim.setBunkerLips). */
   bunkerLips?: BunkerLip[];
+  /** How much of the green's putting plane a point takes, 0 to 1 (all of it on the green,
+   * easing out over the fringe; none by a bunker or the pond): a silly green's mask. */
+  greenWeight?: (x: number, z: number) => number;
 }
