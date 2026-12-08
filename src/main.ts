@@ -37,6 +37,7 @@ import { createTerrain } from './world/terrain';
 import { createTrees, type Trees } from './world/trees';
 import { createWater, type Water } from './world/water';
 import { disposeObject } from './render/dispose';
+import { installRobust } from './app/robust'; // [robust wiring]
 
 const R = CONFIG.render;
 const CAM = CONFIG.camera;
@@ -981,5 +982,65 @@ function loadHole(index: number, done: () => void): void {
     done();
   });
 }
+// [robust wiring] ---- Robustness: errors, save data, quality, context loss (app/robust.ts) ----
+// One block so the loop and session can move without it: the layer reaches the game only
+// through this host. The quality controller owns the pixel ratio now, so the old adaptive
+// resolution above is switched off (its accumulator never reaches a second).
+perf.acc = -Infinity;
+installRobust({
+  renderer,
+  scene,
+  camera,
+  sun,
+  canvas,
+  holes: HOLES.map(h => ({ par: h.par, tee: h.tee })),
+  state: () => game.state,
+  ready: () => loading.ready,
+  snapshot: () =>
+    ball
+      ? {
+          difficulty: rules.difficulty,
+          hole: holeIndex,
+          stroke: game.stroke,
+          scores: [...scores],
+          ball: { x: ballPos().x, z: ballPos().z },
+          lie: game.lie,
+          wind: { ...game.wind },
+          history: shotHistory.map(p => ({ ...p })),
+          putting: putting(),
+        }
+      : null,
+  setTimescale: s => timer.setTimescale(s),
+  trees: () => trees ?? null,
+  rebuildGrass: () => {
+    if (!bake || !grass) return; // not built yet (or between holes): built at the new level
+    scene.remove(grass.group);
+    disposeObject(grass.group);
+    grass = createGrass(course, bake, renderer);
+    scene.add(grass.group);
+    if (ball && game.state === `address`) pressFeet();
+  },
+  resumeRound: r => {
+    if (game.state !== `title`) return;
+    setDifficulty(r.difficulty);
+    scores = [...r.scores];
+    rules = playRules(r.difficulty);
+    const go = () => {
+      startHole();
+      Object.assign(game.wind, r.wind); // the same object the ball and the preview hold
+      ball.place(r.ball.x, r.ball.z);
+      game.stroke = r.stroke;
+      game.lie = r.lie;
+      shotHistory = r.history.map(p => ({ ...p }));
+      rig.t = rig.duration; // no flyover: straight to the ball
+      game.state = `address`;
+      prepareShot(true);
+    };
+    hud.title(false);
+    if (r.hole === holeIndex) go();
+    else loadHole(r.hole, go);
+  },
+});
+// [/robust wiring]
 document.body.dataset.hole = String(hole.number);
 load();
