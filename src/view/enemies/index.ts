@@ -23,6 +23,30 @@ const K = CONFIG[`arcade.enemies`];
 const MAX_CUTS = 6000;
 /** Route points drawn ahead of the mower. */
 const AHEAD = 8;
+/** A far enemy's marker: shown beyond `near` metres from the camera, `size` of the screen's height. */
+const MARK = { near: 35, size: 0.045, lift: 2.2 };
+
+/** The far marker's face: a red disc with a white "!" (drawn once). */
+function markTexture(): THREE.Texture {
+  const c = document.createElement(`canvas`);
+  c.width = c.height = 64;
+  const g = c.getContext(`2d`)!;
+  g.fillStyle = `#e0322b`;
+  g.strokeStyle = `#ffffff`;
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(32, 32, 26, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = `#ffffff`;
+  g.font = `bold 40px sans-serif`;
+  g.textAlign = `center`;
+  g.textBaseline = `middle`;
+  g.fillText(`!`, 32, 34);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 export interface EnemyView {
   update(dt: number): void;
@@ -34,7 +58,8 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
   scene.add(bits.object);
   let field: HazardField | null = null,
     group: THREE.Group | null = null,
-    meshes = new Map<string, { mesh: EnemyMesh; body: EnemyBody }>(),
+    meshes = new Map<string, { mesh: EnemyMesh; body: EnemyBody; mark: THREE.Sprite }>(),
+    markMaterial: THREE.SpriteMaterial | null = null,
     stripes: THREE.InstancedMesh | null = null,
     drawnCuts = 0,
     route: THREE.Line | null = null,
@@ -54,6 +79,9 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
       group = null;
     }
     meshes = new Map();
+    markMaterial?.map?.dispose();
+    markMaterial?.dispose();
+    markMaterial = null;
     stripes = null;
     route = null;
     drawnCuts = 0;
@@ -87,15 +115,21 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
   }
 
   /** A body's mesh, made the first time it is seen. */
-  function meshFor(id: string, b: EnemyBody): EnemyMesh {
+  function meshFor(id: string, b: EnemyBody): { mesh: EnemyMesh; mark: THREE.Sprite } {
     let e = meshes.get(id);
     if (!e) {
       const mesh = b.kind === `plover` ? ploverMesh() : b.kind === `gopher` ? gopherMesh() : b.kind === `goose` ? gooseMesh() : keeperMesh();
-      group!.add(mesh.group);
-      e = { mesh, body: b };
+      // a far enemy's marker, a fixed size on screen (so one 200 m off is seen from the tee)
+      markMaterial ??= new THREE.SpriteMaterial({ map: markTexture(), sizeAttenuation: false, depthTest: false, transparent: true });
+      const mark = new THREE.Sprite(markMaterial);
+      mark.scale.setScalar(MARK.size);
+      mark.renderOrder = 5;
+      mark.name = `enemy-mark`;
+      group!.add(mesh.group, mark);
+      e = { mesh, body: b, mark };
       meshes.set(id, e);
     }
-    return e.mesh;
+    return e;
   }
 
   function burst(x: number, z: number, kind: string, n: number, speed: number): void {
@@ -141,7 +175,12 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
       const s = l.state as unknown as SpawnState;
       s.bodies.forEach((b, i) => {
         const id = s.bodies.length > 1 ? `${l.def.id}#${i}` : l.def.id;
-        meshFor(id, b).update(b, time, ground);
+        const e = meshFor(id, b),
+          gy = ground(b.x, b.z);
+        e.mesh.update(b, time, ground);
+        // the marker: over a live enemy that is far off and in sight (a gopher only while up)
+        e.mark.position.set(b.x, gy + b.y + MARK.lift, b.z);
+        e.mark.visible = !b.defeated && !b.gone && (b.kind !== `gopher` || b.mode === `up` || b.mode === `dive`) && camera.position.distanceTo(e.mark.position) > MARK.near;
         if (b.kind === `groundskeeper` && !b.defeated && !b.gone) mower = { b, s };
       });
     }

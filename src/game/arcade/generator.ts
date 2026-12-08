@@ -500,9 +500,9 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
 
 /** Places the act's hazards, pickups and enemy spawns on a built hole; returns them, or null
  * when one the hole must have (the Badlands groundskeeper) found no place. */
-function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss: boolean): HoleEntity[] | null {
+function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss: boolean, holeInAct: number): HoleEntity[] | null {
   const { hole, line, length, halfWidth } = L,
-    { pin, green, teeBox, bounds } = hole,
+    { pin, green, teeBox, bounds, par } = hole,
     E = G.entity,
     out: HoleEntity[] = [],
     ids: Record<string, number> = {},
@@ -519,6 +519,7 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
     surfaces.includes(course.surfaceAt(p.x, p.z)) &&
     !((course.greenWeight?.(p.x, p.z) ?? 0) > 0) &&
     !course.trees.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 2.5) &&
+    !(course.rocks ?? []).some(r => Math.hypot(r.x - p.x, r.z - p.z) < r.r + 2) &&
     !out.some(e => Math.hypot(e.x - p.x, e.z - p.z) < spacing);
   /** A place beside the centre line, between s[0] and s[1] along it and lat[0] to lat[1] metres
    * either side, that passes `free`; null after 40 tries. */
@@ -596,6 +597,29 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
   for (let k = 0; k < n.sprinkler; k++)
     add('sprinkler', byGreen([2, 4], dry), { radius: r2(between(rng, E.sprinkler.radius)), strength: r2(between(rng, E.sprinkler.strength)), period: r2(between(rng, E.sprinkler.period)) });
 
+  // the first look: where the tee shot lands (a par 3's green), an enemy that shows itself (a
+  // plover circling, geese grazing) just off the fairway and a pickup's glint by the line
+  const land: Range =
+      par === 3 ? [Math.max(20, length - maxR(green) - 30), Math.max(25, length - maxR(green) - 8)] : [Math.min(E.landing[0], length * 0.45), Math.min(E.landing[1], length * 0.65)],
+    opener = (act.openers as string[])[holeInAct] ?? weighted(rng, act.landingKinds as Record<string, number>),
+    // (measured from the line the ball flies: the tee, the fairway's points and the pin, which
+    // cuts a corner the centre line goes round)
+    playLine = [{ x: teeBox.x, z: teeBox.z }, ...hole.fairway.points, pin],
+    byLine = (find: () => XZ | null, within: number): XZ | null => {
+      for (let k = 0; k < 6; k++) {
+        const p = find();
+        if (p && polylineDist(playLine, p.x, p.z) <= within) return p;
+      }
+      return null;
+    };
+  add('enemy_spawn', byLine(() => near(land, [halfWidth + 3, halfWidth + 9], ['rough'], 8), halfWidth + 10) ?? near(land, [halfWidth + 2, halfWidth + 16], ['rough', 'fairway'], 6), { kind: opener });
+  {
+    const kind = weighted(rng, act.pickupKinds as Record<string, number>),
+      params: Record<string, string> = { kind };
+    if (kind === 'ball') params.item = E.specialBalls[Math.floor(rng() * E.specialBalls.length)];
+    add('pickup', byLine(() => near([land[0] - 25, land[1]], [halfWidth * 0.4, halfWidth + 4], dry, 6), halfWidth + 4) ?? byLine(() => near([40, sMax], [0, halfWidth + 4], dry, 4), halfWidth + 4), params);
+  }
+
   // pickups in the rough, some tucked by the trees
   for (let k = 0, m = count(rng, act.pickups); k < m; k++) {
     const kind = weighted(rng, act.pickupKinds as Record<string, number>),
@@ -636,7 +660,7 @@ export function attempt(seed: number, input: GenerateInput): { hole: Hole; issue
   if (issues.length) return { hole: L.hole, issues };
   const boss = input.holeInAct === 2;
   if (boss || rng() < act.modifierChance) L.hole.greenModifier = weighted(rng, act.modifiers as Partial<Record<GreenModifier, number>>);
-  const entities = placeEntities(rng, L, course, act, boss);
+  const entities = placeEntities(rng, L, course, act, boss, input.holeInAct);
   if (!entities) return { hole: L.hole, issues: [{ rule: 'entities', message: `the boss's ${act.bossEnemy} found no place` }] };
   L.hole.entities = entities;
   // the entities' own rules (the shapes were checked above and have not changed)

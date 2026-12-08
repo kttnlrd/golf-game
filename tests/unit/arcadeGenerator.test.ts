@@ -11,7 +11,7 @@ import { buildCourse } from '../../src/game/course';
 import { HOLES } from '../../src/game/holes';
 import { formatHoleJson } from '../../src/game/holes/format';
 import { entityIssues, holeLength, parForLength, parseHole, schemaIssues, shotsToGreen, validateCourse, validateHole } from '../../src/game/holes/validate';
-import { ellipseDist } from '../../src/game/math';
+import { ellipseDist, polylineDist } from '../../src/game/math';
 import type { Hole } from '../../src/game/types';
 
 const G = CONFIG.arcade.generator;
@@ -190,7 +190,7 @@ describe('entities', () => {
     for (const r of runs) for (const h of r.holes) expect(entityIssues(h)).toEqual([]);
   });
 
-  it('hazards stay off the green, the water and the sand; pickups and enemies are in the rough', () => {
+  it('hazards stay off the green, the water and the sand; pickups and enemies are in the rough or on the fairway', () => {
     const bad: string[] = [];
     for (const r of runs.slice(0, 100))
       for (const h of r.holes) {
@@ -199,13 +199,30 @@ describe('entities', () => {
           const s = course.surfaceAt(e.x, e.z),
             where = `run ${r.seed} hole ${h.number} ${e.id} on ${s}`;
           if (['barrel', 'trampoline', 'sprinkler'].includes(e.type) && !['fairway', 'rough'].includes(s)) bad.push(where);
-          if (e.type === 'pickup' && s !== 'rough') bad.push(where);
+          if (e.type === 'pickup' && !['rough', 'fairway'].includes(s)) bad.push(where);
           if (e.type === 'enemy_spawn' && !['rough', 'fairway'].includes(s)) bad.push(where);
           if (['barrel', 'trampoline', 'sprinkler', 'pickup'].includes(e.type) && ellipseDist(h.green, e.x, e.z) < 1) bad.push(`${where} (green)`);
         }
       }
     expect(bad).toEqual([]);
   }, 120_000);
+
+  it('the first look: every hole has a bird by where the tee shot lands, a pickup near the line and a hazard', () => {
+    const bad: string[] = [];
+    for (const r of runs)
+      r.holes.forEach((h, i) => {
+        const where = `run ${r.seed} hole ${h.number}`,
+          es = h.entities ?? [],
+          bird = es.find(e => e.type === 'enemy_spawn' && !e.params?.boss && ['plover', 'goose'].includes(String(e.params?.kind)));
+        if (!bird) bad.push(`${where}: no plover or goose`);
+        else if (h.par > 3 && Math.hypot(bird.x, bird.z) < 90) bad.push(`${where}: the bird is short of the landing zone`);
+        if (i === 0 && bird?.params?.kind !== 'plover') bad.push(`${where}: hole 1 opens with a plover`);
+        if (i === 1 && bird?.params?.kind !== 'goose') bad.push(`${where}: hole 2 opens with geese`);
+        if (!es.some(e => e.type === 'pickup' && polylineDist([{ x: 0, z: 0 }, ...h.fairway.points, h.pin], e.x, e.z) < h.fairway.halfWidth + 6)) bad.push(`${where}: no pickup by the line`);
+        if (!es.some(e => HAZARDS.includes(e.type))) bad.push(`${where}: no hazard`);
+      });
+    expect(bad.slice(0, 20)).toEqual([]);
+  });
 
   it('params follow the contract', () => {
     const kinds = { pickup: ['coins', 'ball', 'repair', 'club_part', 'lost_ball'], enemy_spawn: ['plover', 'gopher', 'goose', 'groundskeeper'] };
