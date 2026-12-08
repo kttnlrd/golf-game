@@ -7,6 +7,8 @@ import type { Club } from '../game/clubs';
 import type { Surface } from '../game/types';
 import type { Difficulty } from '../game/difficulty';
 import { toParText, type Card } from '../game/scoring';
+import type { FlowState } from '../game/flow';
+import { swingText } from './swingText';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -44,6 +46,8 @@ export interface Hud {
   setSwing(
     meter: SwingMeter,
     opts: {
+      /** The flow's state: the panel's words follow it (swingText). */
+      flow: FlowState;
       carry: number | null;
       feel: { word: string; cls: string } | null;
       putting: boolean;
@@ -174,7 +178,7 @@ export function createHud(): Hud {
       setText(el.clubName, club.name);
       setText(el.clubCarry, club.carry ? `${club.carry} m` : `Putter`);
     },
-    setSwing(meter, { carry, feel, putting, holding, putt }) {
+    setSwing(meter, { flow, carry, feel, putting, holding, putt }) {
       const state = meter.state,
         // a putt's meter starts empty (its fill is the strength); a full swing reads 100 % idle
         power = state === `idle` ? (putt ? 0 : 1) : meter.power;
@@ -228,28 +232,7 @@ export function createHud(): Hud {
         lastHolding = !!holding;
         button.classList.toggle(`holding`, lastHolding);
       }
-      let step: number,
-        prompt: string,
-        cls = ``,
-        label: string;
-      if (state === `idle`) {
-        step = 0;
-        label = `Hold`;
-        prompt = putting ? `Hold to set putt strength` : `Hold to build power`;
-      } else if (state === `power`) {
-        step = 0;
-        label = `Release`;
-        prompt = power > 1 ? `Overswing! Release sooner` : putt ? `Release at the hole mark` : `Release on the landing ring`;
-      } else if (state === `accuracy`) {
-        step = 1;
-        label = `Tap`;
-        prompt = `Tap as the ring crosses the green dot`;
-      } else {
-        step = 2;
-        label = `·`;
-        prompt = feel ? feel.word : ``;
-        cls = feel ? feel.cls : ``;
-      }
+      const { step, label, prompt, cls } = swingText({ flow, meter: state, power, putting, putt: !!putt, feel });
       if (step === lastStep && prompt === lastPrompt && label === lastLabel) return;
       lastStep = step;
       lastPrompt = prompt;

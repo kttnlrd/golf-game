@@ -7,6 +7,7 @@ import './ui/styles.css';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CameraRig } from './camera/cameraRig';
+import { Flow, type FlowState } from './game/flow';
 import { CONFIG } from './config';
 import { BallSim, BALL_RADIUS, type BallEvent, type BallEventData } from './game/ball';
 import { parseDifficulty, playRules, type Difficulty, type PlayRules } from './game/difficulty';
@@ -27,7 +28,7 @@ import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
 import { bindInput } from './player/input';
 import { bakeSteps, type Bake } from './render/bake';
-import { keyHints } from './ui/hints';
+import { hintState, keyHints } from './ui/hints';
 import { createHud } from './ui/hud';
 import { createMinimap, type Minimap } from './ui/minimap';
 import { createFlag, type Flag } from './world/flag';
@@ -121,9 +122,10 @@ let shotHistory: XZ[] = [],
   flightDots: XZ[] = [];
 
 // ---- Game state -------------------------------------------------------------------------
-type GameState = 'title' | 'loading' | 'flyover' | 'walk' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'replay' | 'card';
+// The flow (game/flow.ts): which state the round is in, changed only by flow.go(); the views
+// follow its changes (onFlow, below). Illegal transitions throw on the dev server.
+const flow = new Flow(`title`, { strict: import.meta.env.DEV });
 const game: {
-  state: GameState;
   stroke: number;
   yaw: number;
   clubIndex: number;
@@ -137,7 +139,6 @@ const game: {
   /** The putt meter's scale for this shot (null for a full swing). */
   putt: { range: number; pin: number; dist: number; oneStep: boolean } | null;
 } = {
-  state: `title`,
   stroke: 1,
   yaw: 0,
   clubIndex: 0,
@@ -194,7 +195,7 @@ const testPutt = Math.max(0, Number(params.get(`putt`)) || 0);
 
 /** Tee off: a fresh card and the first hole (already built behind the title). */
 function startRound(): void {
-  if (game.state !== `title`) return;
+  if (flow.state !== `title`) return;
   scores = HOLES.map(() => null);
   rules = playRules(difficulty);
   startHole();
@@ -203,13 +204,12 @@ function startRound(): void {
 /** The scorecard's button (Enter or Space too): the next hole, or after the last, Play
  * again from hole 1. */
 function cardNext(): void {
-  if (game.state !== `card`) return;
+  if (!flow.is(`card`, `finished`)) return;
   const last = holeIndex >= HOLES.length - 1;
   if (last) {
     scores = HOLES.map(() => null);
     rules = playRules(difficulty);
   }
-  hud.scorecard(false);
   loadHole(last ? 0 : holeIndex + 1, startHole);
 }
 
@@ -250,14 +250,8 @@ function startHole(): void {
   game.lie = testPutt ? course.surfaceAt(ballPos().x, ballPos().z) : `tee`;
   shotHistory = [];
   flightDots = [];
-  hud.scorecard(false);
-  hud.title(false);
-  hud.holeLoading(null);
-  hud.show(true);
-  game.state = `flyover`;
-  rig.startFlyover(holeLine(hole));
-  prepareShot(true);
-  rig.mode = `flyover`;
+  flow.go(`flyover`);
+  prepareShot();
 }
 
 const ballPos = (): XYZ => ball.position,
@@ -266,7 +260,7 @@ const ballPos = (): XYZ => ball.position,
   putting = () => club().id === `putter`;
 
 /** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
-function prepareShot(snap = false): void {
+function prepareShot(): void {
   game.clubIndex = autoClubIndex(game.lie, distToPin(), ellipseEdgeDistance(hole.green, ballPos().x, ballPos().z));
   // at the pin when it is in reach; on a long hole or round a dogleg, down the fairway
   game.yaw = bearing(ballPos(), aimPoint(hole, ballPos(), club().carry));
@@ -279,10 +273,6 @@ function prepareShot(snap = false): void {
   hud.setClub(club());
   updateInfo();
   invalidatePreview();
-  if (game.state !== `flyover`) {
-    game.state = `address`;
-    rig.setAddress(ballPos(), game.yaw, putting(), snap);
-  }
 }
 
 /** The meter for the club: with the putter, the putting fill rate and the putt's scale. */
@@ -310,7 +300,7 @@ function updateInfo(): void {
 }
 
 function changeClub(step: number): void {
-  if (game.state === `address` && meter.state === `idle`) {
+  if (flow.state === `address` && meter.state === `idle`) {
     const next = stepClub(game.clubIndex, step, game.lie);
     if (next === game.clubIndex) return;
     game.clubIndex = next;
@@ -324,36 +314,38 @@ function changeClub(step: number): void {
 
 /** Space/button/view down: skips the flyover, starts the meter, or taps accuracy. */
 function press(): void {
-  if (game.state === `flyover`) {
+  if (flow.state === `flyover`) {
     rig.t = rig.duration;
     return;
   }
-  if (game.state === `walk`) {
+  if (flow.state === `walk`) {
     endWalk();
     return;
   }
-  if (game.state === `replay`) {
+  if (flow.state === `replay`) {
     endReplay();
     return;
   }
-  if (game.state !== `address`) return;
+  if (!flow.is(`address`, `swing`)) return;
   game.holding = meter.state === `idle`;
   const result = meter.press();
+  if (flow.state === `address` && meter.state !== `idle`) flow.go(`swing`);
   if (result) swing(result);
 }
 
 /** V or the view button: on the green, top-down (with the slope arrows) or behind the ball. */
 function toggleView(): void {
-  if (game.state !== `address` || !putting()) return;
+  if (!flow.is(`address`, `swing`) || !putting()) return;
   rig.topDown = !rig.topDown;
 }
 
 function release(): void {
   game.holding = false;
-  if (game.state === `address`) {
-    // one-step (a casual putt): the release is the stroke
+  if (flow.state === `swing`) {
+    // one-step (a casual putt): the release is the stroke; too little power cancels
     const result = meter.release();
     if (result) swing(result);
+    else if (meter.state === `idle`) flow.go(`address`);
   }
 }
 
@@ -363,7 +355,7 @@ function swing(result: SwingResult): void {
   game.pending = { power: result.power, accuracy };
   // a one-press putt has no strike to grade: the word is the strength it was hit at
   game.feel = meter.oneStep && game.putt ? { word: `${(result.power * game.putt.range).toFixed(1)} m putt`, cls: `` } : strikeFeel(result.grade, accuracy);
-  game.state = `downswing`;
+  flow.go(`downswing`);
   game.timer = 0;
   game.top = golfer.swing;
 }
@@ -386,11 +378,11 @@ function strike(): void {
   lastPress = null;
   tracer.clear();
   flightDots = [];
-  game.state = `flight`;
-  rig.setFlight(ball.position);
   record.length = 0;
   recordT = 0;
   recordSample();
+  // a putt rolls from the start
+  flow.go(ball.phase === `roll` ? `rolling` : `flight`);
 }
 
 // ---- The shot preview (carry dots, dispersion markers, landing ring) --------------------
@@ -403,7 +395,7 @@ function invalidatePreview(): void {
 }
 
 function updatePreview(time: number): void {
-  if (game.state !== `address`) return;
+  if (!flow.is(`address`, `swing`)) return;
   previewCtl.update({
     from: ballPos(),
     clubId: club().id,
@@ -417,7 +409,7 @@ function updatePreview(time: number): void {
 }
 
 function drawPreview(time: number): void {
-  const show = game.state === `address`,
+  const show = flow.is(`address`, `swing`),
     pv = previewCtl.view;
   carryDots.object.visible = spreadDots.object.visible = show;
   ring.mesh.visible = show && !!pv.land;
@@ -478,7 +470,7 @@ function pressFeet(): void {
 function endShot(): void {
   const phase = ball.phase;
   if (phase === `holed`) {
-    game.state = `holed`;
+    flow.go(`holed`);
     const result = resultName(game.stroke, hole.par);
     scores[holeIndex] = game.stroke;
     hud.banner(result, 2.5);
@@ -499,7 +491,7 @@ function endShot(): void {
     // the golfer walks from where he played to his stance at the ball
     const from = golfer.feet(new THREE.Vector3());
     prepareShot();
-    startWalk(from);
+    flow.go(startWalk(from) ? `walk` : `address`);
   }
 }
 
@@ -526,13 +518,12 @@ function recordSample(): void {
 
 /** The scorecard after a hole. */
 function showCard(): void {
-  game.state = `card`;
-  hud.show(true);
-  hud.scorecard(true, scoreCard(HOLES, scores), holeIndex);
+  // after the last hole the round is over: the final card, Play again
+  flow.go(holeIndex >= HOLES.length - 1 ? `finished` : `card`);
 }
 
 function startReplay(): void {
-  if (game.state !== `holed` && game.state !== `card`) return;
+  if (!flow.is(`holed`, `card`, `finished`)) return;
   if (record.length < 2) {
     showCard();
     return;
@@ -540,15 +531,9 @@ function startReplay(): void {
   const first = record[0],
     end = record[record.length - 1].t;
   replay = { t: 0, end, rate: Math.max(FLOW.replaySpeed, end / FLOW.replayMaxTime) };
-  game.state = `replay`;
-  hud.scorecard(false);
-  hud.show(false);
-  hud.replaying(true);
-  tracer.clear();
   replayPos.set(first.x, first.y, first.z);
   golfer.setSwing(0); // the golfer strikes again, from impact
-  rig.ball = replayPos;
-  rig.setReplay(first, record[record.length - 1]);
+  flow.go(`replay`);
 }
 
 /** One frame of the replay: the ball where the recording had it at the replay's time. */
@@ -569,10 +554,8 @@ function replayStep(dt: number): void {
 
 /** The replay is over (or skipped): the scorecard. */
 function endReplay(): void {
-  if (game.state !== `replay`) return;
+  if (flow.state !== `replay`) return;
   replay = null;
-  hud.replaying(false);
-  tracer.clear();
   showCard();
 }
 
@@ -584,14 +567,14 @@ const WALK = CONFIG.flow;
 let walk: { from: XZ; to: XZ; yaw: number; dist: number; t: number; dur: number; phase: number } | null = null;
 const walkAt = new THREE.Vector3();
 
-function startWalk(from: XZ): void {
+/** Sets out from `from` to the stance at the ball; false when already there (no walk). */
+function startWalk(from: XZ): boolean {
   const to = golfer.feet(new THREE.Vector3()),
     dist = Math.hypot(to.x - from.x, to.z - from.z);
-  if (dist < WALK.walkMinDistance) return; // already there: straight to address
+  if (dist < WALK.walkMinDistance) return false; // already there: straight to address
   const speed = Math.max(WALK.walkSpeed, dist / WALK.walkMaxTime);
   walk = { from: { x: from.x, z: from.z }, to: { x: to.x, z: to.z }, yaw: bearing(from, to), dist, t: 0, dur: dist / speed, phase: 0 };
-  game.state = `walk`;
-  walkStep(0);
+  return true;
 }
 
 /** One frame of the walk: along the line, the stride's phase from the distance covered (its
@@ -615,12 +598,11 @@ function walkStep(dt: number): void {
 
 /** At the ball (or skipped): the golfer takes his stance and the camera goes behind him. */
 function endWalk(): void {
-  if (game.state !== `walk`) return;
+  if (flow.state !== `walk`) return;
   walk = null;
-  game.state = `address`;
   golfer.setSwing(0);
   placeGolfer();
-  rig.setAddress(ballPos(), game.yaw, putting());
+  flow.go(`address`);
 }
 
 // ---- The tweak panel (dev server only; no build carries it) ------------------------------
@@ -632,6 +614,59 @@ addEventListener(`tune`, () => {
   if (previewCtl) invalidatePreview(); // none before the first round
 });
 
+// ---- The views follow the flow -----------------------------------------------------------
+// What the HUD and the camera show changes with the state, here and only here.
+function onFlow(to: FlowState, from: FlowState): void {
+  // the state on the page, for checks
+  document.body.dataset.state = to;
+  if (from === `replay`) {
+    hud.replaying(false);
+    tracer.clear();
+  }
+  switch (to) {
+    case `flyover`:
+      hud.scorecard(false);
+      hud.title(false);
+      hud.holeLoading(null);
+      hud.show(true);
+      rig.startFlyover(holeLine(hole));
+      break;
+    case `address`:
+      // after the flyover the camera jumps behind the ball; otherwise it moves there
+      if (from !== `swing`) rig.setAddress(ballPos(), game.yaw, putting(), from === `flyover`);
+      break;
+    case `flight`:
+    case `rolling`:
+      if (from === `downswing`) rig.setFlight(ball.position);
+      break;
+    case `settle`:
+      rig.setHold();
+      break;
+    case `walk`:
+      walkStep(0);
+      break;
+    case `replay`:
+      hud.scorecard(false);
+      hud.show(false);
+      hud.replaying(true);
+      tracer.clear();
+      rig.ball = replayPos;
+      rig.setReplay(record[0], record[record.length - 1]);
+      break;
+    case `card`:
+    case `finished`:
+      hud.show(true);
+      hud.scorecard(true, scoreCard(HOLES, scores), holeIndex);
+      break;
+    case `loading`:
+      hud.scorecard(false);
+      hud.show(false);
+      break;
+  }
+}
+flow.on(onFlow);
+document.body.dataset.state = flow.state;
+
 // ---- Sound ------------------------------------------------------------------------------
 const sound = createSound();
 
@@ -641,15 +676,15 @@ const input = bindInput(canvas, hud, {
   release,
   changeClub,
   start: () => {
-    if (game.state === `card`) cardNext();
+    if (flow.is(`card`, `finished`)) cardNext();
     else if (loading.ready) startRound();
     else {
       loading.startWanted = true;
       hud.loading(loading.progress, true);
     }
   },
-  canStart: () => game.state === `title` || game.state === `card`,
-  canDragAim: () => game.state === `address` && meter.state === `idle`,
+  canStart: () => flow.is(`title`, `card`, `finished`),
+  canDragAim: () => flow.state === `address` && meter.state === `idle`,
   aimBy: r => {
     game.yaw += r;
   },
@@ -662,11 +697,11 @@ const input = bindInput(canvas, hud, {
   },
   gesture: () => sound.start(),
   skip: () => {
-    if (game.state === `walk`) endWalk();
-    if (game.state === `replay`) endReplay();
+    if (flow.state === `walk`) endWalk();
+    if (flow.state === `replay`) endReplay();
   },
   replay: () => {
-    if (game.state === `card`) startReplay();
+    if (flow.is(`card`, `finished`)) startReplay();
   },
 });
 hud.setMuted(sound.muted);
@@ -731,18 +766,13 @@ function frame(): void {
 /** Moves the game on by dt; false between holes, when there is nothing to draw. */
 function advance(dt: number): boolean {
   time += dt;
-  // the state on the page, for checks (written only when it changes)
-  if (document.body.dataset.state !== game.state) document.body.dataset.state = game.state;
   // between holes the world is being rebuilt: nothing to draw under the hole card
-  if (game.state === `loading`) return false;
+  if (flow.state === `loading`) return false;
   // a manual run draws the same at any speed: the resolution stays put
   if (!manual) adaptResolution(dt);
   if (ball) {
-    if (game.state === `flyover` && rig.flyoverDone) {
-      game.state = `address`;
-      rig.setAddress(ballPos(), game.yaw, putting(), true);
-    }
-    if (game.state === `address`) {
+    if (flow.state === `flyover` && rig.flyoverDone) flow.go(`address`);
+    if (flow.is(`address`, `swing`)) {
       const turn = (input.keys.ArrowLeft ? -1 : 0) + +!!input.keys.ArrowRight + input.aimHold;
       if (turn && meter.state === `idle`) game.yaw += turn * dt * (putting() ? FLOW.puttAimRate : FLOW.aimRate);
       const result = meter.update(dt);
@@ -752,23 +782,23 @@ function advance(dt: number): boolean {
       rig.yaw = game.yaw;
       updatePreview(time);
     }
-    if (game.state === `walk`) walkStep(dt);
-    if (game.state === `holed`) {
+    if (flow.state === `walk`) walkStep(dt);
+    if (flow.state === `holed`) {
       game.timer += dt;
       if (game.timer * 1000 >= FLOW.scorecardDelayMs) startReplay();
     }
-    if (game.state === `replay`) replayStep(dt);
-    if (game.state === `downswing`) {
+    if (flow.state === `replay`) replayStep(dt);
+    if (flow.state === `downswing`) {
       game.timer += dt;
       const f = Math.min(1, game.timer / FLOW.downswingTime);
       golfer.setSwing(game.top! * (1 - f * f));
       if (f >= 1) strike();
     }
-    if (game.state === `flight` || game.state === `settle`) {
+    if (flow.is(`flight`, `rolling`, `settle`)) {
       // the follow-through eases out to the finish
       followThrough(dt);
       ball.step(dt);
-      if (game.state === `flight`) {
+      if (flow.is(`flight`, `rolling`)) {
         recordT += dt;
         recordSample();
       }
@@ -780,7 +810,8 @@ function advance(dt: number): boolean {
       if (ball.phase === `flight`) tracer.add(p.x, p.y, p.z, time);
       const last = flightDots[flightDots.length - 1];
       if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) flightDots.push({ x: p.x, z: p.z });
-      if (SHOT_OVER.has(ball.phase) && game.state === `flight`) {
+      const moving = flow.is(`flight`, `rolling`);
+      if (moving && SHOT_OVER.has(ball.phase)) {
         // a gimme: at rest close enough to the cup, it is holed and the tap-in counted
         if (ball.phase === `rest` && isGimme(ball.position, hole.pin, rules.gimmeRadius)) {
           ball.holeOut();
@@ -788,11 +819,14 @@ function advance(dt: number): boolean {
           hud.banner(`Gimme`, 1.4);
           sound.cup();
         }
-        game.state = `settle`;
+        flow.go(`settle`);
         game.timer = 0;
-        rig.setHold();
+      } else if (moving) {
+        // in the air (or bouncing) or along the ground
+        const along = ball.phase === `roll`;
+        if (along !== (flow.state === `rolling`)) flow.go(along ? `rolling` : `flight`);
       }
-      if (game.state === `settle`) {
+      if (flow.state === `settle`) {
         game.timer += dt;
         if (game.timer > FLOW.settleTime) {
           tracer.clear();
@@ -802,7 +836,7 @@ function advance(dt: number): boolean {
       updateInfo();
     }
     // in the replay the ball is drawn where the recording has it
-    const replaying = game.state === `replay`,
+    const replaying = flow.state === `replay`,
       p = replaying ? replayPos : ball.position,
       camDist = camera.position.distanceTo(ballVec.set(p.x, p.y, p.z));
     // the ball drawn render.ballVisualScale times its size (the physics radius is unchanged),
@@ -814,15 +848,15 @@ function advance(dt: number): boolean {
     ballSprite.scale.setScalar(shown / 0.4);
     drawPreview(time);
     // the view button and the slope arrows: on the green, at address
-    const puttView = game.state === `address` && putting();
+    const puttView = flow.is(`address`, `swing`) && putting();
     slopeMesh.visible = puttView && rig.topDown;
     hud.setView(puttView, rig.topDown);
-    const aiming = game.state === `address`,
+    const aiming = flow.is(`address`, `swing`),
       pv = previewCtl.view;
     minimap.draw({
       ball: p,
       history: shotHistory,
-      flight: game.state === `flight` || game.state === `settle` ? flightDots : null,
+      flight: flow.is(`flight`, `rolling`, `settle`) ? flightDots : null,
       path: aiming ? pv.path : null,
       spread: aiming ? pv.spread : null,
       land: aiming ? pv.land : null,
@@ -834,8 +868,9 @@ function advance(dt: number): boolean {
     // and the hole show through
     const near = camera.position.distanceTo(golfer.chest(chestVec));
     golfer.setOpacity(CAM.golferFadeMin + (1 - CAM.golferFadeMin) * THREE.MathUtils.smoothstep(near, CAM.golferFadeNear, CAM.golferFadeFar));
-    hud.setKeys(keyHints(game.state === `flyover` || game.state === `walk` || game.state === `address` ? game.state : `other`, putting(), !!game.putt?.oneStep));
+    hud.setKeys(keyHints(hintState(flow.state), putting(), !!game.putt?.oneStep));
     hud.setSwing(meter, {
+      flow: flow.state,
       carry: aiming ? pv.carry : null,
       feel: game.feel,
       putting: putting(),
@@ -991,8 +1026,7 @@ function disposeWorld(): void {
 
 /** Between holes: the hole card's loading bar while the next hole is built, then done. */
 function loadHole(index: number, done: () => void): void {
-  game.state = `loading`;
-  hud.show(false);
+  flow.go(`loading`);
   disposeWorld();
   holeIndex = index;
   course = buildCourse(HOLES[index]);
@@ -1018,12 +1052,12 @@ function step(n = 1, draw = true): void {
     for (const fn of later.splice(0)) fn();
     if (loading.ready) advance(STEP);
   }
-  if (draw && loading.ready && game.state !== `loading`) renderer.render(scene, camera);
+  if (draw && loading.ready && flow.state !== `loading`) renderer.render(scene, camera);
 }
 
 /** The scene: the game's state (title, flyover, address, ... card), so the one-shot driver's
  * scene rows trace the whole flow. */
-const sceneName = (): string => game.state;
+const sceneName = (): string => flow.state;
 
 /** The game as plain data, rounded to 0.1 mm: what a check compares between runs. */
 function snapshot(): Record<string, unknown> {
@@ -1031,14 +1065,16 @@ function snapshot(): Record<string, unknown> {
     p = ball?.position;
   return {
     scene: sceneName(),
-    state: game.state,
+    state: flow.state,
     hole: hole.number,
     holes: HOLES.length,
     par: hole.par,
     stroke: game.stroke,
     ball: ball && p ? { x: r(p.x), y: r(p.y), z: r(p.z), lie: game.lie, phase: ball.phase, atRest: ball.phase === `rest`, toPin: r(distToPin()) } : null,
     club: club().id,
+    carry: club().carry,
     aim: r(game.yaw),
+    putt: game.putt ? { range: r(game.putt.range), pin: r(game.putt.pin), oneStep: game.putt.oneStep } : null,
     meter: { phase: meter.state, power: r(meter.power), marker: r(meter.marker) },
     wind: { x: r(game.wind.x), z: r(game.wind.z), kmh: r(Math.hypot(game.wind.x, game.wind.z) * 3.6) },
     scores: [...scores],

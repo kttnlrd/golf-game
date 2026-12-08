@@ -2,7 +2,16 @@
 // do now. A Casual putt is one press (hold, release), so it has no accuracy tap; the putting
 // view (V) is offered only on the green. Touch screens never see these (styles.css hides
 // them under pointer: coarse); they use the on-screen buttons.
+import type { FlowState } from '../game/flow';
+
 export type HintState = 'flyover' | 'walk' | 'address' | 'other';
+
+/** The hint line's context for a flow state: at the ball (aiming or swinging), the flyover,
+ * the walk, or nothing to press. */
+export function hintState(flow: FlowState): HintState {
+  if (flow === `address` || flow === `swing`) return `address`;
+  return flow === `flyover` || flow === `walk` ? flow : `other`;
+}
 
 const SEP = `  ·  `;
 

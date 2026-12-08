@@ -1,0 +1,38 @@
+// The swing panel's words by state: which step is lit, the button's label and the prompt.
+// The flow state comes first: walking to the ball, the button skips the walk, so the panel
+// says so (it used to read "Hold to build power"). At the ball, the meter's own state.
+// No browser in here.
+import type { FlowState } from '../game/flow';
+import type { MeterState } from '../game/meter';
+
+export interface SwingText {
+  /** The lit step: 0 power, 1 accuracy, 2 done; -1 none. */
+  step: number;
+  /** The swing button's label. */
+  label: string;
+  prompt: string;
+  /** The prompt's class (the strike's feel colours it). */
+  cls: string;
+}
+
+export interface SwingTextInput {
+  flow: FlowState;
+  meter: MeterState;
+  /** The meter's power (over 1 is an overswing). */
+  power: number;
+  putting: boolean;
+  /** A putt's meter (its pin mark); null for a full swing. */
+  putt: boolean;
+  /** The strike's word once the meter is done. */
+  feel: { word: string; cls: string } | null;
+}
+
+/** The panel's step, label and prompt for this state. */
+export function swingText({ flow, meter, power, putting, putt, feel }: SwingTextInput): SwingText {
+  if (flow === `walk`) return { step: -1, label: `Skip`, prompt: `Walking to the ball`, cls: `` };
+  if (meter === `idle`) return { step: 0, label: `Hold`, prompt: putting ? `Hold to set putt strength` : `Hold to build power`, cls: `` };
+  if (meter === `power`)
+    return { step: 0, label: `Release`, prompt: power > 1 ? `Overswing! Release sooner` : putt ? `Release at the hole mark` : `Release on the landing ring`, cls: `` };
+  if (meter === `accuracy`) return { step: 1, label: `Tap`, prompt: `Tap as the ring crosses the green dot`, cls: `` };
+  return { step: 2, label: `·`, prompt: feel ? feel.word : ``, cls: feel ? feel.cls : `` };
+}

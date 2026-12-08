@@ -38,6 +38,9 @@ test('after the ball stops the golfer walks to it, and arrives by himself', asyn
   const errors = await open(page, '');
   await hitFromTee(page);
   await expect(page.locator('body')).toHaveAttribute('data-state', 'walk', { timeout: 60_000 });
+  // the swing panel says he is walking (it used to read "Hold to build power"); its button skips
+  await expect(page.locator('#prompt')).toHaveText('Walking to the ball');
+  await expect(page.locator('#swing-label')).toHaveText('Skip');
   const a = await page.locator('#game').screenshot();
   await page.waitForTimeout(700);
   const b = await page.locator('#game').screenshot();

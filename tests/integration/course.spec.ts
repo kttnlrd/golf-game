@@ -35,7 +35,7 @@ async function holeOut(page: Page): Promise<void> {
     await page.waitForTimeout(300);
     await page.keyboard.up('Space');
     // the ball stops (the next putt) or drops (the card)
-    await expect(page.locator('body')).toHaveAttribute('data-state', /^(address|card)$/, { timeout: 60_000 });
+    await expect(page.locator('body')).toHaveAttribute('data-state', /^(address|card|finished)$/, { timeout: 60_000 });
   }
   await expect(page.locator('#scorecard')).toBeVisible({ timeout: 30_000 });
 }
