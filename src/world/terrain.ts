@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Course } from '../game/types';
 import { BAKE_GLSL, bakeUniforms, gridHeight, type Bake } from '../render/bake';
 import { CLOUD_LIGHT_GLSL, GROUND_COLOR_GLSL, NOISE_GLSL } from '../render/glsl';
+import { currentQuality } from '../render/quality';
 
 export function createTerrain(course: Course, bake: Bake, { step = 1 }: { step?: number } = {}): THREE.Group {
   const group = new THREE.Group(),
@@ -33,6 +34,9 @@ export function createTerrain(course: Course, bake: Bake, { step = 1 }: { step?:
   geo.computeBoundingSphere();
   const uniforms = { ...bakeUniforms(bake), uWaterY: { value: course.waterY }, uTime: { value: 0 } },
     mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  // the quality tier's shader detail (GROUND_COLOR_GLSL); render/quality.ts changes it live
+  mat.defines = { TERRAIN_DETAIL: currentQuality().terrainDetail };
+  mat.userData.detail = `terrain`;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader

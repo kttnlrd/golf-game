@@ -6,6 +6,7 @@ import { createNoise3D, type NoiseFunction3D } from 'simplex-noise';
 import { CONFIG } from '../config';
 import { mulberry32, type Rng } from '../game/rng';
 import type { Course, Tree, XZ } from '../game/types';
+import { currentQuality } from '../render/quality';
 
 const F = CONFIG.forest;
 
@@ -97,6 +98,9 @@ export interface Trees {
   update(t: number, wind: XZ, camera?: THREE.Camera): void;
   /** Frees the GPU side: geometries, materials and the billboards' render targets. */
   dispose(): void;
+  /** Draws the billboards' textures again (after a lost WebGL context is restored, a render
+   * target's pixels are gone; everything else three.js uploads again from the CPU copy). */
+  rebake(): void;
 }
 
 export function createTrees(course: Course, renderer: THREE.WebGLRenderer): Trees {
@@ -159,6 +163,9 @@ uniform vec2 uWindDir;`,
     cam = new THREE.Vector2();
   return {
     group,
+    rebake() {
+      for (const k of kinds) k.bill.bake();
+    },
     dispose() {
       for (const k of kinds) {
         k.mesh.geometry.dispose();
@@ -175,13 +182,15 @@ uniform vec2 uWindDir;`,
       const speed = Math.hypot(wind.x, wind.z);
       if ((speed > 0.01 && sway.uWindDir.value.set(wind.x / speed, wind.z / speed), (sway.uWindStr.value = 0.15 + speed / 6), camera)) {
         cam.set(camera.position.x, camera.position.z);
+        // the quality tier's distance (forest.nearDistance on High), read live
+        const nearDistance = currentQuality().treeNearDistance;
         // near trees as meshes, far ones as billboards; the matrices go to the GPU again only
         // when a tree crosses between the two
         for (const k of kinds) {
           let changed = false;
           for (let i = 0; i < k.list.length; i++) {
             const tree = k.list[i],
-              n = Math.hypot(tree.x - cam.x, tree.z - cam.y) < F.nearDistance ? 1 : 0;
+              n = Math.hypot(tree.x - cam.x, tree.z - cam.y) < nearDistance ? 1 : 0;
             if (n !== k.near[i]) {
               k.near[i] = n;
               changed = true;
@@ -211,7 +220,7 @@ function createBillboards(
   _material: THREE.Material,
   sway: SwayUniforms,
   count: number,
-): { mesh: THREE.InstancedMesh; target: THREE.WebGLRenderTarget } {
+): { mesh: THREE.InstancedMesh; target: THREE.WebGLRenderTarget; bake(): void } {
   geo.computeBoundingBox();
   const box = geo.boundingBox!,
     w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 1.05,
@@ -222,19 +231,25 @@ function createBillboards(
   const sun = new THREE.DirectionalLight(`#fff4e0`, 2.6);
   sun.position.set(0.4, 0.8, 1);
   scene.add(sun);
-  const shotMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-  scene.add(new THREE.Mesh(geo, shotMaterial));
   const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, 0.1, 100);
   cam.position.set(0, 0, 50);
-  const prevTarget = renderer.getRenderTarget(),
-    prevAlpha = renderer.getClearAlpha();
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(0, 0);
-  renderer.clear();
-  renderer.render(scene, cam);
-  renderer.setRenderTarget(prevTarget);
-  renderer.setClearAlpha(prevAlpha);
-  shotMaterial.dispose();
+  /** The tree drawn once from the side into the target. */
+  const bake = () => {
+    const shotMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+      shot = new THREE.Mesh(geo, shotMaterial);
+    scene.add(shot);
+    const prevTarget = renderer.getRenderTarget(),
+      prevAlpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0, 0);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearAlpha(prevAlpha);
+    scene.remove(shot);
+    shotMaterial.dispose();
+  };
+  bake();
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uMap: { value: null }, uSize: { value: new THREE.Vector2(w, h) } }]),
     fog: true,
@@ -272,5 +287,5 @@ function createBillboards(
   Object.assign(material.uniforms, { uTime: sway.uTime, uWindStr: sway.uWindStr, uWindDir: sway.uWindDir });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), material, count);
   mesh.frustumCulled = false;
-  return { mesh, target };
+  return { mesh, target, bake };
 }
