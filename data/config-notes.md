@@ -362,6 +362,7 @@ The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter
 - `validate.carryFractions`: the playability search's shots: each club's carry times each of these.
 - `validate.searchFanDeg`, `validate.searchDirections`: the search's directions: this many, fanned this many degrees either side of the line to the pin.
 - `validate.searchCell`, `validate.searchBeam`: the search merges landing spots within one cell (metres) and keeps this many nearest the pin after each shot.
+- `validate.entityPinClear`: no placed entity (Arcade's hazards, pickups, enemy spawns) within this many metres of the pin (the contract's 3 m).
 - `audio.level.recorded`, `audio.level.synth`: each sound's gain on top of its role volume, per version (recorded, synthesised), set from a measurement so the two versions of a sound sit within 3 dB, the strike loudest, the footsteps under the impacts and the ambience well under both. Measure again after changing a sound: `node tests/audio/measure.mjs` (each sound rendered offline through the mixer, five takes; peak and the loudest 400 ms, K-weighted, in LUFS). Levelled (December 2026), at full volume: strike -26 LUFS (peak -3 dBFS); landings, trees, cup, lip-out, splash, putt -31 to -34; footsteps -41 to -42; wind at full -47, a bird -47; a settings click -41. Before: tests/audio/levels-before.md; after: tests/audio/levels-after.md.
 - `audio.uiClick`: the settings panels' click.
 - `audio.bus`: each bus's level with its slider at 100% (master, sfx, ambient, ui): the player's volume multiplies it.
@@ -384,6 +385,27 @@ The quality tiers (`src/render/quality.ts`, `docs/robustness.md`). High is the l
 - `quality.adaptWindowS`: frame times are averaged over windows this long for the adaptive resolution (`render.slowFps` and the rest) and the in-play step down.
 - `quality.downgradeMs`, `quality.downgradeAfterS`: Auto steps a tier down when windows average over this many ms for this long at the lowest resolution scale.
 - `quality.lowMemoryGb`, `quality.midMemoryGb`, `quality.lowCores`, `quality.midCores`: device hints: at or under the low values Auto starts at Low, at or under the mid values at Medium.
+
+## arcade.generator
+Arcade's hole generator (`src/game/arcade/generator.ts`, described in `docs/generator.md`). Ranges are `[min, max]`; tables of weights are drawn by weight. Changing a value changes every seed's holes (and the daily run).
+- `arcade.generator.maxAttempts`: attempts per hole: the first from the hole's seed, each retry from a seed derived from it, until one passes the course validator (the property test finds no hole that needs more than a few).
+- `arcade.generator.length`: the hole's length in metres by par, kept inside `validate.par3MaxM`/`par4MaxM` so the par always fits.
+- `arcade.generator.parWeights`: the par of a hole asked for without one (`generateHole` with no par).
+- `arcade.generator.coursePars`: a run's mixes of par 3s, 4s and 5s (each 9 holes, par 35 to 37); a run takes one and shuffles it so no act has three of one par and no boss hole is a par 3.
+- `arcade.generator.templates`: the fairway's shape by par, by weight: straight, dogleg left or right, S-bend.
+- `arcade.generator.doglegAngle`, `doglegCorner`: a dogleg's turn (radians) and where it turns (metres from the tee, the drive's landing).
+- `arcade.generator.sbendAmp`: an S-bend's swing of heading (radians); about 25 m either side of the tee line on a par 5.
+- `arcade.generator.straightDrift`: a straight hole's starting angle and drift over its length (radians).
+- `arcade.generator.fairwayStart`: where the fairway starts, metres from the tee, by par; `fairwayStep`: metres between its points; `greenGap`: it stops this far short of the green's edge.
+- `arcade.generator.maxGreenSlope`, `greenSlopeBack`, `greenSlopeSide`: the green's tilt (rise per metre) before any silly green; at most 1.8 % in all, so putting stays fair.
+- `arcade.generator.obSide`, `obBehindGreen`, `obBehindTee`: the OB line's room beside the hole, behind the green and behind the tee (metres).
+- `arcade.generator.crossingFromPin`, `crossingAlong`, `crossingAcrossExtra`: a par 5's crossing pond: this far short of the pin, this deep, and this much wider than the fairway either side. `par3CrossingAt`: a par 3's carry over water, as a share of its length.
+- `arcade.generator.pondAlong`, `pondAcross`: a side pond's radii along and across the hole.
+- `arcade.generator.bossExtraHazards`: hazards a boss hole adds over its act's.
+- `arcade.generator.maxTrees`: the most scattered trees on a hole (a big S-bend's area would otherwise grow 450).
+- `arcade.generator.acts[]`: per act (Meadow, Links, Badlands): `style`; `halfWidth` and `greenRadius` (metres); bunkers round the green, in the landing zone and small pot bunkers; the chance of a side pond (`waterChance`), a par 5's crossing pond (`crossingChance`) and a par 3's (`par3CrossingChance`); `treeDensity` (scattered trees per 1000 m² of the woods' area; hole 1 has about 2.5); trees in a dogleg's corner clump and side clumps; `modifierChance` and the silly greens by weight (a boss hole always has one); hazard counts by type; `roadChance` (a car road across: on a par 5 in place of the crossing pond, half as often mid-hole); pickups and their kinds; enemy spawns and kinds; `bossEnemy` (the Badlands boss is the groundskeeper).
+- `arcade.generator.entity`: the placed entities' parameters: a barrel's blast radius, a trampoline's power, a sprinkler's reach (m), push (m/s) and period (s), a gust's radius (m), strength (m/s) and period (s), a car road's speed (m/s) and cars; `specialBalls`: the items a `ball` pickup may hold.
+- `arcade.generator.styles`: the acts' looks (`meadow` is the hand-made look and changes nothing): `windKmh` (the hole's wind is drawn between these, in place of 0 to `wind.maxKmh`); `terrain` (values over `terrain.*`: the Links' dunes, the Badlands' broken ground); `trees` (the species mix: pine, round, dead); `rocks` (code-built rocks scattered off the play corridor); `ground` (the ground shader's and grass blades' colours, RGB 0 to 1); `sky` (fog colour and distances, the sky's turbidity and rayleigh, the hemisphere light's ground colour); `foliage` (tree leaf colours).
 
 ## robust
 - `robust.saveKey`: the localStorage key of the save data (`src/game/save.ts`).

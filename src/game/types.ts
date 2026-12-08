@@ -22,6 +22,32 @@ export interface Ellipse extends XZ {
   rot?: number;
 }
 
+/** A hole's look (Arcade's acts): the ground palette, trees, sky and terrain undulation. A hole
+ * without one is `meadow`, the hand-made course's look. */
+export type HoleStyle = 'meadow' | 'links' | 'badlands';
+export const HOLE_STYLES: readonly HoleStyle[] = ['meadow', 'links', 'badlands'];
+
+/** Arcade's silly green on a hole (design/roguelite-scope.md 4.4); the greens branch runs it. */
+export type GreenModifier = 'waves' | 'molehills' | 'tilt' | 'turntable' | 'ice';
+export const GREEN_MODIFIERS: readonly GreenModifier[] = ['waves', 'molehills', 'tilt', 'turntable', 'ice'];
+
+/** The kinds of thing a hole may place (design/arcade-contracts.md, Hole entities). */
+export type EntityType = 'barrel' | 'trampoline' | 'sprinkler' | 'car_road' | 'gust_zone' | 'pickup' | 'enemy_spawn';
+export const ENTITY_TYPES: readonly EntityType[] = ['barrel', 'trampoline', 'sprinkler', 'car_road', 'gust_zone', 'pickup', 'enemy_spawn'];
+
+/** One placed thing on a hole: a hazard, a pickup or an enemy's spawn (the contract's shape). */
+export interface HoleEntity {
+  /** Unique within the hole. */
+  id: string;
+  type: EntityType;
+  /** Metres, hole coordinates. */
+  x: number;
+  z: number;
+  /** Radians, optional. */
+  rot?: number;
+  params?: Record<string, number | string | boolean | number[]>;
+}
+
 /** A hole as data (data/holes/hole<n>.json; every field in docs/course-format.md). */
 export interface Hole {
   number: number;
@@ -54,9 +80,18 @@ export interface Hole {
     trees?: XZ[];
     remove?: (XZ & { r: number })[];
   };
+  /** The look (Arcade's acts); none is `meadow`, exactly the hand-made look. */
+  style?: HoleStyle;
+  /** Arcade's silly green, shown on the tee; none for a plain green. */
+  greenModifier?: GreenModifier;
+  /** Hazards, pickups and enemy spawns placed on the hole (Arcade); none on a hand-made hole. */
+  entities?: HoleEntity[];
+  /** Free-form markers for the game (`boss`, the generator's `act`, `template`, `retries`). */
+  params?: Record<string, number | string | boolean>;
 }
 
-export type TreeKind = 'pine' | 'round';
+/** `dead`: a bare, branching tree (Badlands); its canopy is thin. */
+export type TreeKind = 'pine' | 'round' | 'dead';
 
 /** A placed tree: also an obstacle for the ball (trunk cylinder, canopy sphere). */
 export interface Tree extends XYZ {
