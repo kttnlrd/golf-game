@@ -688,7 +688,7 @@
   },
   "arcade.run": {
     "holes": 9, "acts": 3, "holesPerAct": 3, "actNames": ["Meadow", "Links", "Badlands"],
-    "bank": 7, "bagSize": 5,
+    "bank": 8, "bagSize": 5,
     "coins": { "par": 1, "birdie": 3, "eagle": 8, "albatross": 12, "holeInOne": 15, "chipIn": 2 },
     "style": { "chipIn": 3, "holeInOne": 10, "longPutt": 2, "longPuttMetres": 6, "cleanHole": 1 },
     "draft": { "offers": 3, "rerollCost": 2, "rerollStep": 1, "bankStrokes": 1, "kindWeights": { "upgrade": 45, "club": 14, "ball": 16, "repair": 15, "bank": 10 } },
