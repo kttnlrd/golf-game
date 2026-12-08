@@ -34,7 +34,7 @@ function unlockWords(earned: readonly string[], had: readonly string[]): string[
   return earned
     .filter(u => !had.includes(u))
     .map(u => {
-      const bags = BAGS.filter(b => b.unlock === u).map(b => `${b.name} bag`),
+      const bags = BAGS.filter(b => b.unlock === u).map(b => (/ bag$/i.test(b.name) ? b.name : `${b.name} bag`)),
         items = [...CLUB_ITEMS, ...UPGRADES, ...BALLS].filter(i => i.unlock === u).length;
       return [...bags, ...(items ? [`${items} new items`] : [])].join(` and `);
     })
@@ -153,7 +153,11 @@ export function createArcadeHost(session: Session, hud: Hud, opts: ArcadeHostOpt
       hud.scorecard(false);
       hud.title(false);
     }
-    if (to === `runOver` || to === `runWon`) hud.show(false);
+    // the menus between holes cover the play: the hole's panels (its distance, the putt) go
+    if (to === `draft` || to === `shop` || to === `runOver` || to === `runWon`) {
+      hud.show(false);
+      hud.banner(``);
+    }
     ui.strip(r && to !== `title` ? r : null, boss());
     if (!r) return;
     if (from === `title`) hadUnlocks = [...(store?.data.meta.unlocks ?? [])];

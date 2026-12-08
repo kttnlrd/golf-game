@@ -42,7 +42,8 @@ export function createEntityView(stage: Stage, session: Session, world: World, s
   chip.setAttribute('role', 'status');
   Object.assign(chip.style, {
     position: 'fixed',
-    top: '44px',
+    // under the run strip (Arcade's act, hole, bank), not over it
+    top: 'calc(max(12px, env(safe-area-inset-top)) + 80px)',
     left: '50%',
     transform: 'translateX(-50%)',
     padding: '4px 12px',

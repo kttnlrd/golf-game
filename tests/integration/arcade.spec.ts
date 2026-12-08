@@ -14,7 +14,7 @@ interface Run {
   bag: { itemId: string; durability: number; upgrades: string[] }[];
   balls: Record<string, number>;
   upgrades: string[];
-  history: { hole: number; strokes: number; bank: number }[];
+  history: { hole: number; strokes: number; bank: number; par: number }[];
   offers: { kind: string }[] | null;
   status: string;
   menuIndex: number;
@@ -38,8 +38,10 @@ test('Arcade: a seeded run, hole 1 by the hook, a draft pick, the bag and state(
   expect(played.end.state).toBe('card');
   const r1 = (await run(page))!;
   const strokes = (await state(page)).scores[0]!;
-  expect(r1.history).toEqual([expect.objectContaining({ hole: 1, strokes, bank: 3 - strokes })]);
-  expect(r1.bank).toBe(15 + 3 - strokes);
+  // the run's hole 1 is generated: its par comes from the generator's plan
+  const par = r1.history[0]!.par;
+  expect(r1.history).toEqual([expect.objectContaining({ hole: 1, strokes, bank: par - strokes })]);
+  expect(r1.bank).toBe(15 + par - strokes);
   expect(r1.bag.some(c => c.durability < 100)).toBe(true);
 
   // the card's Next hole: the draft, 3 offers, chosen by the action layer (→ then Space)
@@ -105,6 +107,7 @@ test('Arcade: the bank forced to 1, the hole blown: run over, a new run @arcade'
   await stepUntil(page, ['runOver']);
   await expect(page.locator('#arcade-end')).toBeVisible();
   await expect(page.locator('#ae-title')).toHaveText('Run over · seed 9');
+  if (!process.env.CI) await page.screenshot({ path: 'production/qa/evidence/arcade-1/20261208-run-over.png' });
   // the run is counted and no longer continued
   const save = await page.evaluate(() => (window as unknown as { __robust: { save(): { run: unknown; meta: { runs: number } } } }).__robust.save());
   expect(save.run).toBeNull();

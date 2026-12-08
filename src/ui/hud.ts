@@ -270,7 +270,8 @@ export function createHud(): Hud {
     banner(text, seconds = 2) {
       const b = $(`banner`);
       b.textContent = text;
-      b.classList.remove(`hidden`);
+      // an empty banner clears the one showing (a new hole: the last hole's word is done)
+      b.classList.toggle(`hidden`, !text);
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => b.classList.add(`hidden`), seconds * 1e3);
     },
@@ -337,6 +338,9 @@ export function createHud(): Hud {
         d === `casual` ? `Big cup, gimmes, one-press putts` : d === `real` ? `Real cup, no gimmes, accuracy tap on putts` : `A 9-hole run: a stroke bank, drafted upgrades, clubs that wear out`,
       );
       document.body.dataset.difficulty = d;
+      // the card's line over the name: the course, or Arcade's generated run
+      const cap = document.getElementById(`title-cap`);
+      if (cap) setText(cap, d === `arcade` ? `Arcade · nine new holes` : `The Three Holes`);
       lastCasual = d !== `real`;
       keyLines();
     },

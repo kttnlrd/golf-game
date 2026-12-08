@@ -42,6 +42,7 @@ export function bindHud(hud: Hud, session: Session): HudView {
       case `loading`:
         hud.scorecard(false);
         hud.show(false);
+        hud.banner(``, 0);
         break;
     }
   });
