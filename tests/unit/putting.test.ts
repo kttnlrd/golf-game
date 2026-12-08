@@ -12,6 +12,10 @@ import { buildCourse } from '../../src/game/course';
 import { HOLE_1 } from '../../src/game/hole1';
 import { createPreview } from '../../src/game/preview';
 import { PreviewController } from '../../src/game/previewController';
+import { arrowLength, slopeArrows, slopeAt } from '../../src/game/slope';
+import { CameraRig } from '../../src/camera/cameraRig';
+import * as THREE from 'three';
+import type { Course } from '../../src/game/types';
 
 const GREEN = SURFACES.green.rollDecel;
 const flatGreen = () => ({ heightAt: () => 0, surfaceAt: () => 'green' as const });
@@ -190,5 +194,76 @@ describe('the putt preview: the whole break line', () => {
     expect(Math.hypot(last.x - direct.rest.x, last.z - direct.rest.z)).toBeLessThan(CONFIG.preview.puttDotSpacing);
     // the carry readout is the strength in metres on this putt's meter
     expect(ctl.view.carry).toBeCloseTo(power * puttRange(rules, dist), 9);
+  });
+});
+
+describe('the putting camera and slope arrows', () => {
+  const course = buildCourse(HOLE_1);
+
+  it('slope arrows cover the green and point downhill', () => {
+    const arrows = slopeArrows(course);
+    expect(arrows.length).toBeGreaterThan(50);
+    for (const a of arrows) {
+      expect(course.surfaceAt(a.x, a.z)).toBe('green');
+      expect(Math.hypot(a.dx, a.dz)).toBeCloseTo(1, 9);
+      // half a metre along the arrow is lower than half a metre against it
+      expect(course.heightAt(a.x + a.dx * 0.5, a.z + a.dz * 0.5)).toBeLessThan(course.heightAt(a.x - a.dx * 0.5, a.z - a.dz * 0.5));
+    }
+  });
+
+  it('reads the green: round the pin it falls to the right (+x, toward the pond), about 6 %', () => {
+    const pin = slopeAt(course, HOLE_1.pin.x, HOLE_1.pin.z);
+    expect(pin.dx).toBeGreaterThan(0.95);
+    expect(pin.slope).toBeGreaterThan(0.05);
+    // a flat spot draws no arrow
+    expect(slopeAt({ heightAt: () => 1 }, 0, 0).slope).toBe(0);
+  });
+
+  it('steeper ground draws a longer arrow, capped', () => {
+    expect(arrowLength(0.02)).toBeGreaterThan(arrowLength(0.01));
+    expect(arrowLength(0.01)).toBeCloseTo(CONFIG.putting.arrowMinLength + 0.01 * CONFIG.putting.arrowLengthPerSlope, 12);
+    expect(arrowLength(1)).toBe(CONFIG.putting.arrowMaxLength);
+  });
+
+  it('the putting view is lower and closer than the full-swing address', () => {
+    const C = CONFIG.camera;
+    expect(C.puttUp).toBeLessThan(C.addressUp);
+    expect(C.puttBack).toBeLessThan(C.addressBack);
+    expect(C.puttUp).toBeLessThan(1.3);
+    expect(C.puttBack).toBeLessThan(2.8);
+  });
+
+  it('top-down: the camera looks down on the ball and the hole, both in frame', () => {
+    const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 16 / 9, 0.05, 6000),
+      rig = new CameraRig(camera, course as Course),
+      pin = HOLE_1.pin;
+    for (const d of [1, 6, 14]) {
+      const ball = { x: pin.x - d * 0.6, y: course.heightAt(pin.x - d * 0.6, pin.z + d * 0.8) + 0.02, z: pin.z + d * 0.8 },
+        yaw = Math.atan2(pin.x - ball.x, -(pin.z - ball.z));
+      rig.topDown = true;
+      rig.setAddress(ball, yaw, true, true);
+      rig.update(0, { x: 0, y: 0, z: 0 });
+      camera.updateMatrixWorld();
+      // looking mostly down
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      expect(dir.y).toBeLessThan(-0.95);
+      expect(camera.position.y - course.heightAt(pin.x, pin.z)).toBeGreaterThanOrEqual(CONFIG.camera.topDownMinHeight - 0.5);
+      // both the ball and the hole inside the screen
+      for (const p of [ball, { x: pin.x, y: course.heightAt(pin.x, pin.z), z: pin.z }]) {
+        const v = new THREE.Vector3(p.x, p.y, p.z).project(camera);
+        expect(Math.abs(v.x)).toBeLessThan(1);
+        expect(Math.abs(v.y)).toBeLessThan(1);
+      }
+      // the putt runs up the screen: the hole above the ball
+      const vb = new THREE.Vector3(ball.x, ball.y, ball.z).project(camera),
+        vp = new THREE.Vector3(pin.x, course.heightAt(pin.x, pin.z), pin.z).project(camera);
+      if (d > 2) expect(vp.y).toBeGreaterThan(vb.y);
+    }
+    // back behind the ball when it is off
+    rig.topDown = false;
+    rig.setAddress({ x: 0, y: course.heightAt(0, -140), z: -140 }, 0, true, true);
+    rig.update(0, { x: 0, y: 0, z: 0 });
+    expect(rig.pos.y - course.heightAt(0, -140)).toBeLessThan(2);
   });
 });

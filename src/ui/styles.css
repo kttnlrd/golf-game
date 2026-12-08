@@ -209,6 +209,37 @@ button.ghost:active {
   padding: 10px;
   position: absolute;
 }
+/* the putting view button, beside the sound button */
+#view-btn {
+  top: calc(max(12px, env(safe-area-inset-top)) + 100px);
+  left: calc(max(12px, env(safe-area-inset-left)) + 52px);
+  color: var(--ink);
+  font-family: var(--serif);
+  white-space: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+  display: flex;
+  position: absolute;
+}
+#view-btn .key {
+  font-family: var(--sans);
+  color: var(--ink-soft);
+  border: 1px solid;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+#view-btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+#view-btn[aria-pressed="true"] .key {
+  color: var(--paper-2);
+}
 #mute svg {
   fill: none;
   stroke: var(--ink);
@@ -542,7 +573,8 @@ button.round {
     display: flex;
   }
   #keys,
-  #title-keys {
+  #title-keys,
+  #view-btn .key {
     display: none;
   }
 }
@@ -657,7 +689,8 @@ button.round {
   z-index: 20;
 }
 @media (height<=500px) {
-  #mute {
+  #mute,
+  #view-btn {
     top: calc(max(12px, env(safe-area-inset-top)) + 84px);
   }
   .sheet {

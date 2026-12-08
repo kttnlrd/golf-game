@@ -36,6 +36,8 @@ export interface Hud {
   setClub(club: Club): void;
   /** The sound button shows sound on or off. */
   setMuted(muted: boolean): void;
+  /** The putting view button: shown on the green at address; says which view it goes to. */
+  setView(shown: boolean, topDown: boolean): void;
   setSwing(
     meter: SwingMeter,
     opts: {
@@ -79,7 +81,9 @@ export function createHud(): Hud {
     lastAngle = NaN,
     lastKmh = -1,
     lastDist = NaN,
-    lastHolding: boolean | null = null;
+    lastHolding: boolean | null = null,
+    lastViewShown: boolean | null = null,
+    lastTopDown: boolean | null = null;
   const steps = [...document.querySelectorAll(`#steps li`)],
     card = $(`swing-card`),
     button = $(`swing-btn`),
@@ -138,6 +142,15 @@ export function createHud(): Hud {
       b.classList.toggle(`off`, muted);
       b.setAttribute(`aria-pressed`, String(!muted));
       b.setAttribute(`aria-label`, muted ? `Sound off` : `Sound on`);
+    },
+    setView(shown, topDown) {
+      if (shown === lastViewShown && topDown === lastTopDown) return;
+      lastViewShown = shown;
+      lastTopDown = topDown;
+      const b = $(`view-btn`);
+      b.classList.toggle(`hidden`, !shown);
+      b.setAttribute(`aria-pressed`, String(topDown));
+      setText($(`view-text`), topDown ? `Behind` : `Top view`);
     },
     setClub(club) {
       setText(el.clubName, club.name);

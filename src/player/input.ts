@@ -1,4 +1,5 @@
-// Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), Enter or
+// Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), V or the view
+// button (putting camera), Enter or
 // Space for Tee off and Play again, the on-screen aim and club buttons, and on the 3D view a
 // drag to aim or a hold to swing. Pointer Events, so mouse, touch and pen share one path;
 // each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
@@ -22,6 +23,8 @@ export interface InputActions {
   aimBy(radians: number): void;
   /** M or the sound button: sound on or off. */
   toggleMute(): void;
+  /** V or the view button: the putting camera, behind the ball or top-down. */
+  toggleView(): void;
   /** Any gesture (key, click, tap): the sound may start. */
   gesture(): void;
 }
@@ -102,6 +105,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   window.addEventListener(`keydown`, e => {
     act.gesture();
     if (e.code === `KeyM` && !e.repeat) act.toggleMute();
+    if (e.code === `KeyV` && !e.repeat) act.toggleView();
     // Enter or Space on the title or the scorecard: Tee off / Play again
     if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart()) {
       e.preventDefault();
@@ -120,6 +124,11 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   // the sound button; it lets go of the focus so Space after it swings, not clicks it again
   document.getElementById(`mute`)?.addEventListener(`click`, e => {
     act.toggleMute();
+    (e.currentTarget as HTMLElement).blur();
+  });
+  // the putting view button, likewise
+  document.getElementById(`view-btn`)?.addEventListener(`click`, e => {
+    act.toggleView();
     (e.currentTarget as HTMLElement).blur();
   });
   window.addEventListener(`keyup`, e => {

@@ -34,6 +34,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z" /><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /><path class="cross" d="M16 9l6 6M22 9l-6 6" /></svg>
     </button>
 
+    <!-- putting camera: behind the ball or top-down with slope arrows (V) -->
+    <button id="view-btn" class="paper hidden" aria-pressed="false" title="Putting view (V)"><span id="view-text">Top view</span><span class="key">V</span></button>
+
     <!-- minimap -->
     <div id="map" class="paper"><canvas id="minimap"></canvas></div>
 
@@ -65,7 +68,7 @@
       <button id="aim-right" class="ghost round" aria-label="Aim right">&#x21BB;</button>
     </div>
 
-    <div id="keys" class="unit">Hold Space to power, release, tap Space for accuracy &nbsp;·&nbsp; ← → or drag to aim &nbsp;·&nbsp; ↑ ↓ club &nbsp;·&nbsp; M sound</div>
+    <div id="keys" class="unit">Hold Space to power, release, tap Space for accuracy &nbsp;·&nbsp; ← → or drag to aim &nbsp;·&nbsp; ↑ ↓ club &nbsp;·&nbsp; V putt view &nbsp;·&nbsp; M sound</div>
   </div>
 
   <div id="banner" class="hidden"></div>

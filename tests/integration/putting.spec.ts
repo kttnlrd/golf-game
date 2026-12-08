@@ -58,3 +58,42 @@ test('one-press putt: hold, release, the ball is away with no accuracy tap', asy
   expect(await page.locator('#swing-label').textContent()).not.toBe('Tap');
   expect(errors).toEqual([]);
 });
+
+test('V and the view button toggle the top-down putting view', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = await open(page, 'putt=6');
+  await toAddress(page);
+  const btn = page.locator('#view-btn');
+  await expect(btn).toBeVisible();
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  const box = await btn.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await page.waitForTimeout(1500);
+  const behind = await page.locator('#game').screenshot();
+  await page.keyboard.press('KeyV');
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view-text')).toHaveText('Behind');
+  await page.waitForTimeout(1500);
+  const top = await page.locator('#game').screenshot();
+  expect(top.equals(behind)).toBe(false);
+  // the button goes back to behind the ball
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#view-text')).toHaveText('Top view');
+  // off the green there is no view button
+  expect(errors).toEqual([]);
+});
+
+test('no view button on the tee', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = await open(page, '');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#title')).toBeHidden({ timeout: 30_000 });
+  await page.keyboard.press('Space');
+  await expect(page.locator('#p-dist')).toHaveText(/\d+ m/, { timeout: 30_000 });
+  await expect(page.locator('#view-btn')).toBeHidden();
+  await page.keyboard.press('KeyV');
+  await expect(page.locator('#view-btn')).toBeHidden();
+  expect(errors).toEqual([]);
+});

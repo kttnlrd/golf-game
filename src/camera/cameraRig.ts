@@ -1,5 +1,6 @@
 // The camera's states: flyover from tee to pin, address (behind the golfer down the aim
-// line), putt (lower and closer), flight (chasing the ball) and hold (watching it settle).
+// line), putt (lower and closer, or top-down over the ball and the hole), flight (chasing the
+// ball) and hold (watching it settle).
 // Damped moves, never below the ground, never with a hill between the camera and what it
 // looks at, and never with the ball out of frame.
 import * as THREE from 'three';
@@ -21,6 +22,8 @@ export class CameraRig {
   fly!: { from: THREE.Vector3; to: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3 };
   ball: XYZ | undefined;
   yaw = 0;
+  /** Putting: look down on the ball and the hole instead of from behind the ball (V). */
+  topDown = false;
   tPos = new THREE.Vector3();
   tLook = new THREE.Vector3();
   /** Scratch for the chase and hold targets: no allocation a frame. */
@@ -84,8 +87,31 @@ export class CameraRig {
       back = putt ? C.puttBack : C.addressBack,
       up = putt ? C.puttUp : C.addressUp,
       ahead = putt ? C.puttLookAhead : C.addressLookAhead;
-    this.tPos.set(b.x - dx * back, b.y + up, b.z - dz * back);
+    if (putt && this.topDown) {
+      this.topDownTargets(b, dx, dz);
+      return;
+    }
+    // the putting view stands off to the right of the line, away from the golfer
+    const side = putt ? C.puttSide : 0;
+    this.tPos.set(b.x - dx * back - dz * side, b.y + up, b.z - dz * back + dx * side);
     this.tLook.set(b.x + dx * ahead, b.y + (putt ? 0 : C.addressLookUp), b.z + dz * ahead);
+  }
+
+  /**
+   * Top-down putting: over the middle of the ball and the hole, high enough that both are in
+   * frame with topDownMargin to spare, a little behind so the putt runs up the screen.
+   */
+  topDownTargets(b: XYZ, dx: number, dz: number): void {
+    const pin = this.course.hole.pin,
+      mx = (b.x + pin.x) / 2,
+      mz = (b.z + pin.z) / 2,
+      reach = Math.hypot(pin.x - b.x, pin.z - b.z) / 2 + C.topDownMargin,
+      tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2),
+      tan = Math.min(tanV, tanV * this.camera.aspect),
+      h = Math.max(C.topDownMinHeight, reach / tan),
+      gy = this.course.heightAt(mx, mz);
+    this.tPos.set(mx - dx * h * C.topDownBack, gy + h, mz - dz * h * C.topDownBack);
+    this.tLook.set(mx, gy, mz);
   }
 
   update(dt: number, ballVel: XYZ): void {

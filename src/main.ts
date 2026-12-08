@@ -30,6 +30,7 @@ import { createMinimap, type Minimap } from './ui/minimap';
 import { createFlag, type Flag } from './world/flag';
 import { createGrass, type Grass } from './world/grass';
 import { createBallSprite, createDots, createLandingRing } from './world/markers';
+import { createSlopeArrows } from './world/slopeArrows';
 import { createTerrain } from './world/terrain';
 import { createTrees, type Trees } from './world/trees';
 import { createWater, type Water } from './world/water';
@@ -79,7 +80,7 @@ scene.add(sun, sun.target);
 // load() (at the end of this file) over several frames, behind the title's loading bar.
 const course = buildCourse(HOLE_1),
   hole = course.hole;
-let terrain!: THREE.Group, trees!: Trees, water!: Water, grass!: Grass, flag!: Flag, minimap!: Minimap;
+let terrain!: THREE.Group, trees!: Trees, water!: Water, grass!: Grass, flag!: Flag, minimap!: Minimap, slopeMesh!: THREE.Mesh;
 const ballSprite = createBallSprite(sunDir);
 scene.add(ballSprite);
 
@@ -88,7 +89,7 @@ const tracer = createTracer();
 scene.add(tracer.object);
 
 // the preview: carry dots, the two dispersion end markers, landing ring
-const carryDots = createDots(120, { size: 0.42, opacity: 0.95 }),
+const carryDots = createDots(120, { size: CONFIG.preview.dotSize, opacity: 0.95 }),
   spreadDots = createDots(2, { color: `#ffd6be`, size: 0.5, opacity: 0.9 }),
   ring = createLandingRing();
 for (const o of [carryDots.object, spreadDots.object, ring.mesh]) scene.add(o);
@@ -256,6 +257,12 @@ function press(): void {
   if (result) swing(result);
 }
 
+/** V or the view button: on the green, top-down (with the slope arrows) or behind the ball. */
+function toggleView(): void {
+  if (game.state !== `address` || !putting()) return;
+  rig.topDown = !rig.topDown;
+}
+
 function release(): void {
   game.holding = false;
   if (game.state === `address`) {
@@ -309,7 +316,8 @@ function updatePreview(time: number): void {
     lie: game.lie,
     yaw: game.yaw,
     meterState: meter.state,
-    power: meter.state === `idle` ? 1 : meter.power,
+    // idle: a full swing previews full power; a putt the strength that reaches the hole on flat
+    power: meter.state === `idle` ? (game.putt ? game.putt.pin : 1) : meter.power,
     time,
   });
 }
@@ -324,6 +332,8 @@ function drawPreview(time: number): void {
       drawnPreview = previewCtl.version;
       // a putt's line runs to rest and fades toward its end
       carryDots.set(pv.path, undefined, putting() ? CONFIG.preview.puttFadeTo : 1);
+      // a putt's dots are smaller: they are close to the camera and 0.6 m apart
+      carryDots.material.uniforms.uSize.value = putting() ? CONFIG.preview.puttDotSize : CONFIG.preview.dotSize;
       spreadDots.set(pv.spread);
       if (pv.land) {
         const s = Math.max(1.2, Math.hypot(pv.land.x - ballPos().x, pv.land.z - ballPos().z) / 45);
@@ -423,6 +433,7 @@ const input = bindInput(canvas, hud, {
   aimBy: r => {
     game.yaw += r;
   },
+  toggleView,
   toggleMute: () => {
     sound.start();
     sound.setMuted(!sound.muted);
@@ -536,6 +547,10 @@ function frame(): void {
     // the sprite's quad is the ball (inner 40%) and its halo, so the halo scales with it
     ballSprite.scale.setScalar(shown / 0.4);
     drawPreview(time);
+    // the view button and the slope arrows: on the green, at address
+    const puttView = game.state === `address` && putting();
+    slopeMesh.visible = puttView && rig.topDown;
+    hud.setView(puttView, rig.topDown);
     const aiming = game.state === `address`,
       pv = previewCtl.view;
     minimap.draw({
@@ -626,6 +641,8 @@ function loadSteps(): LoadStep[] {
       scene.add(grass.group);
       flag = createFlag(course);
       scene.add(flag.group);
+      slopeMesh = createSlopeArrows(course);
+      scene.add(slopeMesh);
       progress(0.85);
       return `yield`;
     },

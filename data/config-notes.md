@@ -130,6 +130,9 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 
 ## putting
 - `putting.rangeMin`: with a scaled putt meter, 100 % never rolls less than this (3 m), so a tap-in still has a usable meter.
+- `putting.arrowSpacing`: the top-down view's slope arrows are on a grid this many metres apart over the green.
+- `putting.arrowMinSlope`: no arrow where the green is flatter than this (rise over run).
+- `putting.arrowMinLength`, `putting.arrowLengthPerSlope`, `putting.arrowMaxLength`: an arrow's length in metres is min(max, min length + slope x per-slope); a 1 % slope gives 0.75 m. Arrows point downhill and warm from white to orange toward a 4 % slope.
 - `putting.rangeFactor`: with a scaled putt meter, 100 % rolls this many times the distance to the hole (1.5) on flat green, so the hole sits at two thirds of the meter (the pin mark) with room for uphill putts.
 
 ## meter
@@ -177,6 +180,8 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `preview.minPower`: lowest power previewed.
 - `preview.dotSpacing`: metres between preview dots (7; was 3, cut for clutter).
 - `preview.puttDotSpacing`: metres between putt preview dots (0.6; was 0.25).
+- `preview.dotSize`: the size of a preview dot (0.42, world-ish units, clamped to 3-28 px on screen).
+- `preview.puttDotSize`: a putt's preview dots are smaller (0.16): they are near the camera and 0.6 m apart.
 - `preview.puttFadeTo`: the putt preview draws the whole roll to rest (or into the cup), so the break reads all the way to the hole; its dots fade from full to this opacity at the end. (The original showed only 40 % of the roll, at least 1.5 m.)
 - `preview.spreadRefresh`: seconds the aim must stay still before the two dispersion markers (where a missed tap lands, hooked and sliced) are simulated again (until then the last ones are turned round the ball to the new aim). The full-power ghost dots and the dispersion arc's dots are gone.
 - `preview.powerStep`: the preview simulates power in steps of this (1%), so a power already seen (the meter rises and falls) is never simulated again.
@@ -191,7 +196,11 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `camera.flyoverStartUp`, `camera.flyoverEndUp`, `camera.flyoverBack`: flyover heights and offset.
 - `camera.damping`: general follow damping.
 - `camera.addressBack`, `camera.addressUp`, `camera.addressLookAhead`, `camera.addressLookUp`: address view.
-- `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view.
+- `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view, lower and closer than the original (2.1 m back, 0.8 m up, looking 5 m ahead; was 2.8, 1.3, 4).
+- `camera.puttSide`: the putting view sits this many metres to the right of the aim line, away from the golfer (who stands on the left), so the golfer does not hide the line.
+- `camera.topDownMargin`: the top-down putting view (V or the view button) frames the ball and the hole with this many metres to spare round them.
+- `camera.topDownMinHeight`: the top-down view is never lower than this (m), so a short putt still shows the green round it.
+- `camera.topDownBack`: the top-down camera sits this share of its height behind the midpoint, so the view tilts slightly along the putt rather than straight down.
 - `camera.chaseBack`, `camera.chaseBackPerSpeed`, `camera.chaseBackExtraMax`, `camera.chaseUp`, `camera.chaseDamping`, `camera.chaseMinSpeed`: ball chase view.
 - `camera.groundClearance`: least height above the terrain.
 - `camera.riseMax`, `camera.risePerSpeed`: the chase camera rises above `chaseUp` by `risePerSpeed` metres per m/s of the ball's ground speed, up to `riseMax`, so long shots are seen from higher and the landing area stays in view.
