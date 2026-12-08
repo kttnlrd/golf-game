@@ -14,7 +14,9 @@ Every value was lifted unchanged from the original minified build (`prototypes/g
 ## difficulty
 Chosen on the title card, kept in localStorage. Real is the original build's rules (the golden tests check it); Casual is the forgiving game.
 - `difficulty.default`: the difficulty before the player picks one (`casual`).
-- `difficulty.storageKey`: the localStorage key the choice is kept under.
+- `difficulty.firstVisit`: the difficulty the title opens on for a first visit, nothing kept (`arcade`, so new players see the run first; an automated browser, `navigator.webdriver`, keeps `default` unless the page has `?firstrun=1`).
+- `difficulty.storageKey`: the localStorage key the choice is kept under (the last choice is kept and the title opens on it next time).
+- `difficulty.tipKey`: the localStorage key that records the Arcade first-run tip was seen (`src/ui/firstTip.ts`), so it shows once.
 - `difficulty.casual.cupRadius`: the casual cup's radius (0.16 m, about 3x the real 0.054 m); physics and the drawn cup both use it.
 - `difficulty.casual.captureSpeed`: the highest speed (m/s) at which a ball over the middle of the casual cup drops (2.4; it falls off to 0 at the rim as sqrt(1 - (offset/radius)^2)). A firm putt still drops (a ball at 2.4 m/s would have rolled about 5 m past); a ram lips out. Not scaled by the radius (the real rule would give 4.8 m/s, so nothing would ever lip out).
 - `difficulty.casual.scaledPutt`: true: the putt meter's 100 % is fitted to the putt (see `putting`), not the fixed 20 m.
@@ -99,6 +101,13 @@ Each of `green`, `fairway`, `tee`, `rough`, `bunker` has:
 - `trees.gridCell`: tree lookup grid cell size (m).
 - `trees.gridMargin`: cells searched round the ball.
 
+## rocks
+A hole's rocks (`hole.rocks` and the style's scatter, listed by `buildCourse`) are hard spheres the ball ricochets off (`hitRock` in `src/game/ball.ts`; the sound is the stone clack).
+- `rocks.restitution`: the share of the speed into the rock kept on the rebound.
+- `rocks.tangentKeep`, `rocks.spinKeep`: the share of the speed along the rock's face and of the spin kept.
+- `rocks.minEscape`: the least rebound speed (m/s) off the face, so a ball rolling into a rock cannot stick to it.
+- `rocks.hopSpeed`, `rocks.hopLift`: a rolling ball hitting a rock faster than `hopSpeed` hops up off it at `hopLift` m/s (back into the bounce phase).
+
 ## clubs
 One entry per club, in bag order:
 - `id`, `name`: club id and label.
@@ -171,6 +180,8 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 ## aim
 - `aim.pinReach`: the first aim is at the pin when it is within the club's carry times this; beyond, at the point on the hole's centre line one carry away (a dogleg's fairway, not across the corner).
 - `aim.step`: metres between the points tried along the centre line.
+- `aim.elevationFactor`: the "plays as" distance: the distance plus the rise (or less the fall) to the target times this. The club is chosen and the HUD's "plays N m · uphill/downhill" shown from it (`src/game/aim.ts`).
+- `aim.corridorShare`, `aim.clearStep`, `aim.greenClear`: a line to an aim point is clear when every point on it (one every `clearStep` m) is within `corridorShare` of the fairway's half width of the centre line, the green's surroundings (its radius plus `greenClear` m) excepted. The pin is aimed at when it is in reach and clear; else the farthest clear point within the carry (a dogleg's corner).
 
 ## drop
 After water (scope 3.2), the ball is dropped near where it last crossed into the hazard (`src/game/rules.ts`).
@@ -273,6 +284,7 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `camera.replayBack`: the replay camera also sits back behind the ball by this fraction of its side distance, so the shot runs away from it at an angle rather than straight across.
 - `camera.replayUp`, `camera.replayUpMin`: its height above the ball, as a fraction of the side distance, never below the min (m).
 - `camera.replayDamping`: how quickly it follows the ball (higher is tighter).
+- `camera.tiltReach`, `camera.tiltDeadband`, `camera.tiltMax`, `camera.tiltShare`: at address the view tips toward the ground the shot goes to: the rise or fall per metre to `tiltReach` m ahead (or the pin if nearer), less `tiltDeadband`, at most `tiltMax`, times `tiltShare`. A tee high above the green looks down on it; level holes are unchanged.
 - `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`: title screen orbit round the middle of the first hole's tee and pin.
 
 ## render
@@ -363,6 +375,10 @@ The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter
 - `validate.carryFractions`: the playability search's shots: each club's carry times each of these.
 - `validate.searchFanDeg`, `validate.searchDirections`: the search's directions: this many, fanned this many degrees either side of the line to the pin.
 - `validate.searchCell`, `validate.searchBeam`: the search merges landing spots within one cell (metres) and keeps this many nearest the pin after each shot.
+- `validate.rockTeeClear`: the `rocks` rule: no rock within this many metres of the tee box (and none on the green, in the pond or a bunker, or within its radius plus `treeCentreClear` of the play line).
+- `validate.teeSlopeMax`, `validate.greenSlopeMax`, `validate.fairwaySlopeMax`: the `slopes` rule: the tee box's tilt (4 %), the putting surface's steepest (3.5 %), and the fairway's centre line measured over 6 m (38 %; a pond's bank, a bunker's dip and the green's apron skipped).
+- `validate.corridorClear`: the `corridor` rule: no trunk, 0.6 of a canopy or rock within this many metres of the fairway's centre line.
+- `validate.elevationCarry`: the playability search plays uphill longer and downhill shorter: a shot's carry less the rise to where it lands times this.
 - `validate.entityPinClear`: no placed entity (Arcade's hazards, pickups, enemy spawns) within this many metres of the pin (the contract's 3 m).
 - `audio.level.recorded`, `audio.level.synth`: each sound's gain on top of its role volume, per version (recorded, synthesised), set from a measurement so the two versions of a sound sit within 3 dB, the strike loudest, the footsteps under the impacts and the ambience well under both. Measure again after changing a sound: `node tests/audio/measure.mjs` (each sound rendered offline through the mixer, five takes; peak and the loudest 400 ms, K-weighted, in LUFS). Levelled (December 2026), at full volume: strike -26 LUFS (peak -3 dBFS); landings, trees, cup, lip-out, splash, putt -31 to -34; footsteps -41 to -42; wind at full -47, a bird -47; a settings click -41. Before: tests/audio/levels-before.md; after: tests/audio/levels-after.md.
 - `audio.uiClick`: the settings panels' click.
@@ -393,7 +409,12 @@ Arcade's hole generator (`src/game/arcade/generator.ts`, described in `docs/gene
 - `arcade.generator.length`: the hole's length in metres by par, kept inside `validate.par3MaxM`/`par4MaxM` so the par always fits.
 - `arcade.generator.parWeights`: the par of a hole asked for without one (`generateHole` with no par).
 - `arcade.generator.coursePars`: a run's mixes of par 3s, 4s and 5s (each 9 holes, par 35 to 37); a run takes one and shuffles it so no act has three of one par and no boss hole is a par 3.
-- `arcade.generator.templates`: the fairway's shape by par, by weight: straight, dogleg left or right, S-bend.
+- `arcade.generator.templates`: the fairway's shape by par, by weight: straight, dogleg left or right, hockey stick left or right (par 4), S-bend and double dogleg (par 5).
+- `arcade.generator.hockeyAngle`, `hockeyFromPin`: a hockey stick's late turn (radians) and how far short of the pin it turns (m).
+- `arcade.generator.doubleAngle`, `doubleSecondFromPin`: a double dogleg's two turns (radians; the first at `doglegCorner`, the second this far short of the pin, the other way).
+- `arcade.generator.pineScale`: the scale of the tall pines in a corner's clump (by the act's `cornerPines`).
+- `arcade.generator.bigTreeScale`: a specimen tree's scale (2-3 times a normal tree; collision scales with it).
+- `arcade.generator.rockSize`, `outcropSize`: a boulder's radius and an outcrop's (m).
 - `arcade.generator.doglegAngle`, `doglegCorner`: a dogleg's turn (radians) and where it turns (metres from the tee, the drive's landing).
 - `arcade.generator.sbendAmp`: an S-bend's swing of heading (radians); about 25 m either side of the tee line on a par 5.
 - `arcade.generator.straightDrift`: a straight hole's starting angle and drift over its length (radians).
@@ -404,9 +425,9 @@ Arcade's hole generator (`src/game/arcade/generator.ts`, described in `docs/gene
 - `arcade.generator.pondAlong`, `pondAcross`: a side pond's radii along and across the hole.
 - `arcade.generator.bossExtraHazards`: hazards a boss hole adds over its act's.
 - `arcade.generator.maxTrees`: the most scattered trees on a hole (a big S-bend's area would otherwise grow 450).
-- `arcade.generator.acts[]`: per act (Meadow, Links, Badlands): `style`; `halfWidth` and `greenRadius` (metres); bunkers round the green, in the landing zone and small pot bunkers; the chance of a side pond (`waterChance`), a par 5's crossing pond (`crossingChance`) and a par 3's (`par3CrossingChance`); `treeDensity` (scattered trees per 1000 m² of the woods' area; hole 1 has about 2.5); trees in a dogleg's corner clump and side clumps; `modifierChance` and the silly greens by weight (a boss hole always has one); hazard counts by type; `roadChance` (a car road across: on a par 5 in place of the crossing pond, half as often mid-hole); pickups and their kinds; enemy spawns and kinds; `bossEnemy` (the Badlands boss is the groundskeeper).
-- `arcade.generator.entity`: the placed entities' parameters, in the hazard runtime's own names and units (`docs/hazards.md`): a barrel's `blastRadius` (m), a trampoline's `restitution`, a sprinkler's `radius` (m), `strength` (m/s² push) and `period` (s), a gust's `radius` (m), `strength` (m/s) and `period` (s), a car road's `speed` (m/s) and `cars`; `specialBalls`: the items a `ball` pickup may hold.
-- `arcade.generator.styles`: the acts' looks (`meadow` is the hand-made look and changes nothing): `windKmh` (the hole's wind is drawn between these, in place of 0 to `wind.maxKmh`); `terrain` (values over `terrain.*`: the Links' dunes, the Badlands' broken ground); `trees` (the species mix: pine, round, dead); `rocks` (code-built rocks scattered off the play corridor); `ground` (the ground shader's and grass blades' colours, RGB 0 to 1); `sky` (fog colour and distances, the sky's turbidity and rayleigh, the hemisphere light's ground colour); `foliage` (tree leaf colours).
+- `arcade.generator.acts[]`: per act (Meadow, Links, Badlands): `style`; `halfWidth` and `greenRadius` (metres); bunkers round the green, in the landing zone and small pot bunkers; the chance of a side pond (`waterChance`), a par 5's crossing pond (`crossingChance`) and a par 3's (`par3CrossingChance`); `treeDensity` (scattered trees per 1000 m² of the woods' area; hole 1 has about 2.5); trees in a dogleg's corner clump and side clumps; `modifierChance` and the silly greens by weight (a boss hole always has one); hazard counts by type; `roadChance` (a car road across: on a par 5 in place of the crossing pond, half as often mid-hole); pickups and their kinds; enemy spawns and kinds; `bossEnemy` (the Badlands boss is the groundskeeper). The first look: `openers` (the bird by the landing zone on the act's holes in turn: a plover on the run's hole 1, geese on hole 2) else drawn from `landingKinds`. The shapes: `doglegScale` (the turns' angles times this), `cornerPines` (the chance a corner's clump is tall pines), `bigTrees` and `bigPine` (specimen trees and the chance each is a pine), `rocks` and `outcropChance` (boulders and the chance each is an outcrop), and `elevation`: `modes` (downhill, uphill or level by weight; the run's first hole is always downhill), `drop` and `maxGrade` (the height between tee and green, at most this share of the length), `teeMoundChance`/`teeMound` (a raised tee, m), `plateauChance`/`plateau` (a plateau green, m; more often uphill), `ridgeChance`/`ridge` (a ridge across the fairway), `sideHills`/`sideHill` (hills beside it, m), `valleyChance`/`valley` (a hollow where the drive lands, m). Every mound's bank is capped by grade in the code.
+- `arcade.generator.entity`: the placed entities' parameters, in the hazard runtime's own names and units (`docs/hazards.md`): a barrel's `blastRadius` (m), a trampoline's `restitution`, a sprinkler's `radius` (m), `strength` (m/s² push) and `period` (s), a gust's `radius` (m), `strength` (m/s) and `period` (s), a car road's `speed` (m/s) and `cars`; `landing`: where a par 4's or 5's tee shot lands (m from the tee) for the first look; `specialBalls`: the items a `ball` pickup may hold.
+- `arcade.generator.styles`: the acts' looks (`meadow` is the hand-made look and changes nothing): `windKmh` (the hole's wind is drawn between these, in place of 0 to `wind.maxKmh`); `terrain` (values over `terrain.*`: the Links' dunes, the Badlands' broken ground); `trees` (the species mix: pine, round, dead); `rocks` (the style's scatter of small rocks off the play corridor: physics, like a hole's own `rocks`); `ground` (the ground shader's and grass blades' colours, RGB 0 to 1); `sky` (fog colour and distances, the sky's turbidity and rayleigh, the hemisphere light's ground colour); `foliage` (tree leaf colours).
 
 ## robust
 - `robust.saveKey`: the localStorage key of the save data (`src/game/save.ts`).
@@ -417,7 +438,7 @@ Arcade's hole generator (`src/game/arcade/generator.ts`, described in `docs/gene
 ## arcade.run
 The Arcade run (`src/game/arcade/run.ts`, `offers.ts`; design/roguelite-scope.md section 3). The run branch owns this section.
 - `arcade.run.holes`, `acts`, `holesPerAct`, `actNames`: 9 holes in 3 acts of 3 (Meadow, Links, Badlands); the pro shop opens after the draft of each act's last hole.
-- `arcade.run.bank`: strokes in the bank at the start (7; 15 before the R6 balance pass, `production/qa/evidence/balance-1/balance.md`). Each hole takes its strokes over par from the bank and gives back 1 for each stroke under par; at 0 the run is over.
+- `arcade.run.bank`: strokes in the bank at the start (8: 7 after the R6 balance pass, `production/qa/evidence/balance-1/balance.md`, and 8 since the hillier, dog-legged courses of course/variety played about 2 strokes harder a run, `production/qa/evidence/course-variety/results.md`; 15 before R6). Each hole takes its strokes over par from the bank and gives back 1 for each stroke under par; at 0 the run is over.
 - `arcade.run.bagSize`: the most clubs the bag holds (5); a club is not offered or sold to a full bag.
 - `arcade.run.coins`: coins for a hole: `par` 1, `birdie` 3, `eagle` 8, `albatross` 12, `holeInOne` 15 (instead of the others), `chipIn` +2 (holed from off the green with a full club).
 - `arcade.run.style`: style points (part of the score): `chipIn` 3, `holeInOne` 10, `longPutt` 2 for a putt holed from `longPuttMetres` (6) or more, `cleanHole` 1 for par or better with no missed tap.

@@ -3,7 +3,8 @@
 // line about one club's carry away, so the first aim follows the fairway instead of pointing
 // across the corner. No browser in here.
 import { CONFIG } from '../config';
-import type { Hole, XZ } from './types';
+import { polylineDist } from './math';
+import type { HeightFn, Hole, XZ } from './types';
 
 /** The hole's centre line: the tee, the fairway's points, the pin. */
 export function holeLine(hole: Hole): XZ[] {
@@ -61,19 +62,63 @@ export function distanceAlong(path: XZ[], x: number, z: number): number {
 }
 
 /**
- * The default aim from `from` for a club that carries `carry` metres: the pin when it is
- * within reach (carry x aim.pinReach), else the first point further along the centre line
- * that lies `carry` metres from the ball.
+ * How far a shot "plays": the distance on the ground plus the rise to where it is going
+ * (aim.elevationFactor metres a metre): uphill plays longer, downhill shorter.
  */
-export function aimPoint(hole: Hole, from: XZ, carry: number): XZ {
-  const pin = hole.pin;
-  if (carry <= 0 || Math.hypot(pin.x - from.x, pin.z - from.z) <= carry * CONFIG.aim.pinReach) return pin;
-  const line = holeLine(hole),
-    total = pathLength(line),
-    step = CONFIG.aim.step;
-  for (let d = distanceAlong(line, from.x, from.z); d <= total; d += step) {
-    const p = pointAlong(line, d);
-    if (Math.hypot(p.x - from.x, p.z - from.z) >= carry) return p;
+export function playsAs(distance: number, rise: number): number {
+  return Math.max(0, distance + rise * CONFIG.aim.elevationFactor);
+}
+
+/** The plays-as distance from one point to another on a height function. */
+export function playsAsBetween(heightAt: HeightFn | undefined, from: XZ, to: XZ): number {
+  const d = Math.hypot(to.x - from.x, to.z - from.z);
+  return heightAt ? playsAs(d, heightAt(to.x, to.z) - heightAt(from.x, from.z)) : d;
+}
+
+/**
+ * Whether the straight line from `a` to `b` stays over the hole's corridor: every point on it
+ * within aim.corridorShare of the fairway's half width of the centre line (or no further off
+ * than `a` itself is), the green's surroundings excepted. A line across a dogleg's corner
+ * (through its trees) is not clear.
+ */
+export function lineClear(hole: Hole, a: XZ, b: XZ, line: XZ[] = holeLine(hole)): boolean {
+  const len = Math.hypot(b.x - a.x, b.z - a.z),
+    n = Math.max(1, Math.ceil(len / CONFIG.aim.clearStep)),
+    allow = Math.max(hole.fairway.halfWidth * CONFIG.aim.corridorShare, polylineDist(line, a.x, a.z) + 2),
+    g = hole.green,
+    near = Math.max(g.rx, g.rz) + CONFIG.aim.greenClear;
+  for (let k = 1; k < n; k++) {
+    const x = a.x + ((b.x - a.x) * k) / n,
+      z = a.z + ((b.z - a.z) * k) / n;
+    if (Math.hypot(x - g.x, z - g.z) < near) continue;
+    if (polylineDist(line, x, z) > allow) return false;
   }
-  return pin;
+  return true;
+}
+
+/**
+ * The default aim from `from` for a club that carries `carry` metres: the pin when it is
+ * within reach (its plays-as distance within carry x aim.pinReach, with `heightAt`) and the
+ * line to it keeps over the corridor; else the first point further along the centre line that
+ * lies `carry` metres from the ball, or, round a dogleg, the furthest point before it that the
+ * ball can be sent to straight without crossing the corner (the corner itself).
+ */
+export function aimPoint(hole: Hole, from: XZ, carry: number, heightAt?: HeightFn): XZ {
+  const pin = hole.pin,
+    line = holeLine(hole);
+  if (carry <= 0) return pin;
+  if (playsAsBetween(heightAt, from, pin) <= carry * CONFIG.aim.pinReach && lineClear(hole, from, pin, line)) return pin;
+  const total = pathLength(line),
+    step = CONFIG.aim.step;
+  let best: XZ | null = null;
+  for (let d = distanceAlong(line, from.x, from.z) + step; d <= total; d += step) {
+    const p = pointAlong(line, d);
+    if (!lineClear(hole, from, p, line)) {
+      if (best) return best;
+      continue;
+    }
+    best = p;
+    if (playsAsBetween(heightAt, from, p) >= carry) return p;
+  }
+  return best ?? pin;
 }

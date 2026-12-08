@@ -3,7 +3,9 @@
   "cup": { "radius": 0.054, "captureSpeed": 1.63 },
   "difficulty": {
     "default": "casual",
+    "firstVisit": "arcade",
     "storageKey": "golf.difficulty",
+    "tipKey": "golf.arcadeTip",
     "casual": { "cupRadius": 0.16, "captureSpeed": 2.4, "scaledPutt": true, "puttPowerRate": 0.45, "puttAccuracy": false, "gimme": true,
       "lies": { "rough": { "speed": 0.92, "spin": 0.7 } },
       "surfaces": { "fairway": { "rollDecel": 1 } }
@@ -75,6 +77,7 @@
     "gridCell": 10,
     "gridMargin": 1
   },
+  "rocks": { "restitution": 0.62, "tangentKeep": 0.8, "spinKeep": 0.4, "minEscape": 0.8, "hopSpeed": 6, "hopLift": 1.5 },
   "clubs": [
     { "id": "driver", "name": "Driver", "carry": 210, "ballSpeed": 64.68, "launchDeg": 12.4, "backspinRpm": 2500, "tour": [167, 10.9, 2686] },
     { "id": "3w", "name": "3 Wood", "carry": 190, "ballSpeed": 59.14, "launchDeg": 10.7, "backspinRpm": 3340, "tour": [158, 9.2, 3655] },
@@ -144,10 +147,7 @@
     "walkMinDistance": 0.6,
     "walkMaxCadence": 10
   },
-  "aim": {
-    "pinReach": 1.15,
-    "step": 2
-  },
+  "aim": { "pinReach": 1.15, "step": 2, "elevationFactor": 1, "corridorShare": 0.9, "clearStep": 4, "greenClear": 6 },
   "drop": {
     "minRadius": 1,
     "maxRadius": 25,
@@ -254,7 +254,7 @@
     "addressBack": 4.2,
     "addressUp": 1.9,
     "addressLookAhead": 30,
-    "addressLookUp": 1.5,
+    "addressLookUp": 1.5, "tiltReach": 150, "tiltDeadband": 0.02, "tiltMax": 0.3, "tiltShare": 1.2,
     "puttBack": 2.1,
     "puttUp": 0.8,
     "puttLookAhead": 5,
@@ -454,7 +454,7 @@
     "greenWaterMax": 0.12,
     "minPuttingShare": 0.6,
     "bunkerWaterMax": 0,
-    "treeCentreClear": 3,
+    "treeCentreClear": 3, "rockTeeClear": 4, "teeSlopeMax": 0.04, "greenSlopeMax": 0.035, "fairwaySlopeMax": 0.38, "corridorClear": 5, "elevationCarry": 1,
     "carryFractions": [1, 0.8, 0.6, 0.4],
     "searchFanDeg": 70,
     "searchDirections": 29,
@@ -517,10 +517,18 @@
       "coursePars": [[2, 5, 2], [3, 4, 2], [2, 4, 3]],
       "templates": {
         "3": { "straight": 1 },
-        "4": { "straight": 0.3, "doglegL": 0.35, "doglegR": 0.35 },
-        "5": { "straight": 0.2, "doglegL": 0.2, "doglegR": 0.2, "sbend": 0.4 }
+        "4": { "straight": 0.2, "doglegL": 0.2, "doglegR": 0.2, "hockeyL": 0.2, "hockeyR": 0.2 },
+        "5": { "straight": 0.1, "doglegL": 0.15, "doglegR": 0.15, "sbend": 0.25, "double": 0.35 }
       },
-      "doglegAngle": [0.35, 0.65],
+      "doglegAngle": [0.45, 0.75],
+      "hockeyAngle": [1.05, 1.48],
+      "hockeyFromPin": [85, 120],
+      "doubleAngle": [0.5, 0.75],
+      "doubleSecondFromPin": [130, 175],
+      "pineScale": [1.4, 1.75],
+      "bigTreeScale": [2.2, 2.9],
+      "rockSize": [1.2, 2.4],
+      "outcropSize": [3, 4.5],
       "doglegCorner": [205, 240],
       "sbendAmp": [0.22, 0.4],
       "straightDrift": [-0.07, 0.07],
@@ -545,6 +553,13 @@
       "acts": [
         {
           "style": "meadow",
+          "doglegScale": 1,
+          "cornerPines": 0.4,
+          "elevation": { "modes": { "down": 0.4, "up": 0.35, "level": 0.25 }, "drop": [6, 13], "maxGrade": 0.09, "teeMoundChance": 0.3, "teeMound": [1.5, 2.5], "plateauChance": 0.3, "plateau": [2, 3], "ridgeChance": 0.35, "ridge": [1.5, 2.5], "sideHills": [1, 2], "sideHill": [3, 6], "valleyChance": 0.25, "valley": [2, 4] },
+          "bigTrees": [1, 2],
+          "bigPine": 0.3,
+          "rocks": [1, 3],
+          "outcropChance": 0,
           "halfWidth": [16, 19],
           "greenRadius": [12.5, 15],
           "greensideBunkers": [1, 2],
@@ -558,16 +573,25 @@
           "sideClumps": [1, 3],
           "modifierChance": 0.3,
           "modifiers": { "waves": 1, "molehills": 1 },
-          "hazards": { "barrel": [0, 0], "trampoline": [0, 1], "sprinkler": [0, 1], "gust_zone": [0, 0] },
+          "hazards": { "barrel": [0, 0], "trampoline": [1, 1], "sprinkler": [0, 1], "gust_zone": [0, 0] },
           "roadChance": 0,
           "pickups": [2, 4],
           "pickupKinds": { "coins": 6, "lost_ball": 2, "ball": 1, "repair": 1 },
           "enemies": [0, 1],
           "enemyKinds": { "plover": 2, "gopher": 1 },
+          "openers": ["plover", "goose"],
+          "landingKinds": { "plover": 1, "goose": 1 },
           "bossEnemy": "goose"
         },
         {
           "style": "links",
+          "doglegScale": 1.15,
+          "cornerPines": 0.6,
+          "elevation": { "modes": { "down": 0.35, "up": 0.35, "level": 0.3 }, "drop": [5, 11], "maxGrade": 0.08, "teeMoundChance": 0.4, "teeMound": [1.5, 3], "plateauChance": 0.35, "plateau": [2, 3.2], "ridgeChance": 0.5, "ridge": [2, 3], "sideHills": [1, 3], "sideHill": [3, 7], "valleyChance": 0.3, "valley": [2, 4] },
+          "bigTrees": [0, 1],
+          "bigPine": 0.8,
+          "rocks": [2, 4],
+          "outcropChance": 0.15,
           "halfWidth": [14.5, 17],
           "greenRadius": [11.5, 14],
           "greensideBunkers": [2, 3],
@@ -585,12 +609,21 @@
           "roadChance": 0,
           "pickups": [3, 5],
           "pickupKinds": { "coins": 5, "lost_ball": 2, "ball": 2, "repair": 1, "club_part": 1 },
-          "enemies": [1, 1],
+          "enemies": [0, 1],
           "enemyKinds": { "plover": 2, "goose": 2 },
+          "openers": [],
+          "landingKinds": { "plover": 1, "goose": 2 },
           "bossEnemy": "goose"
         },
         {
           "style": "badlands",
+          "doglegScale": 1.3,
+          "cornerPines": 0.3,
+          "elevation": { "modes": { "down": 0.4, "up": 0.4, "level": 0.2 }, "drop": [8, 18], "maxGrade": 0.11, "teeMoundChance": 0.5, "teeMound": [2, 3.5], "plateauChance": 0.5, "plateau": [2.5, 3.5], "ridgeChance": 0.55, "ridge": [2, 3], "sideHills": [2, 3], "sideHill": [5, 9], "valleyChance": 0.35, "valley": [3, 5] },
+          "bigTrees": [1, 2],
+          "bigPine": 0.2,
+          "rocks": [3, 6],
+          "outcropChance": 0.35,
           "halfWidth": [13.5, 16],
           "greenRadius": [11.5, 13.5],
           "greensideBunkers": [1, 3],
@@ -608,8 +641,10 @@
           "roadChance": 0.6,
           "pickups": [4, 6],
           "pickupKinds": { "coins": 4, "lost_ball": 1, "ball": 2, "repair": 2, "club_part": 2 },
-          "enemies": [1, 2],
+          "enemies": [0, 2],
           "enemyKinds": { "gopher": 2, "goose": 1, "plover": 1 },
+          "openers": [],
+          "landingKinds": { "goose": 1, "plover": 1 },
           "bossEnemy": "groundskeeper"
         }
       ],
@@ -619,6 +654,7 @@
         "sprinkler": { "radius": [5, 8], "strength": [5, 8], "period": [4, 7] },
         "gust_zone": { "radius": [15, 28], "strength": [4, 9], "period": [5, 10] },
         "car_road": { "speed": [6, 11], "cars": [1, 3] },
+        "landing": [170, 230],
         "specialBalls": ["ball-sticky", "ball-bouncy", "ball-heavy", "ball-homing", "ball-boom", "ball-ghost", "ball-split"]
       },
       "styles": {
@@ -652,7 +688,7 @@
   },
   "arcade.run": {
     "holes": 9, "acts": 3, "holesPerAct": 3, "actNames": ["Meadow", "Links", "Badlands"],
-    "bank": 7, "bagSize": 5,
+    "bank": 8, "bagSize": 5,
     "coins": { "par": 1, "birdie": 3, "eagle": 8, "albatross": 12, "holeInOne": 15, "chipIn": 2 },
     "style": { "chipIn": 3, "holeInOne": 10, "longPutt": 2, "longPuttMetres": 6, "cleanHole": 1 },
     "draft": { "offers": 3, "rerollCost": 2, "rerollStep": 1, "bankStrokes": 1, "kindWeights": { "upgrade": 45, "club": 14, "ball": 16, "repair": 15, "bank": 10 } },

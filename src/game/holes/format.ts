@@ -4,7 +4,7 @@
 import type { Hole } from '../types';
 
 /** The order fields are written in (anything else follows in its own order). */
-const ORDER = ['number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'forest', 'style', 'greenModifier', 'params', 'entities'];
+const ORDER = ['number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'elevation', 'rocks', 'forest', 'style', 'greenModifier', 'params', 'entities'];
 
 /** Rounds to four places (a tenth of a millimetre; slopes such as 0.0175 keep their digits):
  * dragged points in the editor carry long fractions. */

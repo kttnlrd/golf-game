@@ -15,6 +15,8 @@ import type { FlowState } from '../game/flow';
 import { withMeta, withRun, type SaveStore } from '../game/save';
 import type { Session } from '../game/session';
 import { createArcadeUi } from '../ui/arcade';
+import { createFirstTip } from '../ui/firstTip';
+import { automated } from './controls';
 import type { Hud } from '../ui/hud';
 
 export interface ArcadeHost {
@@ -194,6 +196,8 @@ export function createArcadeHost(session: Session, hud: Hud, opts: ArcadeHostOpt
   };
   document.getElementById(`difficulty`)?.addEventListener(`click`, showFacts);
 
+  // the first-run tip (once ever, the first time a new player can act on an Arcade hole)
+  const tip = createFirstTip(automated());
   let lastWear = ``;
   return {
     setStore(s) {
@@ -213,6 +217,8 @@ export function createArcadeHost(session: Session, hud: Hud, opts: ArcadeHostOpt
       return inPlace && session.restartRunHole(fromTee) ? `done` : `reload`;
     },
     update() {
+      const rm = session.roam;
+      tip.update({ difficulty: session.difficulty, inRun: !!session.run, state: session.state, walking: !!rm && Math.hypot(rm.vx, rm.vz) > 0.5 });
       const r = session.run,
         c = r ? r.bag[session.slot] : undefined,
         key = c ? `${c.itemId}:${c.durability}` : ``;

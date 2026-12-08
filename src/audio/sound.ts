@@ -292,6 +292,14 @@ export function createSound(opts: SoundOptions = {}): Sound {
     },
     tree(part, speed) {
       const k = bySpeed(speed, A.treeFullSpeed);
+      if (part === `rock`) {
+        // a hard, bright clack off stone
+        const v = A.tree * SYN.tree * (0.5 + k);
+        tone(`triangle`, 1150 + rnd() * 200, v, 0.05);
+        tone(`square`, 2300 + rnd() * 300, v * 0.25, 0.03);
+        burst(`bandpass`, 4200, 1.4, v * 0.6, 0.06, 0, 2500);
+        return;
+      }
       if (sample(k > A.treeMediumAt ? `woodMedium` : `woodLight`, A.tree * REC.wood * k * (part === `canopy` ? A.canopyKnock : 1))) {
         if (part === `canopy`) burst(`bandpass`, 3000, 1, A.tree * SYN.leaves * k, 0.2, 0.02, 1500); // the leaves
         return;

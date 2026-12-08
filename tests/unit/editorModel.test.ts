@@ -2,7 +2,7 @@
 // tools, each a new hole that leaves the old one alone, and the readout the panel shows.
 import { describe, expect, it } from 'vitest';
 import { buildCourse } from '../../src/game/course';
-import { HOLES } from '../../src/game/holes';
+import { CLASSIC_HOLES as HOLES } from '../../src/game/holes/classic';
 import { addBunker, addFairwayPoint, addTree, addWater, handles, moveHandle, pickHandle, removeAt, report } from '../../src/dev/editor/model';
 import { ellipseDist } from '../../src/game/math';
 

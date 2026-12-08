@@ -18,7 +18,7 @@ import { buildCourse } from '../course';
 import { ellipseDist, polylineDist } from '../math';
 import { mulberry32, type Rng } from '../rng';
 import { describeIssues, overlapShare, validateHole, type HoleIssue } from '../holes/validate';
-import type { Course, Ellipse, GreenModifier, Hole, HoleEntity, HoleStyle, XZ } from '../types';
+import type { Course, Ellipse, GreenModifier, Hole, HoleEntity, HoleStyle, Mound, XZ } from '../types';
 
 const G = CONFIG.arcade.generator;
 
@@ -27,8 +27,9 @@ export type Act = 0 | 1 | 2;
 /** A hole's place in its act; the third (2) is the boss hole. */
 export type HoleInAct = 0 | 1 | 2;
 export type Par = 3 | 4 | 5;
-/** The fairway's shape. */
-export type Template = 'straight' | 'doglegL' | 'doglegR' | 'sbend';
+/** The fairway's shape: straight, a dogleg (a turn at the drive), a hockey stick (a long
+ * straight then a sharp turn near the green), an S-bend, a double dogleg (one way, then back). */
+export type Template = 'straight' | 'doglegL' | 'doglegR' | 'hockeyL' | 'hockeyR' | 'sbend' | 'double';
 
 export interface GenerateInput {
   seed: number;
@@ -90,25 +91,53 @@ const fwd = (h: number): XZ => ({ x: Math.sin(h), z: -Math.cos(h) });
 const right = (h: number): XZ => ({ x: Math.cos(h), z: Math.sin(h) });
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-/** The heading along the line for a template, and where a dogleg turns (its corner and turn). */
-function headingFn(rng: Rng, template: Template, length: number): { at(s: number): number; corner?: number; turn?: number } {
+/** A turn of the line: where along it (m), by how much (radians, + right). */
+interface Turn {
+  at: number;
+  by: number;
+}
+
+/** The heading along the line for a template, and where its doglegs turn (its corners: the
+ * first is `corner`/`turn`, all of them `turns`). Dogleg angles scale with the act
+ * (`act.doglegScale`). */
+function headingFn(rng: Rng, template: Template, length: number, act: ActConfig): { at(s: number): number; corner?: number; turn?: number; turns: Turn[] } {
   const drift = G.straightDrift;
   if (template === 'straight') {
     const h0 = between(rng, drift),
       d = between(rng, drift);
-    return { at: s => h0 + (d * s) / length };
+    return { at: s => h0 + (d * s) / length, turns: [] };
   }
   if (template === 'sbend') {
     // the heading swings as a cosine: right of the tee line, back across it and home, so the
     // fairway weaves one way then the other and the pin ends near the tee's line
     const a = between(rng, G.sbendAmp) * (rng() < 0.5 ? -1 : 1);
-    return { at: s => a * Math.cos((2 * Math.PI * s) / length) };
+    return { at: s => a * Math.cos((2 * Math.PI * s) / length), turns: [] };
+  }
+  const scale = act.doglegScale,
+    h0 = between(rng, drift) * 0.4;
+  if (template === 'double') {
+    // one way at the drive, back the other way at the lay-up: a double dogleg par 5
+    const dir = rng() < 0.5 ? -1 : 1,
+      t1 = { at: Math.min(between(rng, G.doglegCorner), length * 0.45), by: between(rng, G.doubleAngle) * scale * dir },
+      t2 = { at: length - between(rng, G.doubleSecondFromPin), by: -between(rng, G.doubleAngle) * scale * dir * between(rng, [0.85, 1.25]) };
+    return {
+      at: s => h0 + t1.by * smooth((s - t1.at + 22) / 44) + t2.by * smooth((s - t2.at + 22) / 44),
+      corner: t1.at,
+      turn: t1.by,
+      turns: [t1, t2],
+    };
+  }
+  if (template === 'hockeyL' || template === 'hockeyR') {
+    // a long straight, then a sharp turn (60 to 85 degrees) near the green
+    const dir = template === 'hockeyR' ? 1 : -1,
+      turn = Math.min(G.hockeyAngle[1], between(rng, G.hockeyAngle) * Math.sqrt(scale)) * dir,
+      corner = length - between(rng, G.hockeyFromPin);
+    return { at: s => h0 + turn * smooth((s - corner + 15) / 30), corner, turn, turns: [{ at: corner, by: turn }] };
   }
   const dir = template === 'doglegR' ? 1 : -1,
-    turn = between(rng, G.doglegAngle) * dir,
-    corner = Math.min(between(rng, G.doglegCorner), length * 0.62),
-    h0 = between(rng, drift) * 0.4;
-  return { at: s => h0 + turn * smooth((s - corner + 25) / 50), corner, turn };
+    turn = between(rng, G.doglegAngle) * scale * dir,
+    corner = Math.min(between(rng, G.doglegCorner), length * 0.62);
+  return { at: s => h0 + turn * smooth((s - corner + 25) / 50), corner, turn, turns: [{ at: corner, by: turn }] };
 }
 
 /** The centre line every SAMPLE_STEP metres from the tee at (0, 0). */
@@ -163,7 +192,7 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
     template = weighted(rng, G.templates[String(par) as '3' | '4' | '5'] as Partial<Record<Template, number>>),
     length = between(rng, lengths),
     halfWidth = r2(between(rng, act.halfWidth)),
-    heading = headingFn(rng, template, length),
+    heading = headingFn(rng, template, length, act),
     line = centreLine(heading.at, length),
     end = line[line.length - 1],
     pin = { x: r2(end.x), z: r2(end.z) };
@@ -296,15 +325,24 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
   // clump inside a dogleg's corner so it cannot be cut, and clumps along the sides
   const F = CONFIG.forest,
     area = (bounds.maxX - bounds.minX + F.extraX) * (bounds.maxZ - bounds.minZ + F.extraZ),
-    clusters: { x: number; z: number; r: number; n: number }[] = [];
-  if (heading.corner !== undefined && heading.turn !== undefined) {
-    const inside = Math.sign(heading.turn),
-      a = at(line, heading.corner - 50),
-      b = at(line, heading.corner + 70),
+    clusters: { x: number; z: number; r: number; n: number; s?: number; kind?: 'pine' | 'round' }[] = [];
+  // a clump inside each corner; by the act's cornerPines chance tall pines lining it, so that
+  // cutting the corner means carrying them
+  for (const t of heading.turns) {
+    const inside = Math.sign(t.by),
+      a = at(line, t.at - 50),
+      b = at(line, Math.min(t.at + 70, length - greenR - 12)),
       r = between(rng, [11, 15]),
-      push = right(at(line, heading.corner).h),
-      lateral = inside * (halfWidth * 0.5 + r * 0.6);
-    clusters.push({ x: r2((a.x + b.x) / 2 + push.x * lateral), z: r2((a.z + b.z) / 2 + push.z * lateral), r: r2(r), n: count(rng, act.cornerTrees) });
+      push = right(at(line, t.at).h),
+      lateral = inside * (halfWidth * 0.5 + r * 0.6),
+      pines = rng() < act.cornerPines;
+    clusters.push({
+      x: r2((a.x + b.x) / 2 + push.x * lateral),
+      z: r2((a.z + b.z) / 2 + push.z * lateral),
+      r: r2(r),
+      n: count(rng, act.cornerTrees),
+      ...(pines ? { s: r2(between(rng, G.pineScale)), kind: 'pine' as const } : {}),
+    });
   }
   for (let k = 0, n = count(rng, act.sideClumps); k < n; k++) {
     const s = between(rng, [length * 0.2, Math.max(length * 0.25, length - greenR - 30)]),
@@ -313,8 +351,128 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
     clusters.push({ x: r2(p.x), z: r2(p.z), r: r2(r), n: count(rng, [6, 12]) });
   }
 
+  // ---- the shape in height (act.elevation): downhill, uphill or level from the tee to the
+  // green; a raised tee, a plateau green, a ridge across the fairway, hills beside it, a hollow
+  // where the drive lands, and a basin under the pond
+  const EV = act.elevation,
+    mounds: Mound[] = [],
+    mound = (m: Mound): void => void mounds.push({ x: r2(m.x), z: r2(m.z), rx: r2(m.rx), rz: r2(m.rz), rot: r2(m.rot ?? 0), h: r2(m.h), ...(m.flat ? { flat: r2(m.flat) } : {}) }),
+    // the run's first hole always plays downhill off a raised tee (the first look)
+    mode = input.act === 0 && input.holeInAct === 0 ? 'down' : weighted(rng, EV.modes as Record<'down' | 'up' | 'level', number>),
+    drop = Math.min(between(rng, EV.drop), length * EV.maxGrade),
+    rise = mode === 'level' ? between(rng, [-2, 2]) : mode === 'down' ? -drop : drop,
+    teeE = rise < 0 ? -rise : 0,
+    greenE = rise > 0 ? rise : 0,
+    teeH = (line[0] as Sample).h,
+    // a mound's steepest bank is about 1.5 h / ((1 - flat) r): keep it under the grade given
+    cap = (h: number, r: number, flat: number, grade: number): number => Math.sign(h) * Math.min(Math.abs(h), (grade * (1 - flat) * r) / 1.5);
+  if (mode === 'down' || rng() < EV.teeMoundChance) {
+    // a raised tee: a low, flat-topped mound round the tee box
+    const r = between(rng, [14, 17]);
+    mound({ x: 0, z: 1.5, rx: r, rz: r, rot: teeH, h: between(rng, EV.teeMound), flat: 0.42 });
+  }
+  if (rng() < (mode === 'up' ? EV.plateauChance * 1.6 : EV.plateauChance)) {
+    // a plateau green: level on top, banks round it
+    const r = greenR * between(rng, [2.5, 2.8]);
+    mound({ x: green.x, z: green.z, rx: r, rz: r * between(rng, [0.85, 1]), rot: green.rot, h: cap(between(rng, EV.plateau), r * 0.85, 0.45, 0.15), flat: 0.45 });
+  }
+  if (length > 200 && rng() < EV.ridgeChance) {
+    // a ridge across the fairway (clear of the pond and the green)
+    for (let k = 0; k < 6; k++) {
+      const s = between(rng, [length * 0.3, length - greenR - 70]),
+        c = at(line, s),
+        rz = between(rng, [12, 18]);
+      if (water && ellipseDist(water, c.x, c.z) < 3) continue;
+      mound({ x: c.x, z: c.z, rx: halfWidth * 2.2 + 12, rz, rot: c.h, h: cap(between(rng, EV.ridge), rz, 0, 0.17) });
+      break;
+    }
+  }
+  for (let k = 0, n = count(rng, EV.sideHills); k < n; k++) {
+    // hills (now and then a hollow) beside the fairway: side slopes in the rough feeding to it
+    const s = between(rng, [length * 0.15, length * 0.9]),
+      across = between(rng, [16, 26]),
+      // (its foot stops short of the centre line, so the fairway tilts but stays playable)
+      c = beside(line, s, (rng() < 0.5 ? -1 : 1) * (across + between(rng, [5, 12])));
+    mound({ x: c.x, z: c.z, rx: across, rz: between(rng, [30, 55]), rot: at(line, s).h, h: cap(between(rng, EV.sideHill) * (rng() < 0.2 ? -0.5 : 1), across, 0, 0.32) });
+  }
+  if (length > 250 && (mode === 'level' || rng() < EV.valleyChance)) {
+    // a broad hollow where the drive lands
+    const c = at(line, between(rng, [length * 0.35, length * 0.55])),
+      r = between(rng, [55, 75]);
+    mound({ x: c.x, z: c.z, rx: r, rz: r * between(rng, [0.8, 1]), rot: c.h, h: -between(rng, EV.valley) });
+  }
+  if (water) {
+    // the pond in a basin
+    const r = maxR(water) * 2.2;
+    mound({ x: water.x, z: water.z, rx: r, rz: r * 0.85, rot: water.rot, h: -between(rng, [1.5, 3]), flat: 0.4 });
+  }
+
+  // ---- big trees (specimens guarding a corner or the green) and rocks (boulders by the
+  // landing zones and corners, outcrops on the Badlands), each clear of the play line by the
+  // validator's rules
+  const big: { x: number; z: number; s: number; kind: 'pine' | 'round' }[] = [],
+    rocks: { x: number; z: number; r: number }[] = [],
+    clearOf = (p: XZ, r: number): boolean =>
+      ellipseDist(green, p.x, p.z) > 1 + (r + 3) / Math.min(green.rx, green.rz) &&
+      Math.hypot(p.x, p.z) > 40 + r &&
+      !(water && ellipseDist(water, p.x, p.z) < 1 + (r + 2) / Math.min(water.rx, water.rz)) &&
+      !bunkers.some(b => ellipseDist(b, p.x, p.z) < 1 + (r + 1.5) / Math.min(b.rx, b.rz)) &&
+      !big.some(b => Math.hypot(b.x - p.x, b.z - p.z) < r + 8) &&
+      !rocks.some(o => Math.hypot(o.x - p.x, o.z - p.z) < r + o.r + 3);
+  // (the corridor is measured from the fairway's own polyline, which cuts a corner's inside, and
+  // the play line from the tee through it to the pin)
+  const playLine = [{ x: 0, z: 0 }, ...fairwayPoints, pin],
+    clearOfPlay = (p: XZ, r: number): boolean =>
+      polylineDist(fairwayPoints, p.x, p.z) >= CONFIG.validate.corridorClear + r + 0.5 && polylineDist(playLine, p.x, p.z) >= CONFIG.validate.treeCentreClear + r + 0.5;
+  for (let k = 0, n = count(rng, act.bigTrees); k < n; k++) {
+    const kind: 'pine' | 'round' = rng() < act.bigPine ? 'pine' : 'round',
+      sc = between(rng, G.bigTreeScale),
+      canopy = sc * (kind === 'pine' ? F.pineCanopyRadius : F.roundCanopyRadius),
+      // in play: inside the fairway's edge, but clear of the corridor and the play line
+      lateral = Math.max(canopy + 2, CONFIG.validate.corridorClear + canopy * 0.6 + 1.5) + between(rng, [0, halfWidth * 0.5]),
+      turn = heading.turns[k % Math.max(1, heading.turns.length)];
+    for (let tries = 0; tries < 8; tries++) {
+      // a corner's inside, else beside the green or the landing zone
+      const s = turn && k < heading.turns.length ? turn.at + between(rng, [-15, 15]) : rng() < 0.5 ? length - greenR - between(rng, [12, 35]) : between(rng, [length * 0.4, length * 0.7]),
+        side = turn && k < heading.turns.length ? Math.sign(turn.by) : rng() < 0.5 ? -1 : 1,
+        p = beside(line, s, side * lateral);
+      if (!clearOf(p, canopy) || !clearOfPlay(p, canopy * 0.6)) continue;
+      big.push({ x: r2(p.x), z: r2(p.z), s: r2(sc), kind });
+      break;
+    }
+  }
+  for (let k = 0, n = count(rng, act.rocks); k < n; k++) {
+    const r = rng() < act.outcropChance ? between(rng, G.outcropSize) : between(rng, G.rockSize),
+      turn = heading.turns[k % Math.max(1, heading.turns.length)];
+    for (let tries = 0; tries < 8; tries++) {
+      // the outside of a corner (where a drive through it ends), the landing zone's edges, the
+      // green's front corners
+      const where = rng(),
+        s =
+          turn && where < 0.4
+            ? turn.at + between(rng, [5, 35])
+            : where < 0.75
+              ? between(rng, [Math.min(170, length * 0.5), Math.min(250, length * 0.8)])
+              : length - greenR - between(rng, [8, 25]),
+        side = turn && where < 0.4 ? -Math.sign(turn.by) : rng() < 0.5 ? -1 : 1,
+        lateral = Math.max(halfWidth + between(rng, [-3, 10]), CONFIG.validate.corridorClear + r + 2),
+        p = beside(line, s, side * lateral);
+      if (!clearOf(p, r) || !clearOfPlay(p, r)) continue;
+      rocks.push({ x: r2(p.x), z: r2(p.z), r: r2(r) });
+      break;
+    }
+  }
+
   const style = act.style as HoleStyle,
-    names: Record<Template, string> = { straight: 'straight', doglegL: 'dogleg left', doglegR: 'dogleg right', sbend: 'S-bend' },
+    names: Record<Template, string> = {
+      straight: 'straight',
+      doglegL: 'dogleg left',
+      doglegR: 'dogleg right',
+      hockeyL: 'hockey stick left',
+      hockeyR: 'hockey stick right',
+      sbend: 'S-bend',
+      double: 'double dogleg',
+    },
     hole: Hole = {
       number: input.act * 3 + input.holeInAct + 1,
       par,
@@ -329,7 +487,9 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
       bunkers,
       water,
       bounds,
-      forest: { count: Math.min(G.maxTrees, Math.round((act.treeDensity * area) / 1000)), thinRight: false, ...(clusters.length ? { clusters } : {}) },
+      forest: { count: Math.min(G.maxTrees, Math.round((act.treeDensity * area) / 1000)), thinRight: false, ...(clusters.length ? { clusters } : {}), ...(big.length ? { big } : {}) },
+      elevation: { ...(teeE ? { tee: r2(teeE) } : {}), ...(greenE ? { green: r2(greenE) } : {}), mounds },
+      ...(rocks.length ? { rocks } : {}),
       style,
       params: { act: input.act, holeInAct: input.holeInAct, boss: input.holeInAct === 2, template },
     };
@@ -340,9 +500,9 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
 
 /** Places the act's hazards, pickups and enemy spawns on a built hole; returns them, or null
  * when one the hole must have (the Badlands groundskeeper) found no place. */
-function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss: boolean): HoleEntity[] | null {
+function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss: boolean, holeInAct: number): HoleEntity[] | null {
   const { hole, line, length, halfWidth } = L,
-    { pin, green, teeBox, bounds } = hole,
+    { pin, green, teeBox, bounds, par } = hole,
     E = G.entity,
     out: HoleEntity[] = [],
     ids: Record<string, number> = {},
@@ -359,6 +519,7 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
     surfaces.includes(course.surfaceAt(p.x, p.z)) &&
     !((course.greenWeight?.(p.x, p.z) ?? 0) > 0) &&
     !course.trees.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 2.5) &&
+    !(course.rocks ?? []).some(r => Math.hypot(r.x - p.x, r.z - p.z) < r.r + 2) &&
     !out.some(e => Math.hypot(e.x - p.x, e.z - p.z) < spacing);
   /** A place beside the centre line, between s[0] and s[1] along it and lat[0] to lat[1] metres
    * either side, that passes `free`; null after 40 tries. */
@@ -436,6 +597,29 @@ function placeEntities(rng: Rng, L: Layout, course: Course, act: ActConfig, boss
   for (let k = 0; k < n.sprinkler; k++)
     add('sprinkler', byGreen([2, 4], dry), { radius: r2(between(rng, E.sprinkler.radius)), strength: r2(between(rng, E.sprinkler.strength)), period: r2(between(rng, E.sprinkler.period)) });
 
+  // the first look: where the tee shot lands (a par 3's green), an enemy that shows itself (a
+  // plover circling, geese grazing) just off the fairway and a pickup's glint by the line
+  const land: Range =
+      par === 3 ? [Math.max(20, length - maxR(green) - 30), Math.max(25, length - maxR(green) - 8)] : [Math.min(E.landing[0], length * 0.45), Math.min(E.landing[1], length * 0.65)],
+    opener = (act.openers as string[])[holeInAct] ?? weighted(rng, act.landingKinds as Record<string, number>),
+    // (measured from the line the ball flies: the tee, the fairway's points and the pin, which
+    // cuts a corner the centre line goes round)
+    playLine = [{ x: teeBox.x, z: teeBox.z }, ...hole.fairway.points, pin],
+    byLine = (find: () => XZ | null, within: number): XZ | null => {
+      for (let k = 0; k < 6; k++) {
+        const p = find();
+        if (p && polylineDist(playLine, p.x, p.z) <= within) return p;
+      }
+      return null;
+    };
+  add('enemy_spawn', byLine(() => near(land, [halfWidth * 0.7, halfWidth + 5], ['rough', 'fairway'], 8), halfWidth + 6) ?? near(land, [halfWidth * 0.5, halfWidth + 16], ['rough', 'fairway'], 6), { kind: opener });
+  {
+    const kind = weighted(rng, act.pickupKinds as Record<string, number>),
+      params: Record<string, string> = { kind };
+    if (kind === 'ball') params.item = E.specialBalls[Math.floor(rng() * E.specialBalls.length)];
+    add('pickup', byLine(() => near([land[0] - 25, land[1]], [halfWidth * 0.4, halfWidth + 4], dry, 6), halfWidth + 4) ?? byLine(() => near([40, sMax], [0, halfWidth + 4], dry, 4), halfWidth + 4), params);
+  }
+
   // pickups in the rough, some tucked by the trees
   for (let k = 0, m = count(rng, act.pickups); k < m; k++) {
     const kind = weighted(rng, act.pickupKinds as Record<string, number>),
@@ -464,8 +648,8 @@ function drawPar(rng: Rng): Par {
   return Number(weighted(rng, G.parWeights as Record<string, number>)) as Par;
 }
 
-/** One attempt from one seed: the hole and its issues (none: good). */
-function attempt(seed: number, input: GenerateInput): { hole: Hole; issues: HoleIssue[] } {
+/** One attempt from one seed: the hole and its issues (none: good). Exported for diagnosis. */
+export function attempt(seed: number, input: GenerateInput): { hole: Hole; issues: HoleIssue[] } {
   const rng = mulberry32(seed),
     act = G.acts[input.act],
     par = input.par ?? drawPar(mulberry32(hashSeed(input.seed, 'par'))),
@@ -476,7 +660,7 @@ function attempt(seed: number, input: GenerateInput): { hole: Hole; issues: Hole
   if (issues.length) return { hole: L.hole, issues };
   const boss = input.holeInAct === 2;
   if (boss || rng() < act.modifierChance) L.hole.greenModifier = weighted(rng, act.modifiers as Partial<Record<GreenModifier, number>>);
-  const entities = placeEntities(rng, L, course, act, boss);
+  const entities = placeEntities(rng, L, course, act, boss, input.holeInAct);
   if (!entities) return { hole: L.hole, issues: [{ rule: 'entities', message: `the boss's ${act.bossEnemy} found no place` }] };
   L.hole.entities = entities;
   // the entities' own rules (the shapes were checked above and have not changed)

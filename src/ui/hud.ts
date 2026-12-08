@@ -35,9 +35,13 @@ const DOTS = CONFIG.meter.dots;
 const MAX_POWER = CONFIG.meter.maxPower;
 const ACC = CONFIG.accuracy;
 
+/** The title's one line for Arcade (under the chooser while it is picked). */
+export const ARCADE_PITCH = `9 wild holes: walk the course, grab pickups, fight geese and gophers, build your bag`;
+
 export interface Hud {
   show(on: boolean): void;
-  setInfo(info: { hole: number; holes: number; par: number; stroke: number; dist: number; lie: Surface }): void;
+  /** `plays`: the distance as it plays (elevation counted), shown when it differs from `dist`. */
+  setInfo(info: { hole: number; holes: number; par: number; stroke: number; dist: number; lie: Surface; plays?: number }): void;
   setWind(angle: number, kmh: number): void;
   setClub(club: Club): void;
   /** The sound button shows sound on or off. */
@@ -127,6 +131,9 @@ export function createHud(): Hud {
       par: $(`h-par`),
       stroke: $(`h-stroke`),
       dist: $(`h-dist`),
+      plays: $(`h-plays`),
+      playsM: $(`h-plays-m`),
+      playsDir: $(`h-plays-dir`),
       lie: $(`h-lie`),
       needle: $(`wind-needle`),
       speed: $(`wind-speed`),
@@ -148,7 +155,7 @@ export function createHud(): Hud {
     show(on) {
       $(`hud`).classList.toggle(`hidden`, !on);
     },
-    setInfo({ hole, holes, par, stroke, dist, lie }) {
+    setInfo({ hole, holes, par, stroke, dist, lie, plays }) {
       setText(el.hole, String(hole));
       setText(el.holes, `of ${holes}`);
       setText(el.par, String(par));
@@ -158,6 +165,15 @@ export function createHud(): Hud {
       if (shown !== lastDist) {
         lastDist = shown;
         el.dist.textContent = String(dist < 10 ? dist.toFixed(1) : Math.round(dist));
+      }
+      // "plays 136 ↓" (downhill; ↑ uphill) beside the par: shown off the green when the slope
+      // changes the distance by 3 m or more
+      const showPlays = plays !== undefined && lie !== `green` && Math.abs(plays - dist) >= 3;
+      el.plays.classList.toggle(`hidden`, !showPlays);
+      if (showPlays) {
+        setText(el.playsM, String(Math.round(plays)));
+        setText(el.playsDir, plays > dist ? `↑` : `↓`);
+        el.plays.title = `Plays ${Math.round(plays)} m: ${plays > dist ? `uphill` : `downhill`}`;
       }
       setText(el.lie, LIE_NAMES[lie] || lie);
       if (!el.lie.classList.contains(lie)) el.lie.className = `chip ${lie}`;
@@ -337,7 +353,7 @@ export function createHud(): Hud {
       document.getElementById(`diff-arcade`)?.setAttribute(`aria-pressed`, String(d === `arcade`));
       setText(
         $(`diff-note`),
-        d === `casual` ? `Big cup, gimmes, one-press putts` : d === `real` ? `Real cup, no gimmes, accuracy tap on putts` : `A 9-hole run: a stroke bank, drafted upgrades, clubs that wear out`,
+        d === `casual` ? `Big cup, gimmes, one-press putts` : d === `real` ? `Real cup, no gimmes, accuracy tap on putts` : ARCADE_PITCH,
       );
       document.body.dataset.difficulty = d;
       // the card's line over the name: the course, or Arcade's generated run

@@ -39,9 +39,15 @@ equals `courseForRun(seed)[n - 1]`, and the run branch can generate one hole at 
    - *straight*: a small starting angle and drift;
    - *dogleg left/right*: straight to the corner (`doglegCorner`, the drive's landing), then an
      eased turn of `doglegAngle`;
+   - *hockey stick left/right* (par 4): straight for most of the hole, then a hard turn of
+     `hockeyAngle` (60-85°) `hockeyFromPin` short of the pin;
    - *S-bend* (par 5): the heading swings as a cosine, so the fairway weaves one side of the tee
-     line then the other, about 25 m each way.
-   Par 3s are straight; par 4s straight or doglegs; par 5s any of the four.
+     line then the other, about 25 m each way;
+   - *double dogleg* (par 5): a turn of `doubleAngle` at the drive's landing, then one back the
+     other way `doubleSecondFromPin` short of the pin.
+   Each act scales the turns by its `doglegScale` (1, 1.15, 1.3). Par 3s are straight; par 4s
+   straight, doglegs or hockey sticks (`templates`); par 5s any but the hockey stick. The aim, the
+   camera, the flyover and the bot aim at the corner, not through the trees (`src/game/aim.ts`).
 3. **Green.** Round the end of the line, a little off centre, turned any way; tilted up toward
    the back and a touch across, at most 1.8 % (`maxGreenSlope`), so putting is fair before a silly
    green changes it.
@@ -54,19 +60,33 @@ equals `courseForRun(seed)[n - 1]`, and the run branch can generate one hole at 
    corner) and a par 5's lay-up; small pot bunkers (the Links). A bunker is dropped if it would
    crowd the pin, touch the pond, sit by the tee or overlap another.
 7. **OB line** round the centre line, green and pond with `obSide` either side.
-8. **Woods.** Scattered trees by the act's density (capped at `maxTrees`), a clump inside a
-   dogleg's corner so it cannot be cut, and side clumps.
-9. **Check.** The hole is built (`buildCourse`) and run through `validateHole`: pin on the green,
-   tee safe, fairway in bounds, hazard overlaps, trees off the play line, par by length, and the
-   green reachable within par + 2.
-10. **Silly green and entities**, by act (below), placed on the built course's surfaces: hazards
-    off the green, water and sand; pickups in the rough; enemy spawns in the rough; everything
-    clear of tree trunks and of each other. The entity rule is checked again.
+8. **Woods.** Scattered trees by the act's density (capped at `maxTrees`), a clump inside every
+   turn so it cannot be cut (tall pines, `pineScale`, by the act's `cornerPines`), and side clumps.
+9. **Elevation** (`acts[].elevation`): the hole plays downhill, uphill or level (`modes`, a
+   `drop` of up to `maxGrade` of the length; the run's first hole always plays downhill off a
+   raised tee). Then, by chance: a raised tee (`teeMound`), a plateau green (`plateau`, more often
+   uphill), a ridge across the fairway (`ridge`), hills beside it (`sideHills`, `sideHill`: their
+   foot stops short of the centre line), a hollow where the drive lands (`valley`), and a basin
+   under any pond. Each mound's bank is capped by grade, so the fairway stays playable.
+10. **Big trees and rocks.** `bigTrees` specimens (`bigTreeScale`, a pine by `bigPine`) inside a
+    corner or by the green or landing zone, and `rocks` boulders (`rockSize`, an outcrop by
+    `outcropChance`) on the outside of corners and the edges of the landing zones and green;
+    all clear of the corridor and the play line.
+11. **Check.** The hole is built (`buildCourse`) and run through `validateHole`: pin on the green,
+    tee safe, fairway in bounds, hazard overlaps, trees off the play line, rocks, slopes (tee,
+    green, fairway), the corridor, par by length, and the green reachable within par + 2.
+12. **Silly green and entities**, by act (below), placed on the built course's surfaces: first the
+    *first look* (a plover or geese just off the fairway where the tee shot lands, a par 3's by
+    the green: a plover on the run's hole 1 and geese on hole 2 by `openers`, else
+    `landingKinds`; and a pickup by the play line near it), then hazards off the green, water
+    and sand; pickups in the rough; enemy spawns in the rough; everything clear of tree trunks,
+    rocks and each other. Every Meadow hole has a trampoline at least. The entity rule is
+    checked again.
 
 A failed attempt is made again from `hashSeed(seed, 'retry', k)`, up to `maxAttempts`; the hole's
-`params.retries` records how many it took. In the property test (1,000 runs, 9,000 holes) none
-needed a retry, so the retry path is a safety net; generation took about 9 ms a hole on average (p99
-50 ms, max 140 ms, validation included), against about 200 ms for the world's own load.
+`params.retries` records how many it took. With the elevation, the hockey sticks and the rocks,
+about 4-5 % of holes need a retry (mostly a fairway or green too steep where noise and a mound
+add up) and none fails; see `production/qa/evidence/course-variety/` for the 1,000-run numbers.
 
 ## Acts
 
@@ -105,8 +125,9 @@ A hole's `style` (`meadow`, `links`, `badlands`) drives its look and a little of
   are in `buildCourse`.
 - **Trees** (`trees`): the species mix; the Badlands are mostly code-built dead trees (a bare trunk
   and forked limbs, a thin canopy for the ball). Leaves take the style's `foliage` colours.
-- **Rocks** (`rocks`): code-built lumps on the Badlands, scenery only, kept 12 m clear of the play
-  corridor (`src/world/rocks.ts`).
+- **Rocks** (`rocks`): the style's scatter of small lumps (most on the Badlands), kept 12 m clear
+  of the play corridor, plus the hole's own `rocks`. All are physics now (`buildCourse` lists them;
+  the ball ricochets off them) and drawn as one instanced mesh (`src/world/rocks.ts`).
 - **Ground and grass** (`ground`): the ground shader's and grass blades' palette, now uniforms.
 - **Sky** (`sky`): fog colour and distances, the sky's turbidity and rayleigh, the land's bounce
   light. The minimap's rough takes the palette too.

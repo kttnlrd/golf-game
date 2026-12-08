@@ -1,32 +1,63 @@
 {
   "number": 3,
   "par": 5,
-  "notes": "Par 5, about 475 m, a gentle S. A long drive between fairway bunkers, a second shot laid up short of the pond that crosses the fairway about 380 to 400 m out (or a long carry over it), and a pitch to a green bunkered left and back right.",
+  "notes": "Par 5, about 515 m, a double dogleg: down into the valley and right round a pond, then left past a great oak standing in the corner to a green on the rise.",
   "seed": 3709,
   "tee": { "x": 0, "z": 0 },
   "teeBox": { "x": 0, "z": 1.5, "w": 9, "d": 7 },
-  "pin": { "x": 12, "z": -472 },
-  "green": { "x": 12, "z": -472, "rx": 12, "rz": 13, "rot": 0.1 },
+  "pin": { "x": 57.4, "z": -484.1 },
+  "green": { "x": 57.4, "z": -485.1, "rx": 12.5, "rz": 13, "rot": 0.1 },
   "greenSlope": { "back": 0.016, "side": -0.003 },
   "fairway": {
     "points": [
-      { "x": 0, "z": -30 },
-      { "x": -8, "z": -120 },
-      { "x": -22, "z": -215 },
-      { "x": -18, "z": -300 },
-      { "x": -5, "z": -360 },
-      { "x": 5, "z": -410 },
-      { "x": 10, "z": -440 }
+      { "x": -2.1, "z": -29.9 },
+      { "x": -7.7, "z": -109.7 },
+      { "x": -13.3, "z": -189.5 },
+      { "x": -8.5, "z": -237.5 },
+      { "x": 24.7, "z": -274.9 },
+      { "x": 58.2, "z": -312 },
+      { "x": 76.2, "z": -350.4 },
+      { "x": 69.9, "z": -395 },
+      { "x": 64.4, "z": -434.6 },
+      { "x": 60.2, "z": -464.3 }
     ],
     "halfWidth": 15
   },
   "bunkers": [
-    { "x": 3, "z": -222, "rx": 6, "rz": 3.5, "rot": 0.2 },
-    { "x": -37, "z": -298, "rx": 5, "rz": 3.2, "rot": -0.2 },
-    { "x": -2, "z": -466, "rx": 4, "rz": 3, "rot": 0.3 },
-    { "x": 25, "z": -482, "rx": 4.2, "rz": 3, "rot": -0.5 }
+    { "x": -30, "z": -238, "rx": 6, "rz": 3.4, "rot": -0.3 },
+    { "x": 46, "z": -479, "rx": 5, "rz": 3, "rot": 1.2 },
+    { "x": 70, "z": -492, "rx": 4.5, "rz": 3, "rot": -0.9 },
+    { "x": 90, "z": -330, "rx": 6.5, "rz": 3.4, "rot": 0.9 }
   ],
-  "water": { "x": -2, "z": -388, "rx": 26, "rz": 9, "rot": 0.1 },
-  "bounds": { "minX": -75, "maxX": 65, "minZ": -505, "maxZ": 20 },
-  "forest": { "count": 290, "thinRight": false }
+  "water": { "x": 22, "z": -212, "rx": 19, "rz": 13, "rot": -0.6 },
+  "bounds": { "minX": -65, "maxX": 140, "minZ": -520, "maxZ": 20 },
+  "elevation": {
+    "tee": 10,
+    "green": 12,
+    "mounds": [
+      { "x": -8, "z": -175, "rx": 70, "rz": 80, "h": -7 },
+      { "x": 22, "z": -212, "rx": 36, "rz": 30, "rot": -0.6, "h": -2, "flat": 0.4 },
+      { "x": 30, "z": -430, "rx": 18, "rz": 55, "h": 6 },
+      { "x": 57, "z": -486, "rx": 24, "rz": 24, "h": 2, "flat": 0.5 },
+      { "x": 110, "z": -300, "rx": 25, "rz": 40, "h": 6 }
+    ]
+  },
+  "rocks": [
+    { "x": 88, "z": -420, "r": 2.6 },
+    { "x": 36, "z": -385, "r": 2 },
+    { "x": -32, "z": -120, "r": 2.2 },
+    { "x": 100, "z": -360, "r": 3 }
+  ],
+  "forest": {
+    "count": 280,
+    "thinRight": false,
+    "clusters": [
+      { "x": 48, "z": -352, "r": 11, "n": 12, "s": 1.5, "kind": "pine" },
+      { "x": 8, "z": -240, "r": 9, "n": 8, "s": 1.4, "kind": "pine" }
+    ],
+    "big": [
+      { "x": 58.5, "z": -338.5, "s": 3.1, "kind": "round" },
+      { "x": 80, "z": -505, "s": 2.3, "kind": "pine" }
+    ]
+  }
 }

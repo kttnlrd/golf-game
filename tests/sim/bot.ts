@@ -5,7 +5,8 @@
 //
 // The policy, a decent player's:
 // - the roam: picks up a pickup that is near (within PICKUP_DETOUR m), else "To ball"
-// - a full shot: aims at the pin (a little aim noise), power from the distance and the club's
+// - a full shot: aims where the session aims (the pin, or round a dogleg its corner; a little
+//   aim noise), power from the plays-as distance there (elevation counted) and the club's
 //   carry (with noise), the accuracy tap near the centre (with noise); putts at the pin mark
 // - special balls: one on an approach (inside 170 m, off the green) when it has any
 // - a fight: winds up to about 0.75, taps with the same noise
@@ -318,7 +319,7 @@ export function playRun(seed: number, skill: BotSkill = COMPETENT, maxSteps = 40
       const active = s.run?.activeBall;
       ballAtAddress = active ? { id: active, count: s.run!.balls[active] ?? 0 } : null;
       if (!s.putting) s.yaw += (gauss(rng) * skill.aim * Math.PI) / 180;
-      const target = s.putt ? s.putt.pin * (1 + gauss(rng) * skill.putt) : Math.min(1, (s.distToPin() / s.club.carry) * 0.97) * (1 + gauss(rng) * skill.power);
+      const target = s.putt ? s.putt.pin * (1 + gauss(rng) * skill.putt) : Math.min(1, (s.playsAsToAim() / s.club.carry) * 0.97) * (1 + gauss(rng) * skill.power);
       swingTo(Math.max(0.035, Math.min(1.05, target)), gauss(rng) * skill.tap);
     } else if (f === `combat` && s.meter.state === `idle` && !s.attack) {
       swingTo(0.7 + gauss(rng) * 0.08, gauss(rng) * skill.tap);

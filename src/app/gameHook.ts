@@ -18,7 +18,7 @@ export function snapshot(s: Session): Record<string, unknown> {
     holes: s.holes.length,
     par: s.hole.par,
     stroke: s.stroke,
-    ball: b && p ? { x: r(p.x), y: r(p.y), z: r(p.z), lie: s.lie, phase: b.phase, atRest: b.phase === `rest`, toPin: r(s.distToPin()) } : null,
+    ball: b && p ? { x: r(p.x), y: r(p.y), z: r(p.z), lie: s.lie, phase: b.phase, atRest: b.phase === `rest`, toPin: r(s.distToPin()), toAim: r(s.playsAsToAim()) } : null,
     club: s.club.id,
     carry: s.club.carry,
     aim: r(s.yaw),

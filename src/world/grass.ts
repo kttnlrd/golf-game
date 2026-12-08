@@ -9,6 +9,7 @@ import { CLOUD_LIGHT_GLSL, NOISE_GLSL } from '../render/glsl';
 import { GrassCoverage, visibleTiles, type TileLayer } from './grassTiles';
 import { currentQuality } from '../render/quality';
 import { groundFor } from '../game/style';
+import { waterBox } from '../game/course';
 
 /** The grass quality: ?grass=off|min|low|high, else the quality tier's (render/quality.ts). */
 export function grassQuality(): string {
@@ -61,7 +62,7 @@ hs = mix(hs, 0.28, smoothstep(0.2, 0.8, m.a));
 hs = mix(hs, 0.075, smoothstep(0.25, 0.75, m.r));
 hs *= 1.0 - smoothstep(0.15, 0.5, m.g);
 hs *= 1.0 - smoothstep(0.1, 0.45, m.b);
-hs *= step(uWaterY + 0.03, ground);
+hs *= max(step(uWaterY + 0.03, ground), 1.0 - step(uWaterBox.x, xz.x) * step(xz.x, uWaterBox.z) * step(uWaterBox.y, xz.y) * step(xz.y, uWaterBox.w));
 float clump = vnoise(xz * 0.45);
 hs *= (0.7 + 0.45 * h3) * mix(0.8 + 0.4 * clump, 1.0, smoothstep(0.25, 0.75, m.r));
 // fade with distance from the patch centre (and fade-in for the outer layer)
@@ -161,7 +162,7 @@ export function createGrass(
   /** Tile culling on (off draws every tile: ?grasscull=off, to compare the look). */
   culling = typeof location === `undefined` || new URLSearchParams(location.search).get(`grasscull`) !== `off`,
 ): Grass {
-  const coverage = new GrassCoverage(bake.grid, bake.maskTex.image.data as Uint8Array, course.waterY, CONFIG.grass.coverageCell),
+  const coverage = new GrassCoverage(bake.grid, bake.maskTex.image.data as Uint8Array, course.waterY, CONFIG.grass.coverageCell, waterBox(course.hole)),
     layers: GrassLayer[] = grassLayers(quality),
     shared = {
       ...bakeUniforms(bake),
@@ -169,6 +170,7 @@ export function createGrass(
       uWindDir: { value: new THREE.Vector2(0, -1) },
       uWindStr: { value: 0.3 },
       uWaterY: { value: course.waterY },
+      uWaterBox: { value: new THREE.Vector4(...waterBox(course.hole)) },
       uCenter: { value: new THREE.Vector2() },
       uPress: { value: Array.from({ length: PRESS_SLOTS }, () => new THREE.Vector4()) },
       uPressN: { value: 0 },
@@ -206,6 +208,7 @@ export function createGrass(
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms);
       const head = `
+        uniform vec4 uWaterBox;
         uniform float uTime, uWindStr, uWaterY, uGridN, uSpacing, uBladeH, uBladeW, uTileK;
         uniform vec2 uWindDir, uCenter;
         uniform vec3 uTip0, uTip1, uTipFair;

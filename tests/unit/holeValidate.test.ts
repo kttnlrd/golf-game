@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildCourse } from '../../src/game/course';
 import { HOLES } from '../../src/game/holes';
+import { CLASSIC_HOLES } from '../../src/game/holes/classic';
 import { formatHoleJson } from '../../src/game/holes/format';
 import { HoleFormatError, describeIssues, parseHole, parForLength, schemaIssues, shotsToGreen, validateCourse, validateHole, type HoleRule } from '../../src/game/holes/validate';
 import type { Hole } from '../../src/game/types';
@@ -55,8 +56,9 @@ describe('the schema', () => {
   });
 });
 
+// the broken holes are made from the ORIGINAL three (their spots were worked out on them)
 describe('each rule catches a broken hole', () => {
-  const [h1, h2, h3] = HOLES;
+  const [h1, h2, h3] = CLASSIC_HOLES;
   it('pin outside the green', () => {
     const h = copy(h1);
     h.pin = { x: 4, z: -120 };
@@ -118,9 +120,9 @@ describe('each rule catches a broken hole', () => {
 
 describe('trees placed and removed by hand', () => {
   it('a hole without them grows the same woods; removing takes trees out, placing adds one', () => {
-    const base = buildCourse(HOLES[1]).trees,
+    const base = buildCourse(CLASSIC_HOLES[1]).trees,
       t = base[10],
-      h = copy(HOLES[1]);
+      h = copy(CLASSIC_HOLES[1]);
     h.forest = { ...h.forest, remove: [{ x: t.x, z: t.z, r: 0.5 }], trees: [{ x: -30, z: -60 }] };
     const after = buildCourse(h).trees;
     expect(after.length).toBe(base.length);

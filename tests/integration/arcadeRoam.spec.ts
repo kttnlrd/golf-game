@@ -17,6 +17,7 @@ interface Ent {
   z: number;
   taken?: boolean;
   kind?: string;
+  bodies?: { x: number; z: number }[];
 }
 interface Walk {
   state: string;
@@ -64,6 +65,26 @@ async function swing(page: Page, power: number): Promise<void> {
   }, power);
 }
 
+/** A fight (a bird picked it): swings at about 0.75 until it is over. */
+async function fight(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const g = window.game!,
+      st = () => g.state() as { state: string; meter: { phase: string; power: number; marker: number } };
+    for (let n = 0; n < 1800 && st().state === 'combat'; n++) {
+      if (st().meter.phase === 'idle') {
+        g.hold('Space', true);
+        for (let k = 0; k < 200 && st().meter.power < 0.75 && st().meter.phase === 'power'; k++) g.step(1, false);
+        g.hold('Space', false);
+        g.step(1, false);
+        for (let k = 0; k < 200 && st().meter.phase === 'accuracy' && st().meter.marker < -0.02; k++) g.step(1, false);
+        if (st().meter.phase === 'accuracy') g.press('Space');
+      }
+      g.step(1, false);
+    }
+    g.step(1);
+  });
+}
+
 /** Chooses this ball with B (it cycles the balls in the bag). */
 async function chooseBall(page: Page, id: string | null): Promise<void> {
   for (let i = 0; i < 10 && (await walk(page)).inventory.activeBall !== id; i++) await press(page, 'KeyB');
@@ -90,7 +111,21 @@ async function walkTo(page: Page, x: number, z: number, reach: number, max = 180
         };
       let ok = false;
       for (let i = 0; i < limit; i++) {
-        const s = g.state() as { state: string; roam: { x: number; z: number; camYaw: number } | null };
+        const s = g.state() as { state: string; roam: { x: number; z: number; camYaw: number } | null; meter: { phase: string; power: number; marker: number } };
+        // a bird picks a fight on the way (hole 1's plover): swing at it until it is beaten
+        if (s.state === 'combat') {
+          set([]);
+          if (s.meter.phase === 'idle') {
+            g.hold('Space', true);
+            for (let k = 0; k < 200 && (g.state() as typeof s).meter.power < 0.75 && (g.state() as typeof s).meter.phase === 'power'; k++) g.step(1, false);
+            g.hold('Space', false);
+            g.step(1, false);
+            for (let k = 0; k < 200 && (g.state() as typeof s).meter.phase === 'accuracy' && (g.state() as typeof s).meter.marker < -0.02; k++) g.step(1, false);
+            if ((g.state() as typeof s).meter.phase === 'accuracy') g.press('Space');
+          }
+          g.step(1, false);
+          continue;
+        }
         if (s.state !== 'roam' || !s.roam) break;
         const dx = tx - s.roam.x,
           dz = tz - s.roam.z;
@@ -126,9 +161,12 @@ test('Arcade roam: walk to a pickup and collect it; the bag panel @arcade', asyn
   expect(w.golfer.state).toMatch(/idle|walking/);
   const pickups = (w.entities ?? []).filter(e => e.type === 'pickup' && !e.taken);
   expect(pickups.length).toBeGreaterThan(0);
-  // the nearest pickup
+  // the nearest pickup away from the birds (the plover circling the green would stop the walk
+  // for a fight: arcadeEnemies.spec.ts tests those)
   const at = w.roam!,
-    p = pickups.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0]!;
+    birds = (w.entities ?? []).flatMap(e => e.bodies ?? []),
+    calm = pickups.filter(e => birds.every(b => Math.hypot(b.x - e.x, b.z - e.z) > 35)),
+    p = (calm.length ? calm : pickups).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0]!;
   // halfway there: the roam and the glint ahead
   await walkTo(page, (at.x + p.x) / 2, (at.z + p.z) / 2, 1.5);
   await page.screenshot({ path: `${EVIDENCE}/roaming.png` });
@@ -147,9 +185,13 @@ test('Arcade roam: walk to a pickup and collect it; the bag panel @arcade', asyn
   await expect(page.locator('#inventory')).toBeVisible();
   await page.screenshot({ path: `${EVIDENCE}/inventory.png` });
   await press(page, 'KeyI');
-  // To ball (T): the walk ends at address
-  await press(page, 'KeyT');
-  await stepUntil(page, ['address'], 900);
+  // To ball (T): the walk ends at address (beating hole 1's plover if it picks a fight)
+  for (let k = 0; k < 4 && (await state(page)).state !== 'address'; k++) {
+    await press(page, 'KeyT');
+    await stepUntil(page, ['address', 'combat'], 900);
+    await fight(page);
+  }
+  expect((await state(page)).state).toBe('address');
   expect(errors).toEqual([]);
 });
 
