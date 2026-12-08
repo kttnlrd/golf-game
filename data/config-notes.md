@@ -390,3 +390,27 @@ The quality tiers (`src/render/quality.ts`, `docs/robustness.md`). High is the l
 - `robust.restoreTimeoutS`: a lost WebGL context not restored within this many seconds: the card offers Restart hole.
 - `robust.autoContinueKey`: the localStorage flag (a time) Restart hole sets when it must reload (graphics lost for good), so the reloaded page continues the saved round at once; honoured within a minute.
 - `robust.faultAfterFrames`: `?fault=frame` throws after this many frames at address.
+
+## difficulty.arcade
+- `difficulty.arcade`: Arcade's rules (`?mode=arcade`); a copy of Casual's. Hole entities and silly greens exist only in this mode.
+
+## arcade.hazards
+The Arcade hazards (`src/game/entities/`, `docs/hazards.md`). Each type's values are defaults a hole's `params` can override per entity.
+- `arcade.hazards.pinClear`: the `entities` course rule keeps every entity at least this many metres from the pin.
+- `arcade.hazards.barrel`: `radius`, `height` (m); `blastRadius` (m); `strength` (m/s of impulse at the barrel, falling off as `(1 - d/blastRadius)^falloffPower`); `upBias` (upward share of the throw); `jitter` (seeded spread of the direction); `golferReach`, `clubReach` (how near the golfer's body or swinging club sets it off); `chainDelay` (s before a barrel caught in a blast goes); `knockSeconds` (the golfer's stagger).
+- `arcade.hazards.trampoline`: `radius`, `height` (m); `restitution` (launch speed per unit fall speed); `minLaunch` (m/s floor of a bounce); `rollLaunch` (m/s up given to a rolling ball); `keep` (horizontal speed kept); `cooldown` (s before the mat takes the ball again).
+- `arcade.hazards.sprinkler`: `radius` (m); `strength` (m/s² push); `period`, `onTime` (s); `spin` (rad/s of the jet); `spread` (rad either side of the jet); `maxHeight` (m: a ball flying higher is not pushed).
+- `arcade.hazards.car_road`: `speed` (m/s), `cars` per road; van size `halfLength`, `halfWidth`, `height`; `accel`, `brake` (m/s²) and `stopDistance`, `clearance` (m) for braking for the golfer; `roofRestitution`, `roofKeep` (a ball landing on the roof); `sideRestitution`, `sideKeep`, `sidePop` (a ball hitting a side); `carrySpeed`, `carryMax`, `releaseUp` (riding the roof and the hop off); `edgeFade` (m over which vans fade in and out at the road's ends).
+- `arcade.hazards.gust_zone`: `radius` (m); `strength` (m/s of wind); `period`, `duration`, `warn` (s: the leaves telegraph this long before); `edge` (share of the radius over which the gust fades out).
+- `arcade.hazards.sounds`: `falloffM` (m: hazards further from the camera are quieter); the gain of each sound (`explosion`, `trampoline`, `car`, `horn`, `sprinkler`, `tick`, `gust`, `knock`); `tickSeconds` (the sprinkler's tick interval).
+
+## arcade.greens
+The silly greens (`src/game/sillyGreens.ts`, `docs/hazards.md`).
+- `arcade.greens.cupFlatStart`, `arcade.greens.cupFlatEnd`: the modifier is zero within the first distance of the cup and full beyond the second.
+- `arcade.greens.waves`: `amp` (m), `wavelength` (m), `speed` (m/s).
+- `arcade.greens.molehills`: `amp` (m), `spacing` (m grid), `radius` (m), `period` (s).
+- `arcade.greens.tilt`: `slope` (rise per metre of each new tilt), `seconds` (easing to it after a putt).
+- `arcade.greens.turntable`: `amp` (m), `ridges`, `rpm`, `innerRadius`, `outerRadius` (m).
+- `arcade.greens.ice`: `rollDecelScale`, `muScale` (multipliers on the green's rolling deceleration and friction).
+- `arcade.greens.meshStep`: the moving green mesh's vertex spacing (m); smaller is closer to the physics between vertices.
+- `arcade.greens.previewRefresh`: s between putt preview re-simulations while aiming on a moving green. The "Silly green" chip shows during the flyover and the first address of the hole.

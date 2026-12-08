@@ -42,6 +42,8 @@ An **ellipse** is `{ "x", "z", "rx", "rz", "rot" }`: centre, the radius along it
 | `forest.clusters` | list of `{ x, z, r, n }`, optional | Clumps placed on purpose: `n` trees within `r` metres of the centre, kept off the fairway, bunkers, green and pond (a dogleg's corner). |
 | `forest.trees` | list of `{ x, z }`, optional | Single trees placed by hand (the editor's + Tree), planted where given after all the others. |
 | `forest.remove` | list of `{ x, z, r }`, optional | Takes out every scattered or clumped tree within `r` metres of each point (the editor's Remove on a grown tree). |
+| `entities` | list, optional | Arcade only: hazards and other things placed on the hole, each `{ id, type, x, z, rot?, params? }`. `id` is unique in the hole; `type` is `barrel`, `trampoline`, `sprinkler`, `car_road`, `gust_zone`, `pickup` or `enemy_spawn`; `rot` is radians; `params` values are numbers, text, true/false or lists of numbers and override the type's config defaults. `car_road` needs `params.path` (`[x0, z0, x1, z1, …]`, at least two points). Types and params: `docs/hazards.md`. Casual and Real ignore it. |
+| `greenModifier` | text, optional | Arcade only: a silly green, `waves`, `molehills`, `tilt`, `turntable` or `ice` (`docs/hazards.md`). Casual and Real ignore it. |
 
 Adding `forest.trees` or `forest.remove` never changes the other trees: they are applied after
 the scattered and clumped trees have been grown from the seed.
@@ -63,6 +65,7 @@ and check it; their limits are `validate.*` in `data/config.json` (explained in
 | `trees-clear` | No tree stands on the tee box or the green, or within 3 m (or its canopy radius) of the play line. |
 | `par-length` | Par 3 up to 250 m, par 4 from 250 to 470 m, par 5 beyond. |
 | `completable` | From the tee, using the clubs' carries (and 80, 60 and 40 % of each) in directions fanned 70° either side of the line to the pin, the green is reached within par + 2 shots without ever coming to rest in water or out of bounds (flying over water or sand is allowed; trees are not modelled). |
+| `entities` | Each entity is in bounds, off the tee box, at least `arcade.hazards.pinClear` m from the pin and, except `gust_zone` and `car_road`, off a moving silly green. |
 | `course` | The hole list is numbered 1, 2, 3 … in order. |
 
 Where they run: Vitest (`tests/unit/holeValidate.test.ts`, which also checks that each rule

@@ -512,8 +512,7 @@
       "turntable": { "amp": 0.06, "ridges": 3, "rpm": 2.2, "innerRadius": 1.8, "outerRadius": 3.5 },
       "ice": { "rollDecelScale": 0.22, "muScale": 0.3 },
       "meshStep": 0.2,
-      "previewRefresh": 0.25,
-      "bannerSeconds": 4
+      "previewRefresh": 0.25
     }
   }
 }
