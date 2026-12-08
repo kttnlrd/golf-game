@@ -1,0 +1,135 @@
+/* The settings panels (sound, controls): a paper sheet over the view, above the title card.
+   Every control is at least a 44 px target. */
+.settings {
+  z-index: 19;
+}
+.settings-sheet {
+  text-align: left;
+  max-width: min(560px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 20px 26px 22px;
+  box-shadow: 0 10px 40px #0e241866;
+}
+.settings-sheet > .cap {
+  margin-bottom: 10px;
+  text-align: center;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+.settings-row label {
+  font-family: var(--serif);
+  font-size: 16px;
+  min-width: 92px;
+}
+.settings-row input[type="range"] {
+  flex: 1;
+  min-width: 140px;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.settings-row .pct {
+  width: 44px;
+  text-align: right;
+}
+button.toggle {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0 10px;
+}
+button.toggle[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.settings-buttons {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.settings-buttons button.secondary,
+.settings-buttons button.primary {
+  min-height: 44px;
+  padding: 0 22px;
+}
+.settings-note {
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+/* the controls table: action, key, pad */
+.controls-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.controls-table th {
+  text-align: left;
+  font-weight: 400;
+}
+.controls-table td,
+.controls-table th {
+  padding: 2px 6px;
+}
+.controls-table td:first-child {
+  font-family: var(--serif);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.controls-table .unit {
+  display: block;
+}
+button.bind {
+  min-width: 96px;
+  min-height: 44px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 8px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 14px;
+  padding: 0 10px;
+}
+button.bind.waiting {
+  background: var(--ink);
+  color: var(--paper);
+}
+tr.conflict button.bind {
+  border: 2px solid var(--flag);
+}
+.conflict-text {
+  color: var(--flag);
+}
+/* the version on the title card */
+#version {
+  margin: 10px 0 0;
+  opacity: 0.6;
+  font-size: 10px;
+  user-select: text;
+}
+#title-controls {
+  margin-top: 10px;
+}
+/* an error's note (with the version and build, for a report) */
+#error-note {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translate(-50%);
+  z-index: 30;
+  max-width: 90vw;
+  padding: 10px 16px;
+  font-size: 13px;
+  border-left: 4px solid var(--flag);
+  box-shadow: 0 4px 12px #1428194d;
+}

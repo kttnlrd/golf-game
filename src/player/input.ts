@@ -10,6 +10,7 @@ import type { Difficulty } from '../game/difficulty';
 import { bindings, openPanel, setPadReader } from '../input/hub';
 import { createPadReader } from '../input/gamepad';
 import { createRouter } from '../input/router';
+import { openPanelObject } from '../ui/panel';
 
 const FLOW = CONFIG.flow;
 
@@ -57,7 +58,12 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     config: CONFIG.input,
     handlers: {
       down: a => {
-        if (!openPanel()) router.down(a, { source: `pad` });
+        // a settings panel open: B or Start closes it, the rest wait
+        if (openPanel()) {
+          if (a === `skip` || a === `confirm`) openPanelObject()?.close();
+          return;
+        }
+        router.down(a, { source: `pad` });
       },
       up: a => router.up(a, `pad`),
       any: () => act.gesture(),
@@ -149,7 +155,9 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     // a settings panel is open (it takes its own keys), or a key typed into a field
     if (openPanel() || (e.target as HTMLElement | null)?.closest?.(`input, select, textarea`)) return;
     // on a focused difficulty button Enter and Space choose it (the button's own click)
-    const onChooser = !!(e.target as HTMLElement | null)?.classList?.contains(`seg`);
+    // (and on the title's Controls button, Enter opens the panel rather than teeing off)
+    const t = e.target as HTMLElement | null;
+    const onChooser = !!t?.classList?.contains(`seg`) || t?.id === `title-controls`;
     let prevent = false;
     for (const a of bindings.actionsFor(`key`, e.code)) prevent = router.down(a, { repeat: e.repeat, onChooser, source: e.code }) || prevent;
     if (prevent) e.preventDefault();
