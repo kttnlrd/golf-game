@@ -351,8 +351,11 @@ function hitTrunk(tree: Pole, x0: number, y0: number, z0: number, pos: XYZ, vel:
     const disc = b * b - a * c;
     if (disc < 0 || ((t = (-b - Math.sqrt(disc)) / a), t > 1)) return false;
   }
-  const y = y0 + (pos.y - y0) * t;
-  if (y > tree.y + (tree.trunkHeight ?? 0) + BALL_RADIUS || y < tree.y - BALL_RADIUS) return false;
+  const y = y0 + (pos.y - y0) * t,
+    top = tree.y + (tree.trunkHeight ?? 0) + BALL_RADIUS;
+  // above the top where it meets the cylinder, but down onto it by the end of the move: a ball
+  // dropping onto the trunk from above (inside a canopy) hits it too
+  if ((y > top && pos.y > top) || y < tree.y - BALL_RADIUS) return false;
   let nx = ox + dx * t,
     nz = oz + dz * t;
   const nl = Math.hypot(nx, nz);
@@ -378,6 +381,28 @@ function hitTrunk(tree: Pole, x0: number, y0: number, z0: number, pos: XYZ, vel:
   pos.z = tree.z + nz * (reach + 1e-4);
   pos.y = y;
   return true;
+}
+
+/**
+ * Whether the move from (x0, y0, z0) to pos passed through the canopy sphere anywhere along
+ * it (not only at its end): at the top speed a substep moves about 0.3 m, more than the
+ * chord through a canopy's edge, so testing the end point alone let balls slip through.
+ */
+function sweptCanopy(tree: Tree, x0: number, y0: number, z0: number, pos: XYZ): boolean {
+  const c = tree.canopy;
+  if (!c || !(c.radius > 0)) return false;
+  const dx = pos.x - x0,
+    dy = pos.y - y0,
+    dz = pos.z - z0,
+    l2 = dx * dx + dy * dy + dz * dz,
+    ox = tree.x - x0,
+    oy = c.y - y0,
+    oz = tree.z - z0,
+    t = l2 > 0 ? Math.max(0, Math.min(1, (ox * dx + oy * dy + oz * dz) / l2)) : 0,
+    ex = ox - dx * t,
+    ey = oy - dy * t,
+    ez = oz - dz * t;
+  return ex * ex + ey * ey + ez * ez < c.radius * c.radius;
 }
 
 function inCanopy(tree: Tree, pos: XYZ): boolean {
@@ -774,7 +799,7 @@ export class BallSim {
       if (hitTrunk(t, x0, y0, z0, p, v, this.spin)) {
         hit = true;
         this._emit('tree', { x: p.x, y: p.y, z: p.z, part: 'trunk', obstacle: t });
-      } else if (canopies && !this._canopyHit.has(t) && inCanopy(t, p)) {
+      } else if (canopies && !this._canopyHit.has(t) && (inCanopy(t, p) || sweptCanopy(t, x0, y0, z0, p))) {
         this._canopyHit.add(t);
         throughCanopy(t, p, v, this.spin, this.random);
         hit = true;
