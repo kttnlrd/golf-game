@@ -2,6 +2,7 @@
 // and a 108 mm cup with capture speed and lip-outs. Fixed 1/240 s substeps, trapezoid
 // position update. Pure: no browser, no three.js, so Vitest runs it in Node.
 import { CONFIG, DEG } from '../config';
+import { canRollUp, lipCrossing, type BunkerLip } from './bunkerLip';
 import type { HeightFn, Surface, SurfaceFn, Tree, XYZ, XZ } from './types';
 
 const SIM = CONFIG.sim;
@@ -437,7 +438,7 @@ export function flagstickHoled(distance: number, stickRadius: number, cupRadius:
 // ---- The simulator ----------------------------------------------------------------------
 
 export type BallPhase = 'rest' | 'flight' | 'bounce' | 'roll' | 'holed' | 'water' | 'ob';
-export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob' | 'flagstick';
+export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob' | 'flagstick' | 'lip';
 /** An event's payload: where it happened, plus what the event adds (speed, surface...). */
 export type BallEventData = XYZ & { surface?: Surface; speed?: number; part?: string; obstacle?: Tree; [k: string]: unknown };
 
@@ -466,6 +467,9 @@ export interface BallSimOptions {
   /** The flagstick in the cup (true: flagstick.* from the config). Off by default, so the
    * original build's numbers hold; the game turns it on (setFlagstick). */
   flagstick?: boolean | Partial<FlagstickSpec>;
+  /** The bunkers' lips (course.bunkerLips). None by default, so the original build's numbers
+   * hold; the game sets them (setBunkerLips). */
+  bunkerLips?: BunkerLip[];
 }
 
 /** The flagstick: a thin vertical cylinder standing in the middle of the cup. */
@@ -475,6 +479,7 @@ export interface FlagstickSpec {
 }
 
 const STICK = CONFIG.flagstick;
+const LIP = CONFIG.bunkerLip;
 const STICK_BOUNCE: PoleBounce = { restitution: STICK.restitution, tangentKeep: STICK.tangentKeep, spinKeep: STICK.spinKeep };
 
 /** Overrides for some surfaces' physics, e.g. { fairway: { rollDecel: 1 } }. */
@@ -519,8 +524,9 @@ export class BallSim {
   private _surfaces: Record<string, SurfacePhysics> = SURFACES;
   /** The flagstick as a pole (base on the ground at the cup), or null for none. */
   private _stick: Pole | null = null;
+  private _lips: BunkerLip[] = [];
 
-  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces, flagstick }: BallSimOptions = {}) {
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces, flagstick, bunkerLips }: BallSimOptions = {}) {
     if (surfaces && Object.keys(surfaces).length) {
       const merged: Record<string, SurfacePhysics> = { ...SURFACES };
       for (const [k, o] of Object.entries(surfaces)) merged[k] = { ...merged[k], ...o };
@@ -537,7 +543,13 @@ export class BallSim {
     }
     this.setObstacles(obstacles || []);
     this.setFlagstick(flagstick ?? false);
+    this.setBunkerLips(bunkerLips ?? []);
     this.place(0, 0);
+  }
+
+  /** The bunkers' lips the ball must clear (course.bunkerLips); [] for none. */
+  setBunkerLips(lips: readonly BunkerLip[]): void {
+    this._lips = lips.filter(l => l.height > 0);
   }
 
   /**
@@ -789,6 +801,7 @@ export class BallSim {
     flightStep(p, v, this.spin, this.wind, dt);
     this._treeCollide(x0, y0, z0, true);
     if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    if (this._lips.length) this._lipCollide(x0, y0, z0, false);
     if (p.y - BALL_RADIUS < this.waterY && this.waterAt) {
       // below the water surface: a splash where the path met it, if that is over the pond
       const d0 = y0 - BALL_RADIUS - this.waterY,
@@ -852,6 +865,7 @@ export class BallSim {
     p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
     if (this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
     if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    if (this._lips.length && this._lipCollide(x0, y0, z0, true) && this.phase !== 'roll') return;
     if (!(this.cup && this._cupCheck()) && stopped) {
       if (this.cup && (this._cupDistance() < this.cup.radius || this._againstStick())) this._hole();
       else this._finish('rest', 'stop');
@@ -880,6 +894,68 @@ export class BallSim {
         this._hole();
         return true;
       }
+    }
+    return false;
+  }
+
+  /**
+   * The ball against a bunker's lip this substep (at most one). In the air, or rolling out of
+   * the bunker up a lip it cannot climb, the ball meets the wall: its speed into the wall comes
+   * back at bunkerLip.restitution, the rest at bunkerLip.tangentKeep, and it stays on its side.
+   * Rolling out up a lip it can climb, it loses the speed the climb takes. Rolling in, it must
+   * have the speed to crest the lip or it is turned back; faster than bunkerLip.kickSpeed it is
+   * kicked into the air. Returns true when the lip changed the ball's motion.
+   */
+  _lipCollide(x0: number, y0: number, z0: number, rolling: boolean): boolean {
+    const p = this.position,
+      v = this.velocity;
+    for (const lip of this._lips) {
+      const c = lipCrossing(lip, x0, z0, p.x, p.z);
+      if (!c) continue;
+      const ground = this.heightAt(c.x, c.z),
+        yc = y0 + (p.y - y0) * c.t;
+      if (!rolling && yc - BALL_RADIUS >= ground + lip.height) continue; // over the top
+      const side = c.outward ? 1 : -1,
+        vn = v.x * c.nx + v.z * c.nz,
+        into = vn * side; // speed toward the wall
+      if (into <= 0) continue;
+      if (rolling) {
+        const climbs = c.outward ? canRollUp(into, lip.height, BALL_RADIUS, GRAVITY) : 0.7 * into * into > GRAVITY * lip.height;
+        if (climbs) {
+          if (c.outward) {
+            // up the step: the climb's energy comes off the speed into it
+            const after = Math.sqrt(Math.max(0, into * into - (GRAVITY * lip.height) / 0.7)),
+              dv = (after - into) * side;
+            v.x += dv * c.nx;
+            v.z += dv * c.nz;
+            return true;
+          }
+          if (into > LIP.kickSpeed) {
+            // over the crest fast: kicked up into the bunker
+            v.y += into * LIP.kick;
+            this.phase = 'flight';
+            this._emit('lip', { x: c.x, y: p.y, z: c.z, speed: into });
+            return true;
+          }
+          continue; // over the crest and down: no net change
+        }
+      }
+      // the wall: back off it on this side
+      const out = -LIP.restitution * vn,
+        keep = LIP.tangentKeep;
+      v.x = (v.x - vn * c.nx) * keep + out * c.nx;
+      v.z = (v.z - vn * c.nz) * keep + out * c.nz;
+      v.y *= keep;
+      this.spin.x *= LIP.spinKeep;
+      this.spin.y *= LIP.spinKeep;
+      this.spin.z *= LIP.spinKeep;
+      const back = 2e-3 * side;
+      p.x = c.x - back * c.nx;
+      p.z = c.z - back * c.nz;
+      p.y = Math.max(yc, this.heightAt(p.x, p.z) + BALL_RADIUS);
+      if (rolling) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+      this._emit('lip', { x: p.x, y: p.y, z: p.z, speed: into });
+      return true;
     }
     return false;
   }

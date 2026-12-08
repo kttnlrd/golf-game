@@ -160,6 +160,14 @@
     "dropImpactSpeed": 2.5,
     "dropHeight": 0.08
   },
+  "bunkerLip": {
+    "height": 0.015,
+    "restitution": 0.25,
+    "tangentKeep": 0.6,
+    "spinKeep": 0.3,
+    "kickSpeed": 3,
+    "kick": 0.25
+  },
   "golfer": {
     "shirt": "#2f6fb5",
     "trousers": "#cdbf9c",

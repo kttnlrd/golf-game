@@ -1,4 +1,5 @@
 // Shared types for the game's rules. No browser in here.
+import type { BunkerLip } from './bunkerLip';
 
 /** What the ground is at a point. */
 export type Surface = 'tee' | 'fairway' | 'rough' | 'bunker' | 'green' | 'water' | 'ob';
@@ -34,7 +35,8 @@ export interface Hole {
   /** The green's tilt: rise per metre toward its back (along the approach) and toward the
    * right of the approach. 0.018 is a 1.8 % back-to-front slope. */
   greenSlope: { back: number; side: number };
-  bunkers: Ellipse[];
+  /** The bunkers; `lip` is the wall on the outline in metres (default bunkerLip.height). */
+  bunkers: (Ellipse & { lip?: number })[];
   /** The pond, or null for a hole with no water. */
   water: Ellipse | null;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -71,4 +73,6 @@ export interface Course {
   corridorDist: (x: number, z: number) => number;
   trees: Tree[];
   seed: number;
+  /** The bunkers' lips, for the ball (BallSim.setBunkerLips). */
+  bunkerLips?: BunkerLip[];
 }

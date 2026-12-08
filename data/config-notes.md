@@ -190,6 +190,15 @@ The pin in the cup (`src/game/ball.ts`, eng/physics item 1). Off in the simulato
 - `flagstick.dropImpactSpeed`: a ball that hits the stick no faster than this (m/s, ground speed), low over the cup and left slower than the cup's capture speed, drops.
 - `flagstick.dropHeight`: "low": the ball's bottom no more than this (m) above the ground when it hits.
 
+## bunkerLip
+A wall on each bunker's outline (`src/game/bunkerLip.ts`, eng/physics item 2). A bunker in the hole data may set its own `lip` (metres); the rest take `bunkerLip.height`. Off in the simulator unless set (the golden numbers are the original build's); the game sets them for both difficulties.
+- `bunkerLip.height`: the default lip, in metres above the ground at the outline (1.5 cm: under the ball's radius, so a firm putt can roll out).
+- `bunkerLip.restitution`: share of the speed into the lip that comes back out when the ball meets it.
+- `bunkerLip.tangentKeep`: share of the speed along the lip (and of the vertical speed) kept.
+- `bunkerLip.spinKeep`: share of the spin kept.
+- `bunkerLip.kickSpeed`: a ball rolling in over a lip faster than this (m/s, toward the lip) is kicked into the air.
+- `bunkerLip.kick`: the upward speed it gets, as a share of that speed.
+
 ## golfer
 The golfer built in code (src/player/golfer.ts), posed with two-bone IK each frame (course/golf-1 item 5).
 - `golfer.shirt`, `golfer.trousers`, `golfer.cap`: colours.
