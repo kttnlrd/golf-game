@@ -12,8 +12,10 @@
 //   Arcade (the run branch): card ──▶ draft ──▶ loading | shop (an act's end) ──▶ loading;
 //   card | settle (a putter broke, no spare) ──▶ runOver;  finished ──▶ runWon | runOver;
 //   runOver | runWon ──New run──▶ loading;  title ──Continue run──▶ draft | shop
-//   Arcade (hazards): flyover | address | swing | walk | settle ──a blast knocks the ball at
-//   rest──▶ flight (played on with no stroke; from settle the shot simply goes on)
+//   Arcade (hazards): flyover | address | swing | walk | roam | settle ──a blast knocks the
+//   ball at rest──▶ flight (played on with no stroke; from settle the shot simply goes on)
+//   Arcade (the walk branch): settle ──▶ roam ──▶ address (the player walks the golfer to the
+//   ball himself, instead of the walk)
 
 /** Every state of the round. */
 export type FlowState =
@@ -37,6 +39,8 @@ export type FlowState =
   | 'holed'
   /** The golfer walks to the ball. */
   | 'walk'
+  /** Arcade: the player walks the golfer to the ball (free roam), picking things up. */
+  | 'roam'
   /** The holing shot again, from the side. */
   | 'replay'
   /** The scorecard after a hole, with Next hole. */
@@ -65,6 +69,7 @@ export const FLOW_STATES: readonly FlowState[] = [
   'settle',
   'holed',
   'walk',
+  'roam',
   'replay',
   'card',
   'finished',
@@ -88,8 +93,9 @@ const ROUND: Readonly<Record<FlowState, readonly FlowState[]>> = {
   flight: ['rolling', 'settle'],
   rolling: ['flight', 'settle'],
   // the next shot (walking there unless already there), or the cup
-  settle: ['walk', 'address', 'holed', 'runOver', 'flight'],
+  settle: ['walk', 'roam', 'address', 'holed', 'runOver', 'flight'],
   walk: ['address', 'flight'],
+  roam: ['address', 'flight'],
   // a shot too short to replay goes straight to the card
   holed: ['replay', 'card', 'finished'],
   replay: ['card', 'finished'],

@@ -127,5 +127,9 @@ export const barrel: EntityBehaviour<BarrelState> = {
       reach = g.club ? B.clubReach : g.reach;
     if (Math.hypot(g.x - e.x, g.z - e.z) < spec.radius + reach) explode(s, e, ctx);
   },
+  // a boom ball's blast lights it: it goes off a moment later and chains (the walk branch)
+  onBlast(s) {
+    if (!s.gone && s.fuse < 0) s.fuse = B.chainDelay;
+  },
   snapshot: s => ({ gone: s.gone, fuse: s.fuse }),
 };

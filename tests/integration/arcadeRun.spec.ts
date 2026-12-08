@@ -57,7 +57,7 @@ function advance(opts: { at: { hole: number; stroke: number } | null; fly: numbe
       s = fold();
       continue;
     }
-    if (s.state === `flyover` || s.state === `walk` || s.state === `replay`) {
+    if (s.state === `flyover` || s.state === `walk` || s.state === `roam` || s.state === `replay`) {
       g.press(`Space`);
       s = step();
       continue;

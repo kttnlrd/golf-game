@@ -92,7 +92,7 @@ test('Arcade: the bank forced to 1, the hole blown: run over, a new run @arcade'
       st = () => g.state() as { state: string; meter: { phase: string } };
     for (let i = 0; i < 20000 && !['card', 'runOver'].includes(st().state); i++) {
       const s = st();
-      if (s.state === 'flyover' || s.state === 'walk' || s.state === 'replay') g.press('Space');
+      if (s.state === 'flyover' || s.state === 'walk' || s.state === 'roam' || s.state === 'replay') g.press('Space');
       else if (s.state === 'address' && s.meter.phase === 'idle') {
         g.hold('Space', 8);
         for (let k = 0; k < 300 && st().meter.phase === 'accuracy'; k++) g.step(1, false);

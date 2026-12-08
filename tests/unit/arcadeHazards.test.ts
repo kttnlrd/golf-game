@@ -279,15 +279,15 @@ describe('the registry and the field', () => {
     const warn = vi.fn(),
       world = new EntityWorld(
         [
-          { id: 'p', type: 'pickup', x: 0, z: 0, params: { kind: 'coins' } },
+          { id: 'p', type: 'enemy_spawn', x: 0, z: 0, params: { kind: 'goose' } },
           { id: 'b', type: 'barrel', x: 5, z: 0 },
         ],
         { rng: mulberry32(1), heightAt: flat, emit: () => {}, warn },
       );
     expect(world.live.map(l => l.def.id)).toEqual(['b']);
-    expect(world.ignored).toEqual(['pickup']);
+    expect(world.ignored).toEqual(['enemy_spawn']);
     expect(warn).toHaveBeenCalledOnce();
-    expect(warn.mock.calls[0][0]).toMatch(/pickup/);
+    expect(warn.mock.calls[0][0]).toMatch(/enemy_spawn/);
   });
 
   it('the same seed gives the same entities, step for step; another seed another', () => {

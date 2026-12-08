@@ -4,6 +4,7 @@ import { CONFIG } from '../config';
 import { BallSim, CUP_RADIUS, type Launch, type SurfaceOverrides } from './ball';
 import { shotParams, type LieOverrides } from './clubs';
 import type { BunkerLip } from './bunkerLip';
+import { splitBalls, type SpecialBall } from './specialBalls';
 import type { Course, HeightFn, Surface, XYZ, XZ } from './types';
 
 const P = CONFIG.preview;
@@ -14,6 +15,8 @@ export interface PreviewResult {
   rest: XZ;
   /** A putt's roll at 100 % (m), the meter's scale; absent for full swings. */
   range?: number;
+  /** Arcade's split ball: the two side balls' paths from the apex (to their landing). */
+  sides?: XYZ[][];
 }
 
 /** The round's options for the preview: its cup and its putt meter's scale. */
@@ -36,6 +39,9 @@ export interface PreviewOptions {
   /** A green whose height moves (Arcade's silly greens): the run simulates ahead from start()
    * seconds, a substep at a time, on the height at each moment. */
   timed?: { heightAtTime(x: number, z: number, t: number): number; start(): number };
+  /** Arcade: the special ball the shot will be struck with (its effect flown in the preview:
+   * sticky, bouncy, heavy, ghost and homing alike; the split's three lines). Default none. */
+  effect?: () => SpecialBall | null;
 }
 
 export interface ShotPreview {
@@ -61,18 +67,36 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
   const timed = opts.timed;
   let at = 0;
   if (timed) sim.heightAt = (x, z) => timed.heightAtTime(x, z, at);
-  let landed: XYZ | null = null;
+  let landed: XYZ | null = null,
+    sides: BallSim[] = [];
   sim.onEvent = (type, data) => {
     if (type === 'land' && !landed) landed = { x: data.x, y: data.y, z: data.z };
+    // the split ball: its side balls from the apex
+    if (type === 'apex') sides = splitBalls(sim);
   };
+  /** A side ball's path from the apex: to its landing (or to rest for Laser Sight's line). */
+  function sidePath(b: BallSim, dt: number, toRest: boolean): XYZ[] {
+    let down = false;
+    b.onEvent = type => {
+      if (type === 'land') down = true;
+    };
+    const path: XYZ[] = [{ ...b.position }];
+    for (let t = 0; t < P.maxTime; t += dt) {
+      b.step(dt);
+      path.push({ x: b.position.x, y: b.position.y, z: b.position.z });
+      if (['rest', 'holed', 'water', 'ob'].includes(b.phase) || (down && !toRest)) break;
+    }
+    return path;
+  }
   function run(from: XZ, clubId: string, power: number, accuracy: number, lie: Surface, aimYaw: number): PreviewResult {
     if (timed) at = timed.start();
     sim.place(from.x, from.z);
     landed = null;
+    sides = [];
     const putt = clubId === 'putter',
       range = putt ? (opts.puttRange?.(from) ?? CONFIG.shot.putterMaxDistance) : undefined;
     const launch = shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range, lies: opts.lies });
-    sim.launch(opts.adjust ? opts.adjust(launch, clubId) : launch);
+    sim.launch({ ...(opts.adjust ? opts.adjust(launch, clubId) : launch), effect: opts.effect?.() ?? null });
     const path: XYZ[] = [{ x: from.x, y: sim.position.y, z: from.z }],
       dt = putt ? P.puttStepDt : P.stepDt,
       longer = putt ? 1 : (opts.aimLine?.() ?? 1);
@@ -102,6 +126,7 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
     const last = path[path.length - 1];
     const result: PreviewResult = { path, land: landed || { x: last.x, z: last.z }, rest: { x: last.x, z: last.z } };
     if (range !== undefined) result.range = range;
+    if (sides.length) result.sides = sides.map(b => sidePath(b, dt, longer > 1));
     return result;
   }
   return { run };

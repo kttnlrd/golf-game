@@ -26,6 +26,8 @@ import { createPlayView } from './view/play';
 import { createStage } from './view/scene';
 import { createWorld } from './view/world';
 import { createEntityView } from './view/entities';
+import { createRoamView } from './view/roam';
+import { createRoamUi } from './ui/roam';
 
 // ---- The game ---------------------------------------------------------------------------
 // Seeded (?seed= or ?manual=1): every random draw comes from the seed, a stream per use;
@@ -87,9 +89,13 @@ const loop = createLoop({
       session.update(dt);
       return;
     }
+    // Arcade's free walk reads the direction held (keys, stick, touch stick)
+    session.setMove(input.move);
     session.update(dt, aimTurn(input));
     play.update(dt);
     hazards.update(dt);
+    roamView.update(dt);
+    roamUi.update();
     hudView.update();
     arcade.update();
     world.update(session.time, session.wind, stage.camera);
@@ -103,7 +109,10 @@ const world = createWorld(stage, session, hud, { nextFrame: loop.nextFrame, allA
   play = createPlayView(stage, session, world),
   // Arcade: the hole's hazards and silly green
   hazards = createEntityView(stage, session, world, sound, play.golfer),
-  input = bindControls(stage.canvas, hud, hudView, session, sound, world);
+  input = bindControls(stage.canvas, hud, hudView, session, sound, world),
+  // Arcade's walk: the pickups, the split balls, the pace bar, the bag
+  roamView = createRoamView(stage, session, sound),
+  roamUi = createRoamUi(session, (x, y) => input.setTouchMove(x, y));
 
 // ---- The tweak panel (dev server only; no build carries it) ------------------------------
 if (import.meta.env.DEV) void import('./dev/tune').then(m => m.openTune());

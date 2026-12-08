@@ -56,6 +56,8 @@ export interface Hud {
       /** A putt's meter: the roll at 100 % (m), the pin mark's power, the distance to the hole,
        * and whether it is one press (no accuracy step shown). */
       putt: { range: number; pin: number; dist: number; oneStep: boolean } | null;
+      /** Arcade's free walk: within reach of the ball (the button addresses it). */
+      nearBall?: boolean;
     },
   ): void;
   /** The keyboard hints along the top (empty hides them). */
@@ -190,7 +192,7 @@ export function createHud(): Hud {
       setText(el.clubName, club.name);
       setText(el.clubCarry, club.carry ? `${club.carry} m` : `Putter`);
     },
-    setSwing(meter, { flow, carry, feel, putting, holding, putt }) {
+    setSwing(meter, { flow, carry, feel, putting, holding, putt, nearBall }) {
       const state = meter.state,
         // a putt's meter starts empty (its fill is the strength); a full swing reads 100 % idle
         power = state === `idle` ? (putt ? 0 : 1) : meter.power;
@@ -244,9 +246,9 @@ export function createHud(): Hud {
         lastHolding = !!holding;
         button.classList.toggle(`holding`, lastHolding);
       }
-      const { step, label, prompt, cls } = swingText({ flow, meter: state, power, putting, putt: !!putt, feel });
+      const { step, label, prompt, cls } = swingText({ flow, meter: state, power, putting, putt: !!putt, feel, nearBall });
       // the flyover: no power reading (the meter has not started), the panel says what it is
-      card.classList.toggle(`fly`, flow === `flyover`);
+      card.classList.toggle(`fly`, flow === `flyover` || flow === `roam`);
       if (step === lastStep && prompt === lastPrompt && label === lastLabel) return;
       lastStep = step;
       lastPrompt = prompt;

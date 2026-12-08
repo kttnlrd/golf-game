@@ -3,6 +3,7 @@
 import { barrel } from './barrel';
 import { carRoad } from './carRoad';
 import { gustZone } from './gustZone';
+import { pickup } from './pickup';
 import { registerEntity } from './registry';
 import { sprinkler } from './sprinkler';
 import { trampoline } from './trampoline';
@@ -12,6 +13,8 @@ registerEntity('trampoline', trampoline);
 registerEntity('sprinkler', sprinkler);
 registerEntity('car_road', carRoad);
 registerEntity('gust_zone', gustZone);
+// the walk branch's: the pickups in the rough
+registerEntity('pickup', pickup);
 
 export { EntityWorld, entityBehaviour, registerEntity } from './registry';
 export type { BallBody, EntityBehaviour, EntityCtx, EntityEvent, EntityType, GolferBody, HoleEntity, LiveEntity, WearCause } from './types';

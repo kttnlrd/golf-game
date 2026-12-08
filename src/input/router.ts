@@ -19,6 +19,10 @@ export interface ActionTarget {
   unplayable(): void;
   /** Arcade: B (pad RB): the next special ball. */
   ball?(): void;
+  /** Arcade's walk: T (pad LB): "To ball". */
+  toBall?(): void;
+  /** Arcade: I (pad RT): the bag (inventory) opens or closes. */
+  inventory?(): void;
   /** Arcade's menus (the draft, the shop, the run's end): an action while one is open; true
    * when the menu takes it (once: a fresh press, not a held key's repeat). */
   menu?(action: Action, once: boolean): boolean;
@@ -43,6 +47,9 @@ export interface Router {
   tap(action: Action, info: DownInfo): void;
   /** The held aim: -1 left, 1 right, 0 none or both. */
   aim(): number;
+  /** Arcade's walk: the held direction (x right, y forward; each -1, 0 or 1, from the move keys
+   * and the arrows) and whether run is held. */
+  move(): { x: number; y: number; run: boolean };
   /** Lets go of everything held (the window lost focus). */
   releaseAll(): void;
 }
@@ -101,6 +108,12 @@ export function createRouter(act: ActionTarget): Router {
         case `ball`:
           if (once) act.ball?.();
           return false;
+        case `toBall`:
+          if (once) act.toBall?.();
+          return false;
+        case `inventory`:
+          if (once) act.inventory?.();
+          return false;
         default:
           return false; // aim is read each frame
       }
@@ -120,6 +133,11 @@ export function createRouter(act: ActionTarget): Router {
       held.get(action)?.delete(info.source);
     },
     aim: () => (isHeld(`aimRight`) ? 1 : 0) - (isHeld(`aimLeft`) ? 1 : 0),
+    move: () => ({
+      x: (isHeld(`moveRight`) || isHeld(`aimRight`) ? 1 : 0) - (isHeld(`moveLeft`) || isHeld(`aimLeft`) ? 1 : 0),
+      y: (isHeld(`moveUp`) || isHeld(`clubUp`) ? 1 : 0) - (isHeld(`moveDown`) || isHeld(`clubDown`) ? 1 : 0),
+      run: isHeld(`run`),
+    }),
     releaseAll() {
       held.clear();
     },

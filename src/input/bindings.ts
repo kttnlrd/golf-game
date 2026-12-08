@@ -4,7 +4,26 @@
 // The hints read their labels from here, so a rebound key shows in every hint.
 
 /** Every action the game knows. */
-export type Action = 'swing' | 'aimLeft' | 'aimRight' | 'clubUp' | 'clubDown' | 'confirm' | 'skip' | 'toggleView' | 'mute' | 'unplayable' | 'ball';
+export type Action =
+  | 'swing'
+  | 'aimLeft'
+  | 'aimRight'
+  | 'clubUp'
+  | 'clubDown'
+  | 'confirm'
+  | 'skip'
+  | 'toggleView'
+  | 'mute'
+  | 'unplayable'
+  | 'ball'
+  // Arcade's free walk (the arrows walk too): held directions, run, "To ball", the bag
+  | 'moveUp'
+  | 'moveDown'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'run'
+  | 'toBall'
+  | 'inventory';
 
 /** The actions in the order the controls panel lists them, with their names. */
 export const ACTIONS: readonly { id: Action; name: string; note?: string }[] = [
@@ -19,6 +38,13 @@ export const ACTIONS: readonly { id: Action; name: string; note?: string }[] = [
   { id: `mute`, name: `Sound on/off` },
   { id: `unplayable`, name: `Unplayable`, note: `then 1 to 4` },
   { id: `ball`, name: `Special ball`, note: `Arcade` },
+  { id: `moveUp`, name: `Walk forward`, note: `Arcade` },
+  { id: `moveDown`, name: `Walk back`, note: `Arcade` },
+  { id: `moveLeft`, name: `Walk left`, note: `Arcade` },
+  { id: `moveRight`, name: `Walk right`, note: `Arcade` },
+  { id: `run`, name: `Run`, note: `hold, Arcade` },
+  { id: `toBall`, name: `To ball`, note: `Arcade` },
+  { id: `inventory`, name: `Bag`, note: `Arcade` },
 ];
 
 /** A gamepad button by its standard-mapping name (Xbox layout). */
@@ -50,6 +76,13 @@ export function defaultBindings(): Bindings {
     mute: { key: [`KeyM`], pad: [`Back`] },
     unplayable: { key: [`KeyU`], pad: [`X`] },
     ball: { key: [`KeyB`], pad: [`RB`] },
+    moveUp: { key: [`KeyW`], pad: [] },
+    moveDown: { key: [`KeyS`], pad: [] },
+    moveLeft: { key: [`KeyA`], pad: [] },
+    moveRight: { key: [`KeyD`], pad: [] },
+    run: { key: [`ShiftLeft`, `ShiftRight`], pad: [`LS`] },
+    toBall: { key: [`KeyT`], pad: [`LB`] },
+    inventory: { key: [`KeyI`], pad: [`RT`] },
   };
 }
 
@@ -130,6 +163,11 @@ export interface HintLabels {
   club: string;
   view: string;
   mute: string;
+  /** Arcade's walk: the four move keys ("WASD"), run, To ball, the bag. */
+  move: string;
+  run: string;
+  toBall: string;
+  inventory: string;
 }
 
 /** Two labels as one ("D-pad ←" and "D-pad →" read "D-pad ← →"). */
@@ -155,6 +193,10 @@ export function hintLabels(b: Bindings, pad: boolean): HintLabels {
     club: pairLabel(first(`clubUp`), first(`clubDown`)),
     view: first(`toggleView`),
     mute: first(`mute`),
+    move: [`moveUp`, `moveLeft`, `moveDown`, `moveRight`].map(a => first(a as Action)).join(``),
+    run: first(`run`),
+    toBall: first(`toBall`),
+    inventory: first(`inventory`),
   };
 }
 

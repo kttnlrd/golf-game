@@ -26,11 +26,15 @@ export interface SwingTextInput {
   putt: boolean;
   /** The strike's word once the meter is done. */
   feel: { word: string; cls: string } | null;
+  /** Arcade's free walk: the golfer is within reach of the ball. */
+  nearBall?: boolean;
 }
 
 /** The panel's step, label and prompt for this state. */
-export function swingText({ flow, meter, power, putting, putt, feel }: SwingTextInput): SwingText {
+export function swingText({ flow, meter, power, putting, putt, feel, nearBall }: SwingTextInput): SwingText {
   if (flow === `walk`) return { step: -1, label: `Skip`, prompt: `Walking to the ball`, cls: `` };
+  // Arcade's free walk: at the ball the button addresses it, else it walks there
+  if (flow === `roam`) return nearBall ? { step: -1, label: `Address`, prompt: `At the ball`, cls: `` } : { step: -1, label: `To ball`, prompt: `Walk to the ball`, cls: `` };
   if (flow === `flyover`) return { step: -1, label: `Skip`, prompt: `Flyover · press to skip`, cls: `` };
   if (meter === `idle`) return { step: 0, label: `Hold`, prompt: putting ? `Hold to set putt strength` : `Hold to build power`, cls: `` };
   if (meter === `power`)

@@ -81,6 +81,7 @@ export function bindHud(hud: Hud, session: Session): HudView {
         putting,
         holding: s.holding,
         putt: s.putt,
+        nearBall: s.nearBall,
       });
       const windFrom = Math.atan2(s.wind.x, -s.wind.z);
       hud.setWind(windFrom - s.yaw, Math.hypot(s.wind.x, s.wind.z) * 3.6);

@@ -186,8 +186,8 @@ describe('a knock in play', () => {
     (s.hazards!.entities.live[0].state as { fuse: number }).fuse = 0.01;
     s.update(1 / 60);
     expect(s.state).toBe('flight');
-    for (let i = 0; i < 4000 && !s.flow.is('address', 'walk'); i++) s.update(1 / 60);
-    expect(s.flow.is('address', 'walk')).toBe(true);
+    for (let i = 0; i < 4000 && !s.flow.is('address', 'walk', 'roam'); i++) s.update(1 / 60);
+    expect(s.flow.is('address', 'walk', 'roam')).toBe(true);
     expect(s.stroke).toBe(1);
     expect(Math.hypot(s.ballPos.x - tee.x, s.ballPos.z - tee.z)).toBeGreaterThan(0.5);
   });

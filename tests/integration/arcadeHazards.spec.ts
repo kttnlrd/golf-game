@@ -53,7 +53,7 @@ test('a putt into a barrel: the blast throws the ball and the barrel is gone', a
   await teeOff(page);
   const s = await arcade(page);
   expect(s.greenModifier).toBeNull();
-  expect(s.entities.map(e => e.type).sort()).toEqual(['barrel', 'car_road', 'gust_zone', 'sprinkler', 'trampoline']); // the pickup is ignored
+  expect(s.entities.map(e => e.type).sort()).toEqual(['barrel', 'car_road', 'gust_zone', 'pickup', 'sprinkler', 'trampoline']); // the pickup is live now (arc/roam)
   await step(page, 90); // the camera settles behind the ball
   await shot(page, 'hazards-green-address');
   await puttAtPin(page);
@@ -110,7 +110,7 @@ test('a putt on a wavy green: the green moves while the ball rolls on it, to res
   }
   await step(page, 0);
   await shot(page, 'green-waves-rolling');
-  await stepUntil(page, ['address', 'walk', 'holed', 'replay', 'card', 'finished'], 3600);
+  await stepUntil(page, ['address', 'walk', 'roam', 'holed', 'replay', 'card', 'finished'], 3600);
   expect(new Set(ys).size).toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });

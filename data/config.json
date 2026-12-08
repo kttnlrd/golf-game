@@ -671,5 +671,31 @@
     "snapChance": 0.35, "ductTapeDurability": 5, "repair": 40,
     "carrySpeedExponent": 0.8,
     "prices": { "common": 4, "rare": 8, "cursed": 6, "club": 7, "ballCommon": 3, "ballRare": 5, "repair": 3 }
+    },
+  "arcade.walk": {
+    "walkSpeed": 2.6, "runSpeed": 5.4, "accel": 12, "turnRate": 9, "runStick": 0.92,
+    "radius": 0.3, "reachBall": 1.5, "stopSpeed": 0.15, "camFollowRate": 2.2, "stride": 0.34,
+    "slope": { "uphillSlow": 3, "minFactor": 0.4 },
+    "surfaceSpeed": { "tee": 1, "fairway": 1, "green": 1, "rough": 0.88, "bunker": 0.6 },
+    "auto": { "speed": 3.2, "maxTime": 5 },
+    "knock": { "seconds": 0.7, "speed": 4, "decay": 4, "fromBlast": 5 },
+    "pace": { "gracePerPar": 12, "fullPerPar": 40, "curve": 1.5 },
+    "pickups": {
+      "radius": 1.1, "glintEvery": [3, 5.5], "glintSeconds": 0.5,
+      "coins": [[2, 4], [3, 5], [4, 7]],
+      "lostBallCoins": [[1, 3], [2, 4], [3, 5]],
+      "lostBallBallChance": 0.35,
+      "repair": 40, "fullBagCoins": 2,
+      "clubPartRarity": ["common", "common", "rare"],
+      "toastSeconds": 2.2
+    },
+    "balls": {
+      "whiffSpeed": 0.5,
+      "bouncy": { "restitutionScale": 2, "maxRestitution": 0.92, "maxSkips": 3, "skipMaxAngleDeg": 24, "skipMinSpeed": 7, "skipRestitution": 0.6, "skipKeep": 0.82 },
+      "heavy": { "speedScale": 0.968 },
+      "homing": { "radius": 5, "gain": 4, "maxAccel": 5 },
+      "boom": { "radius": 7, "hop": 3.2 },
+      "split": { "angleDeg": 8, "fadeSeconds": 1.4 }
+    }
   }
 }

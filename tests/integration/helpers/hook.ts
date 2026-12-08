@@ -81,14 +81,16 @@ export async function teeOff(page: Page): Promise<void> {
 /** A short putt (Space held 0.3 s), then on until the ball stops or drops: the state then. */
 export async function shortPutt(page: Page): Promise<string> {
   await page.evaluate(() => window.game!.hold('Space', 18));
-  await stepUntil(page, ['address', 'walk', 'holed', 'replay', 'card', 'finished']);
+  await stepUntil(page, ['address', 'walk', 'roam', 'holed', 'replay', 'card', 'finished']);
   return (await state(page)).state;
 }
 
 /** Short putts until the ball drops (from ?putt=0.4 one is enough): then holed. */
 export async function holeOut(page: Page): Promise<void> {
   for (let i = 0; i < 6 && (await shortPutt(page)) !== 'holed'; i++) {
-    if ((await state(page)).state === 'walk') await stepUntil(page, ['address']);
+    const st = (await state(page)).state;
+    if (st === 'roam') await press(page, 'Space'); // Arcade: walk to the ball
+    if (st === 'walk' || st === 'roam') await stepUntil(page, ['address']);
   }
   expect((await state(page)).state).toBe('holed');
 }
