@@ -1,6 +1,7 @@
-// Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), the on-screen
-// aim and club buttons, and on the 3D view a drag to aim or a hold to swing. Pointer Events,
-// so mouse, touch and pen share one path.
+// Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), Enter or
+// Space for Tee off and Play again, the on-screen aim and club buttons, and on the 3D view a
+// drag to aim or a hold to swing. Pointer Events, so mouse, touch and pen share one path;
+// each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
 import { CONFIG } from '../config';
 import type { Hud } from '../ui/hud';
 
@@ -13,6 +14,8 @@ export interface InputActions {
   release(): void;
   changeClub(step: number): void;
   start(): void;
+  /** Whether Tee off / Play again is on screen (Enter or Space starts the round). */
+  canStart(): boolean;
   /** Whether a drag on the view may aim (at address, meter idle). */
   canDragAim(): boolean;
   /** Turns the aim by radians (drag). */
@@ -29,40 +32,81 @@ export interface Input {
 export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions): Input {
   const input: Input = { keys: {}, aimHold: 0 };
 
+  // The Swing button: held by one pointer at a time; it lets go when that pointer lifts, is
+  // cancelled (a system gesture) or loses its capture.
   const swingBtn = document.getElementById(`swing-btn`)!;
+  let swingPointer: number | null = null;
   swingBtn.addEventListener(`pointerdown`, e => {
     e.preventDefault();
+    if (swingPointer !== null) return;
+    swingPointer = e.pointerId;
     swingBtn.setPointerCapture(e.pointerId);
     act.press();
   });
-  for (const type of [`pointerup`, `pointercancel`])
-    swingBtn.addEventListener(type, e => {
-      e.preventDefault();
-      act.release();
-    });
+  const swingUp = (e: PointerEvent) => {
+    if (e.pointerId !== swingPointer) return;
+    e.preventDefault();
+    swingPointer = null;
+    act.release();
+  };
+  for (const type of [`pointerup`, `pointercancel`, `lostpointercapture`] as const) swingBtn.addEventListener(type, swingUp);
   hud.on(`club-prev`, () => act.changeClub(-1));
   hud.on(`club-next`, () => act.changeClub(1));
 
-  const holdAim = (dir: number) => () => {
-    input.aimHold = dir;
-    const up = () => {
-      input.aimHold = 0;
-      window.removeEventListener(`pointerup`, up);
-    };
-    window.addEventListener(`pointerup`, up);
+  // The aim buttons: each finger on one counts until that finger lifts or is cancelled, so
+  // lifting another finger never clears an aim still held.
+  const aimFingers = new Map<number, number>();
+  const aimNow = () => {
+    let sum = 0;
+    for (const d of aimFingers.values()) sum += d;
+    input.aimHold = Math.max(-1, Math.min(1, sum));
   };
-  hud.on(`aim-left`, holdAim(-1));
-  hud.on(`aim-right`, holdAim(1));
+  for (const [id, dir] of [
+    [`aim-left`, -1],
+    [`aim-right`, 1],
+  ] as const) {
+    const btn = document.getElementById(id)!;
+    btn.addEventListener(`pointerdown`, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      aimFingers.set(e.pointerId, dir);
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {
+        // a synthetic pointer cannot be captured; its up still reaches the button
+      }
+      aimNow();
+    });
+    const up = (e: PointerEvent) => {
+      if (aimFingers.get(e.pointerId) !== dir) return;
+      aimFingers.delete(e.pointerId);
+      aimNow();
+    };
+    for (const type of [`pointerup`, `pointercancel`, `lostpointercapture`] as const) btn.addEventListener(type, up);
+  }
+  // a window losing focus mid-hold (a call, a notification) lets go of everything
+  window.addEventListener(`blur`, () => {
+    aimFingers.clear();
+    aimNow();
+    for (const k of Object.keys(input.keys)) input.keys[k] = false;
+  });
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
   document.getElementById(`replay`)!.addEventListener(`click`, act.start);
 
   window.addEventListener(`keydown`, e => {
+    // Enter or Space on the title or the scorecard: Tee off / Play again
+    if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart()) {
+      e.preventDefault();
+      if (!e.repeat) act.start();
+      return;
+    }
     if (e.code === `Space`) {
       e.preventDefault();
       if (!e.repeat) act.press();
     }
-    if (e.code === `ArrowUp`) act.changeClub(-1);
-    if (e.code === `ArrowDown`) act.changeClub(1);
+    // one club a press: a held key's repeats do not run through the bag
+    if (e.code === `ArrowUp` && !e.repeat) act.changeClub(-1);
+    if (e.code === `ArrowDown` && !e.repeat) act.changeClub(1);
     input.keys[e.code] = true;
   });
   window.addEventListener(`keyup`, e => {
@@ -70,11 +114,14 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     if (e.code === `Space`) act.release();
   });
 
-  // on the view: a drag aims; a still hold of 180 ms starts the swing; elsewhere a tap presses
-  let drag: { x: number; moved: boolean; timer: ReturnType<typeof setTimeout>; powering?: boolean } | null = null;
+  // On the view: one pointer at a time drags to aim, or holds still 180 ms to swing; other
+  // fingers are ignored until it lifts. Elsewhere (not aiming) a tap presses.
+  let drag: { id: number; x: number; moved: boolean; timer: ReturnType<typeof setTimeout>; powering?: boolean } | null = null;
   canvas.addEventListener(`pointerdown`, e => {
+    if (drag) return;
     if (act.canDragAim()) {
       drag = {
+        id: e.pointerId,
         x: e.clientX,
         moved: false,
         timer: setTimeout(() => {
@@ -84,11 +131,15 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
           }
         }, FLOW.holdDelayMs),
       };
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // a synthetic pointer cannot be captured
+      }
     } else act.press();
   });
   canvas.addEventListener(`pointermove`, e => {
-    if (!drag || drag.powering) return;
+    if (!drag || drag.id !== e.pointerId || drag.powering) return;
     const dx = e.clientX - drag.x;
     if (Math.abs(dx) > FLOW.dragThresholdPx) drag.moved = true;
     if (drag.moved) {
@@ -96,14 +147,13 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
       drag.x = e.clientX;
     }
   });
-  const end = () => {
-    if (drag) {
+  const end = (e: PointerEvent) => {
+    if (drag && drag.id === e.pointerId) {
       clearTimeout(drag.timer);
       if (drag.powering) act.release();
       drag = null;
     }
   };
-  canvas.addEventListener(`pointerup`, end);
-  canvas.addEventListener(`pointercancel`, end);
+  for (const type of [`pointerup`, `pointercancel`, `lostpointercapture`] as const) canvas.addEventListener(type, end);
   return input;
 }

@@ -140,6 +140,7 @@ function rollWind(): void {
 
 /** Tee off (and Play again): a fresh ball, wind and card, then the flyover. */
 function startRound(): void {
+  if (game.state !== `title` && game.state !== `card`) return;
   rollWind();
   ball = new BallSim({
     heightAt: course.heightAt,
@@ -366,6 +367,7 @@ const input = bindInput(canvas, hud, {
       hud.loading(loading.progress, true);
     }
   },
+  canStart: () => game.state === `title` || game.state === `card`,
   canDragAim: () => game.state === `address` && meter.state === `idle`,
   aimBy: r => {
     game.yaw += r;
