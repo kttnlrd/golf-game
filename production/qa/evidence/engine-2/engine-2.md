@@ -52,6 +52,12 @@ manual run; the save's `savedAt`/round dates are wall time (not in `state()`).
 - CI: https://github.com/kttnlrd/golf-game/actions/runs/48041247102 — success in 3 min 8 s
   (498 unit tests; 13 boot/hook specs in 43 s; course engine and robustness, 5 specs, 1.6 min).
   Linux gives the same round: scores 5, 4, 5, 7,127 states, sha256 `38a591bc85766dfc`.
+- CI went red once: the tag's first run (48041882715, twice) failed robust.spec's "graphics
+  never restored" case. On Linux Chromium the page reloaded after a context lost for good came
+  back without the tab's sessionStorage, so the auto-continue flag was gone and the spec's seed
+  ran again. Fixed: the flag is a time in localStorage (honoured within a minute), the spec
+  seeds once per browser context. Then green on `studio` (48045553530) and on the tag
+  (48046393069, 3 min 41 s; the round's hash the same).
 
 ## Notes
 
