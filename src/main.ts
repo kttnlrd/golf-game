@@ -427,9 +427,12 @@ function onBallEvent(type: BallEvent, data: BallEventData): void {
     sound.cup();
   }
   if (type === `water`) sound.splash();
-  if (type === `tree`) sound.tree();
+  if (type === `tree`) sound.tree(data?.part, Math.hypot(ball.velocity.x, ball.velocity.y, ball.velocity.z));
   if ((type === `land` || type === `bounce`) && data) sound.land(data.surface, data.speed ?? 0);
-  if (type === `lipout`) hud.banner(`Lip out!`, 1.2);
+  if (type === `lipout`) {
+    hud.banner(`Lip out!`, 1.2);
+    sound.lipout(Math.hypot(ball.velocity.x, ball.velocity.z));
+  }
   if (data) {
     if (type === `land` || type === `bounce`) {
       grass.press(data.x, data.z, 0.7, 1, 1);

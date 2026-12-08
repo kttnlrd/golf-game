@@ -294,11 +294,11 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `grass.coverageCell`: metres per cell of the coarse map of where grass grows (green, sand and water grow none), which tiles are checked against.
 
 ## audio
-All sounds are synthesised (src/audio/sound.ts); these are their loudness (0 to 1, before `master`).
+The impacts (footsteps, landings on grass and green, trees, cup, lip-out, putter tap) are recordings from Kenney Impact Sounds (assets/sounds/); the club strike, splash, wind and birds are synthesised (src/audio/sound.ts). Each impact's synthesised version stays as the stand-in until its recording is decoded. These are their loudness (0 to 1, before `master`).
 - `audio.master`: the overall volume (mute sets it to 0).
 - `audio.strike`: a club striking the ball at full power; it falls to 30% at no power.
 - `audio.putt`: the putter's tap at full strength.
-- `audio.land`: the ball landing or bouncing at 20 m/s or more; quieter below.
+- `audio.land`: the ball landing or bouncing at `landFullSpeed` or more; quieter below.
 - `audio.tree`: the ball hitting a tree.
 - `audio.footstep`: a footstep walking to the ball (quieter off the rough).
 - `audio.cup`: the ball dropping into the cup.
@@ -308,3 +308,9 @@ All sounds are synthesised (src/audio/sound.ts); these are their loudness (0 to 
 - `audio.windFullMs`: the wind speed (m/s) at which the hiss is at full volume.
 - `audio.birds`: a bird's chirps.
 - `audio.birdGapMin`, `audio.birdGapMax`: seconds between birds (random in between).
+- `audio.samplePitch`: each recording plays at a random pitch within this fraction either side (0.06 = ±6%), so repeats do not sound identical.
+- `audio.landFullSpeed`: m/s at which a landing (and, at a quarter of it, a lip-out) is at full volume.
+- `audio.grassSample`, `audio.greenSample`, `audio.stepSample`, `audio.puttSample`, `audio.cupSample`: each recording's gain against its sound's volume above, levelling the recordings with the synthesised sounds (they are recorded quieter than full scale).
+- `audio.treeFullSpeed`: m/s at which a tree hit is at full volume.
+- `audio.treeMediumAt`: above this fraction of full volume a tree hit uses the heavier wood knock (impactWood_medium), below it the light one.
+- `audio.canopyKnock`: a hit through the canopy knocks at this fraction of a trunk hit (with a synthesised leaf rustle).

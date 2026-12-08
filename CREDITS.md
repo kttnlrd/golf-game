@@ -17,10 +17,18 @@ used to make and check the game and are not shipped in it.
 
 ## Sound
 
-Every sound is synthesised at run time with the Web Audio API (oscillators and filtered
-noise, `src/audio/sound.ts`). No recorded sounds or sound files are used.
+| Pack | Author | Licence | Files | Used for |
+|---|---|---|---|---|
+| [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds) | Kenney ([www.kenney.nl](https://www.kenney.nl)) | CC0 1.0 (public domain) | 40 `.ogg` files in `assets/sounds/`, unchanged | footsteps (`footstep_grass_*`), tree hits (`impactWood_light_*`, `impactWood_medium_*`), landing on grass (`impactSoft_medium_*`) and on the green (`impactGeneric_light_*`), the cup and lip-outs (`impactTin_medium_*`, `impactMetal_light_*`), the putter tap (`impactPlate_light_*`) |
+
+CC0 asks for nothing; Kenney is credited because the pack asks for it kindly. Each file's
+origin and hash is in `assets/provenance.yaml`.
+
+The club strike, the splash, the wind and the birds are synthesised at run time with the
+Web Audio API (oscillators and filtered noise, `src/audio/sound.ts`).
 
 ## Fonts, art and textures
 
 No font files: the page uses the system's serif and sans-serif fonts. The terrain, trees,
-golfer, flag and sky are generated in code; no images or models are bundled.
+golfer, flag and sky are generated in code; no images or models are bundled. The only
+bundled files are the sounds above.

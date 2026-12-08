@@ -1,0 +1,332 @@
+# Where each file in assets/ came from, one entry per file, added with it. The field names are the
+# same as a one-shot's provenance record, so a grown game's entries carry over.
+# The game imports its assets in the code, so this file never enters a build.
+# - path: assets/hit.wav      # relative to the project root
+#   origin: ai                # ai | bought | cc0 | you | outsourced | template | plugin | licensed | code | unknown
+#   tool: "what made or fetched it: the generator, or the script for code"
+#   model: "the model ID, when a model made it or an AI wrote its code"
+#   source: {vendor: "who made or sold it", product: "its name", url: "where from"}   # a download
+#   licence: {id: CC0-1.0}    # a download: the SPDX id where one exists
+#   date: 2026-01-31
+#   ships: true               # false for a file only the build uses
+#   placeholder: true         # until it is replaced, with _ph before the extension; leave the line out otherwise
+- path: assets/sounds/footstep_grass_000.ogg
+  sha256: 9d49497777405d78d7cf7f2888e28277f3a23192300cfd1d79d54876b20f479f
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/footstep_grass_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/footstep_grass_001.ogg
+  sha256: fb28781bd22b2eefdc14077f1adf5c94d7fe9c3a130194633b55f3e0d39d9f04
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/footstep_grass_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/footstep_grass_002.ogg
+  sha256: 73a520139f5be716a403bfe9c80e0e94d1e61d8e9de04a354b336392164b53dc
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/footstep_grass_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/footstep_grass_003.ogg
+  sha256: 0546e1d8ab2def714425701a18bd34c5ee2794b12e858e5b595aabcf38a34137
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/footstep_grass_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/footstep_grass_004.ogg
+  sha256: 086fd4ab3546a507ea5f5c759a9a10e535c95ade13705c238bc0eeffd7d4e8ba
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/footstep_grass_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactGeneric_light_000.ogg
+  sha256: f0e982611e97512fee5f777986b67e8b435434b601f94992ec044f7e89fb5acb
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactGeneric_light_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactGeneric_light_001.ogg
+  sha256: c3cd1c073d186ae8fa35788ba94de581f1826e7427a7bb26490b2695fac18efa
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactGeneric_light_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactGeneric_light_002.ogg
+  sha256: d0bf60905b59ff630ffe01eb0edeeacd2504eaa8fb6523aeef7d2458b78264d3
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactGeneric_light_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactGeneric_light_003.ogg
+  sha256: 0e8896706130f6bc88cdf1f0157aaacdbe88dce86cf0330f9136e44eb1209e81
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactGeneric_light_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactGeneric_light_004.ogg
+  sha256: f906fa3a37acc4372787b496efcedefa2856045d5ec9456a3bd6c303c0eabb41
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactGeneric_light_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactMetal_light_000.ogg
+  sha256: 33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactMetal_light_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactMetal_light_001.ogg
+  sha256: fba69c467ddd85da7b1d82e259f936b876d9ba6a3d6f1b24bdd10468e46bfe08
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactMetal_light_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactMetal_light_002.ogg
+  sha256: 25a96f90a9a1f88a531e824e126f0519504625e5635e65a72e4f31611428db29
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactMetal_light_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactMetal_light_003.ogg
+  sha256: 92d5db6bfc672d9dc1b4f390b2900504f013187fa36335472554fafefa9050b1
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactMetal_light_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactMetal_light_004.ogg
+  sha256: 9b1c35820fba507081261f19ab5f461f69a5e2627a7d91acdb73ca3cfc997979
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactMetal_light_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactPlate_light_000.ogg
+  sha256: 6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactPlate_light_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactPlate_light_001.ogg
+  sha256: 947915c2eb6ac57ee08fd3a48b297fd108d69abc72076e79882c21cad0eef56e
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactPlate_light_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactPlate_light_002.ogg
+  sha256: 8ac5869ea434cf0d364872774efe70b2d666a4f02ba35ddfc1e051d336721be8
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactPlate_light_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactPlate_light_003.ogg
+  sha256: dbfb7c1d002576696df3e9a43d6639ee3f342068398b5e7b55bc2389d20508a9
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactPlate_light_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactPlate_light_004.ogg
+  sha256: 9cb33b0c0cce948313f078b60769d2f8e4075472494fc8f8129aa4a23c951897
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactPlate_light_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactSoft_medium_000.ogg
+  sha256: 7d3ba0bb5e60a11b5d3e558c141303dcf494256675fbf753c0d252d2cf0481e3
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactSoft_medium_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactSoft_medium_001.ogg
+  sha256: 7642a4fd43e547afe4f7adfadb3dabb681c0ff512f52c1674bae30a726841faf
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactSoft_medium_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactSoft_medium_002.ogg
+  sha256: 5069e3571a77d7f7aae9ef71d0364aa245fb7d64a7c8cc9956f221d03088c089
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactSoft_medium_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactSoft_medium_003.ogg
+  sha256: 5c4a1f35fde7e14046931da7bc3d1b23736541b7190ba107e08a379c4ca43cd6
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactSoft_medium_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactSoft_medium_004.ogg
+  sha256: b0a4dea90eed47accf50b768beff1166f2f1486fb139e4d025b2427637624bca
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactSoft_medium_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactTin_medium_000.ogg
+  sha256: f4bbee66ca191ec744b84fc07ac9ed2a6fda955d51cfed8360f12b62815d3cbd
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactTin_medium_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactTin_medium_001.ogg
+  sha256: 84253095543c094d83cd749f42ecfbc96e356b60385f18a192c18eafb25b3cc6
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactTin_medium_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactTin_medium_002.ogg
+  sha256: c1d2c4f9910d4529581ae56a9a9a01454c4619fbb7d6da7616221d8ec58cc0c4
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactTin_medium_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactTin_medium_003.ogg
+  sha256: 0d18737d93ba7aa0669f751094cbc1671bbebac4fe207783922938ce75e24334
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactTin_medium_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactTin_medium_004.ogg
+  sha256: fd53e24efec3d5c1cee5a46fee70f97efd4bd01e53ac5d9b5f3b6719dfe9f5aa
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactTin_medium_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_light_000.ogg
+  sha256: eb45e35b4bed784d3f120de4afec4b0d6ac09d9e143cce8cfcb7d739e1b1f3c3
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_light_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_light_001.ogg
+  sha256: 4b76bf3ccc8e60d19188f3165b778a7817786faa6887c55d9049bcbeef3b425f
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_light_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_light_002.ogg
+  sha256: b183cf7a5bd783817e0e4b82af34ac6658fa1927049089dadc8b15c2ecc771dc
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_light_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_light_003.ogg
+  sha256: cdfbe8af2fe7ff9ee28f337a0a989deee0f327620da456c8413644880e9d0004
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_light_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_light_004.ogg
+  sha256: e10009f67ddaeb3a59a3e1129cfc1615d84ba60ab578eae07e7092ac223f099c
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_light_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_medium_000.ogg
+  sha256: 1723a9fd25103ed41af06054814e84e65f4a772bac86ab2dc927da93d9592ff5
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_medium_000.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_medium_001.ogg
+  sha256: 15271dbe8e2872dbb0ff1aeb7b12b2d2b92b7c1951c88532b9ab9158c36dfc73
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_medium_001.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_medium_002.ogg
+  sha256: 3f3f1917428b828f733a963167833c707bf88296ff158e1559c57c5cb813d799
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_medium_002.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_medium_003.ogg
+  sha256: 635c37cfcd854b187d643d450ff0397798dcc29ae94da32192b814fae6bd854c
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_medium_003.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true
+- path: assets/sounds/impactWood_medium_004.ogg
+  sha256: 7ba48f2f99c91c71be420841a91f1e69c0cbc4fe887fcd7213144d67bb87b13a
+  origin: cc0
+  tool: "copied unchanged from the downloaded pack (Audio/impactWood_medium_004.ogg)"
+  source: {vendor: "Kenney (www.kenney.nl)", product: "Impact Sounds 1.0", url: "https://kenney.nl/assets/impact-sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-08
+  ships: true

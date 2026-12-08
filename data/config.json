@@ -380,6 +380,16 @@
     "windFullMs": 5,
     "birds": 0.035,
     "birdGapMin": 4,
-    "birdGapMax": 11
+    "birdGapMax": 11,
+    "samplePitch": 0.06,
+    "landFullSpeed": 20,
+    "grassSample": 1.2,
+    "greenSample": 1.4,
+    "stepSample": 1.6,
+    "puttSample": 1.2,
+    "cupSample": 1.5,
+    "treeFullSpeed": 25,
+    "treeMediumAt": 0.5,
+    "canopyKnock": 0.4
   }
 }
