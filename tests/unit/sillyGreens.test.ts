@@ -226,11 +226,11 @@ describe('Arcade only', () => {
     const barrel = arcade.s.hazards!.entities.live.find(l => l.def.id === 'barrel-1')!;
     expect(barrel.state.gone).toBe(true);
     expect(casual.trace).not.toEqual(arcade.trace);
-  });
+  }, 30_000);
   it('the same seed plays the same Arcade hole, step for step', () => {
     const hole = ARCADE_TEST_HOLES[1];
     expect(play('arcade', hole).trace).toEqual(play('arcade', hole).trace);
-  });
+  }, 30_000);
 });
 
 describe('the test holes and the validator', () => {

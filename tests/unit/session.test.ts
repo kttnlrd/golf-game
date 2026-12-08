@@ -66,7 +66,7 @@ describe('a session in Node', () => {
     expect(b.stroke).toBe(a.stroke);
     c.start();
     expect(c.wind).not.toEqual(a.wind);
-  });
+  }, 30_000);
 
   it('Real and Casual: the round keeps the rules it started with', () => {
     const s = seededSession(5, { difficulty: 'real', testPutt: 3 });

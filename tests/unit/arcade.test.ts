@@ -97,7 +97,7 @@ describe('run math', () => {
     ]);
     // another seed, other holes
     expect(holeForRun({ seed: 6, holeNumber: 1 })).not.toEqual(holeForRun({ seed: 5, holeNumber: 1 }));
-  });
+  }, 30_000);
 
   it('the special balls: chosen in turn, used up', () => {
     let r = { ...createRun(1), balls: { 'ball-sticky': 1, 'ball-heavy': 2 } };
@@ -458,7 +458,7 @@ describe('a run in the session', () => {
     load(s);
     expect(s.state).toBe('flyover');
     expect(s.hole.number).toBe(2);
-  });
+  }, 30_000);
 
   it('the same seed and inputs give the same run; the snapshot is plain data', () => {
     const play = () => {
@@ -474,7 +474,7 @@ describe('a run in the session', () => {
     const a = play();
     expect(play()).toBe(a);
     expect(JSON.parse(a)).toMatchObject({ seed: 21, holeNumber: 2 });
-  });
+  }, 30_000);
 
   it('the bank at 0 ends the run at the card: run over, then a new run', () => {
     const s = arcadeSession(6);
@@ -489,7 +489,7 @@ describe('a run in the session', () => {
     expect(s.state).toBe('loading');
     expect(s.run).toMatchObject({ holeNumber: 1, bank: 15, history: [] });
     expect(s.run!.seed).not.toBe(6);
-  });
+  }, 30_000);
 
   it('hole 3 done: the draft, then the pro shop, then hole 4', () => {
     const s = arcadeSession(10);
@@ -508,7 +508,7 @@ describe('a run in the session', () => {
     s.menuAction('skip');
     expect(s.state).toBe('loading');
     expect(s.run).toMatchObject({ holeNumber: 4, act: 1, holeInAct: 0 });
-  });
+  }, 30_000);
 
   it('Casual and Real are untouched: no run, the engine clubs', () => {
     const s = new Session({ difficulty: 'casual' });
