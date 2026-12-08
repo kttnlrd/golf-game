@@ -171,7 +171,7 @@ function layout(rng: Rng, input: Required<GenerateInput>, act: ActConfig, terrai
   // the green: round the pin, a little off centre, turned any way
   const greenR = between(rng, act.greenRadius),
     approachH = end.h,
-    gOff = rotate(fwd(approachH), 0),
+    gOff = fwd(approachH),
     along = between(rng, [-2, 2.5]),
     across = between(rng, [-2, 2]),
     gr = right(approachH),

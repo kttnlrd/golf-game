@@ -65,8 +65,8 @@ equals `courseForRun(seed)[n - 1]`, and the run branch can generate one hole at 
 
 A failed attempt is made again from `hashSeed(seed, 'retry', k)`, up to `maxAttempts`; the hole's
 `params.retries` records how many it took. In the property test (1,000 runs, 9,000 holes) none
-needed a retry, so the retry path is a safety net; generation took 8.6 ms a hole on average (p99
-42 ms, max 97 ms), against about 200 ms for the world's own load.
+needed a retry, so the retry path is a safety net; generation took about 9 ms a hole on average (p99
+50 ms, max 140 ms, validation included), against about 200 ms for the world's own load.
 
 ## Acts
 
