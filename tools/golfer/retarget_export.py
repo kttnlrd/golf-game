@@ -335,6 +335,9 @@ def align_feet_line(S0):
     return Matrix.Translation(-horiz(mid)) @ R
 
 # ---- keyframes --------------------------------------------------------------------------------
+SCENE_FPS = 60
+bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
+
 def make_action(name, keyed, fps, grip):
     act = bpy.data.actions.new(name)
     arm.animation_data_create()
@@ -344,6 +347,9 @@ def make_action(name, keyed, fps, grip):
     curl = GRIP_CURL if grip in GRIP_CLIPS else RELAX_CURL
     frames = sorted(keyed)
     prev = {}
+    # keyed on the 60 fps scene's frames from 0 (a 30 fps clip every other frame, linear
+    # between), so the glTF's times are the clip's own seconds from 0
+    every = SCENE_FPS // fps
     for i, f in enumerate(frames):
         P, basis = keyed[f]
         for n in ORDER:
@@ -352,14 +358,14 @@ def make_action(name, keyed, fps, grip):
             if n in prev and prev[n].dot(q) < 0: q = -q
             prev[n] = q
             pb.rotation_quaternion = q
-            pb.keyframe_insert('rotation_quaternion', frame=i + 1)
+            pb.keyframe_insert('rotation_quaternion', frame=i * every)
             if loc is not None:
                 pb.location = loc
-                pb.keyframe_insert('location', frame=i + 1)
+                pb.keyframe_insert('location', frame=i * every)
     act.use_fake_user = True
     track = arm.animation_data.nla_tracks.new()
     track.name = name
-    strip = track.strips.new(name, 1, act)
+    strip = track.strips.new(name, 0, act)
     arm.animation_data.action = None
     return act
 
@@ -602,7 +608,7 @@ for clip in CLIPS:
 
 meta['rig'] = {'legLength': TGT_LEG, 'height': max(v.co.z for v in bpy.data.objects['LOD0'].data.vertices)}
 
-bpy.context.scene.render.fps = 30
+bpy.context.scene.render.fps = SCENE_FPS
 pass
 bpy.ops.export_scene.gltf(
     filepath=OUT_GLB, export_format='GLB', use_selection=False,

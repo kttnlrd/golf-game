@@ -122,7 +122,7 @@
   },
   "flow": {
     "autoClubCarryFactor": 0.93,
-    "downswingTime": 0.22,
+    "downswingTime": 0.44,
     "settleTime": 1.4,
     "scorecardDelayMs": 2600,
     "replaySpeed": 1.5,
@@ -290,6 +290,7 @@
     "titleOrbitSpeed": 0.05
   },
   "render": {
+    "golferModel": "realistic",
     "maxPixelRatio": 2,
     "minPixelRatioScale": 0.55,
     "slowFps": 45,
@@ -466,9 +467,9 @@
     "storageKey": "golf.quality",
     "default": "auto",
     "tiers": {
-      "low": { "maxPixelRatio": 1, "grass": "min", "shadows": false, "shadowMapSize": 512, "treeNearDistance": 40, "terrainDetail": 0, "waterDetail": 0 },
-      "medium": { "maxPixelRatio": 1.5, "grass": "low", "shadows": true, "shadowMapSize": 512, "treeNearDistance": 60, "terrainDetail": 1, "waterDetail": 1 },
-      "high": { "maxPixelRatio": 2, "grass": "high", "shadows": true, "shadowMapSize": 1024, "treeNearDistance": 75, "terrainDetail": 2, "waterDetail": 1 }
+      "low": { "maxPixelRatio": 1, "grass": "min", "shadows": false, "shadowMapSize": 512, "treeNearDistance": 40, "terrainDetail": 0, "waterDetail": 0, "golferLod": 1 },
+      "medium": { "maxPixelRatio": 1.5, "grass": "low", "shadows": true, "shadowMapSize": 512, "treeNearDistance": 60, "terrainDetail": 1, "waterDetail": 1, "golferLod": 0 },
+      "high": { "maxPixelRatio": 2, "grass": "high", "shadows": true, "shadowMapSize": 1024, "treeNearDistance": 75, "terrainDetail": 2, "waterDetail": 1, "golferLod": 0 }
     },
     "benchSkipFrames": 15,
     "benchFrames": 45,

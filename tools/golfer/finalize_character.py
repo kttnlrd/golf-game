@@ -219,6 +219,20 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VE
 bm.to_mesh(body.data); bm.free()
 print('hidden body faces', len(gone))
 
+# the trousers' waist under the polo: pulled in 2.5 cm, so it stays under the shirt when he bends
+polo = next(o for o in meshes if part_of(o) == 'namuhekam_male_polo_shirt')
+pants = next(o for o in meshes if part_of(o) == 'toigo_wool_pants')
+pbm = bmesh.new(); pbm.from_mesh(polo.data); pbm.transform(polo.matrix_world)
+polo_tree = BVHTree.FromBMesh(pbm); pbm.free()
+tucked = 0
+for v in pants.data.vertices:
+    co = pants.matrix_world @ v.co
+    nrm = (pants.matrix_world.to_3x3() @ v.normal).normalized()
+    if polo_tree.ray_cast(co - nrm * 0.005, nrm, 0.05)[0] is not None:
+        v.co -= v.normal.normalized() * 0.025
+        tucked += 1
+print('trouser vertices tucked under the polo', tucked)
+
 # the face and the bare hand keep more of their triangles when decimating
 pose = {b.name: arm.matrix_world @ b.head_local for b in arm.data.bones}
 neck_z = (pose['Neck'].z + pose['Head'].z) / 2
