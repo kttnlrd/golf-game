@@ -93,7 +93,8 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
       if (openPanel()) return { x: 0, y: 0, run: false };
       const k = router.move(),
         p = pad.stick;
-      let x = k.x + p.x + touch.x,
+      // the keys' left and right turn (the camera with him); the sticks walk across the view
+      let x = p.x + touch.x,
         y = k.y + p.y + touch.y;
       const l = Math.hypot(x, y);
       if (l > 1) {
@@ -102,7 +103,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
       }
       // run: the key, or a stick pushed (nearly) all the way
       const stick = Math.max(Math.hypot(p.x, p.y), Math.hypot(touch.x, touch.y));
-      return { x, y, run: k.run || stick >= CONFIG[`arcade.walk`].runStick };
+      return { x, y, run: k.run || stick >= CONFIG[`arcade.walk`].runStick, turn: k.x };
     },
     setTouchMove(x, y) {
       touch = { x, y };

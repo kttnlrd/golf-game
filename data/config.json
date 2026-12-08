@@ -126,7 +126,7 @@
   },
   "flow": {
     "autoClubCarryFactor": 0.93,
-    "downswingTime": 0.22,
+    "downswingTime": 0.44,
     "settleTime": 1.4,
     "scorecardDelayMs": 2600,
     "replaySpeed": 1.5,
@@ -294,6 +294,7 @@
     "titleOrbitSpeed": 0.05
   },
   "render": {
+    "golferModel": "realistic",
     "maxPixelRatio": 2,
     "minPixelRatioScale": 0.55,
     "slowFps": 45,
@@ -471,9 +472,9 @@
     "storageKey": "golf.quality",
     "default": "auto",
     "tiers": {
-      "low": { "maxPixelRatio": 1, "grass": "min", "shadows": false, "shadowMapSize": 512, "treeNearDistance": 40, "terrainDetail": 0, "waterDetail": 0 },
-      "medium": { "maxPixelRatio": 1.5, "grass": "low", "shadows": true, "shadowMapSize": 512, "treeNearDistance": 60, "terrainDetail": 1, "waterDetail": 1 },
-      "high": { "maxPixelRatio": 2, "grass": "high", "shadows": true, "shadowMapSize": 1024, "treeNearDistance": 75, "terrainDetail": 2, "waterDetail": 1 }
+      "low": { "maxPixelRatio": 1, "grass": "min", "shadows": false, "shadowMapSize": 512, "treeNearDistance": 40, "terrainDetail": 0, "waterDetail": 0, "golferLod": 1 },
+      "medium": { "maxPixelRatio": 1.5, "grass": "low", "shadows": true, "shadowMapSize": 512, "treeNearDistance": 60, "terrainDetail": 1, "waterDetail": 1, "golferLod": 0 },
+      "high": { "maxPixelRatio": 2, "grass": "high", "shadows": true, "shadowMapSize": 1024, "treeNearDistance": 75, "terrainDetail": 2, "waterDetail": 1, "golferLod": 0 }
     },
     "benchSkipFrames": 15,
     "benchFrames": 45,
@@ -673,7 +674,7 @@
     "prices": { "common": 4, "rare": 8, "cursed": 6, "club": 7, "ballCommon": 3, "ballRare": 5, "repair": 3 }
     },
   "arcade.walk": {
-    "walkSpeed": 2.6, "runSpeed": 5.4, "accel": 12, "turnRate": 9, "runStick": 0.92,
+    "walkSpeed": 2.6, "runSpeed": 5.4, "accel": 12, "turnRate": 9, "keyTurnRate": 2.4, "runStick": 0.92,
     "radius": 0.3, "reachBall": 1.5, "stopSpeed": 0.15, "camFollowRate": 2.2, "stride": 0.34,
     "slope": { "uphillSlow": 3, "minFactor": 0.4 },
     "surfaceSpeed": { "tee": 1, "fairway": 1, "green": 1, "rough": 0.88, "bunker": 0.6 },

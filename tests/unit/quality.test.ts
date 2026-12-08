@@ -145,9 +145,9 @@ describe('quality: the choice', () => {
   it('every tier sets every setting, and High is the shipped look', () => {
     for (const t of ['low', 'medium', 'high'] as const) {
       const s = tierSettings(t);
-      expect(Object.keys(s).sort()).toEqual(['grass', 'maxPixelRatio', 'shadowMapSize', 'shadows', 'terrainDetail', 'treeNearDistance', 'waterDetail']);
+      expect(Object.keys(s).sort()).toEqual(['golferLod', 'grass', 'maxPixelRatio', 'shadowMapSize', 'shadows', 'terrainDetail', 'treeNearDistance', 'waterDetail']);
     }
     const high = tierSettings('high');
-    expect(high).toMatchObject({ maxPixelRatio: R.maxPixelRatio, grass: 'high', shadows: true, shadowMapSize: R.shadowMapSize, treeNearDistance: CONFIG.forest.nearDistance, terrainDetail: 2, waterDetail: 1 });
+    expect(high).toMatchObject({ maxPixelRatio: R.maxPixelRatio, grass: 'high', shadows: true, shadowMapSize: R.shadowMapSize, treeNearDistance: CONFIG.forest.nearDistance, terrainDetail: 2, waterDetail: 1, golferLod: 0 });
   });
 });

@@ -24,7 +24,7 @@ export function keyHints(state: HintState, putting: boolean, oneStep: boolean, L
   if (state === `walk`) return [`${s} or ${L.confirm} to skip the walk`, `${L.mute} sound`].join(SEP);
   // Arcade's free walk: move, run, to the ball, the bag
   if (state === `roam`)
-    return [L.pad ? `Left stick to walk (push to run)` : `${L.move} or arrows to walk, ${L.run} to run`, `${s} at the ball`, `${L.toBall} to ball`, `${L.inventory} bag`].join(SEP);
+    return [L.pad ? `Left stick to walk (push to run)` : `${L.move} or arrows: walk and turn, ${L.run} to run`, `${s} at the ball`, `${L.toBall} to ball`, `${L.inventory} bag`].join(SEP);
   // Arcade: a fight on the walk; the swing is the attack
   if (state === `combat`) return [`Hold ${s} to wind up, release, tap ${s} to hit`, `${L.mute} sound`].join(SEP);
   if (state !== `address`) return ``;

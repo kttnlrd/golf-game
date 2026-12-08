@@ -153,7 +153,7 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 
 ## flow
 - `flow.autoClubCarryFactor`: the auto club is the shortest club whose carry is at least the distance times this.
-- `flow.downswingTime`: seconds from release to impact.
+- `flow.downswingTime`: seconds from release to impact: the realistic golfer's swing clip's top-to-impact time (assets/golfer/golfer.json; a unit test keeps them equal).
 - `flow.settleTime`: seconds the ball rests before the next shot.
 - `flow.scorecardDelayMs`: delay after holing out (the result's banner) before the replay of the holing shot, then the scorecard.
 - `flow.replaySpeed`: the replay plays the recorded shot this many times faster than it happened.
@@ -276,6 +276,7 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`: title screen orbit round the middle of the first hole's tee and pin.
 
 ## render
+- `render.golferModel`: `realistic` (the MakeHuman golfer with mocap clips, assets/golfer/) or `simple` (the golfer built in code; also shown while the model loads and if it fails).
 - `render.maxPixelRatio`: device pixel ratio cap.
 - `render.minPixelRatioScale`: the lowest adaptive resolution scale.
 - `render.slowFps`, `render.fastFps`: frame rates that step resolution down or up.
@@ -379,7 +380,7 @@ Gamepad (Gamepad API, standard mapping); the bindings themselves are in src/inpu
 The quality tiers (`src/render/quality.ts`, `docs/robustness.md`). High is the look the game shipped with.
 - `quality.storageKey`: the localStorage key the settings menu's choice is kept under.
 - `quality.default`: the choice before the player makes one (`auto`).
-- `quality.tiers.<low|medium|high>`: `maxPixelRatio` (the cap before the adaptive scale), `grass` (`min`, `low` or `high` layers), `shadows` and `shadowMapSize` (the sun's shadow), `treeNearDistance` (trees nearer than this are meshes, further ones billboards; High is `forest.nearDistance`), `terrainDetail` (0 to 2: the ground shader's noise layers), `waterDetail` (0 or 1: wave normals and foam noise).
+- `quality.tiers.<low|medium|high>`: `maxPixelRatio` (the cap before the adaptive scale), `grass` (`min`, `low` or `high` layers), `shadows` and `shadowMapSize` (the sun's shadow), `treeNearDistance` (trees nearer than this are meshes, further ones billboards; High is `forest.nearDistance`), `terrainDetail` (0 to 2: the ground shader's noise layers), `waterDetail` (0 or 1: wave normals and foam noise), `golferLod` (the realistic golfer's mesh: 0 the full one, 1 the light one).
 - `quality.benchSkipFrames`, `quality.benchFrames`: Auto's startup benchmark skips this many frames of the title orbit (shader compiles), then takes the median of this many.
 - `quality.benchSlowMs`, `quality.benchFastMs`: a median over the slow time steps a tier down (two over twice it), under the fast time a tier up (to the hints' ceiling).
 - `quality.adaptWindowS`: frame times are averaged over windows this long for the adaptive resolution (`render.slowFps` and the rest) and the in-play step down.

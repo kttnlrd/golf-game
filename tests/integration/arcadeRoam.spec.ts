@@ -70,8 +70,8 @@ async function chooseBall(page: Page, id: string | null): Promise<void> {
   expect((await walk(page)).inventory.activeBall).toBe(id);
 }
 
-/** Walks the golfer toward (x, z) by the move keys (the 8 ways nearest the bearing, relative
- * to the camera) until within `reach` m or `max` steps: whether he got there. */
+/** Walks the golfer toward (x, z) by the move keys (A/D turn toward the bearing, W walks) until
+ * within `reach` m or `max` steps: whether he got there. */
 async function walkTo(page: Page, x: number, z: number, reach: number, max = 1800): Promise<boolean> {
   return page.evaluate(
     ([tx, tz, near, limit]) => {
@@ -98,12 +98,15 @@ async function walkTo(page: Page, x: number, z: number, reach: number, max = 180
           ok = true;
           break;
         }
-        // the bearing against the camera's heading, in eighths (0 ahead, 2 right, 4 behind)
+        // the bearing against the camera's heading: A/D turn the camera (and him) toward it,
+        // W walks once it is roughly ahead
         let rel = Math.atan2(dx, -dz) - s.roam.camYaw;
         rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-        const o = (Math.round(rel / (Math.PI / 4)) + 8) % 8,
-          ways = [['KeyW'], ['KeyW', 'KeyD'], ['KeyD'], ['KeyS', 'KeyD'], ['KeyS'], ['KeyS', 'KeyA'], ['KeyA'], ['KeyW', 'KeyA']];
-        set(ways[o]!);
+        const want: string[] = [];
+        if (rel > 0.12) want.push('KeyD');
+        else if (rel < -0.12) want.push('KeyA');
+        if (Math.abs(rel) < 0.6) want.push('KeyW');
+        set(want);
         g.step(1, false);
       }
       set([]);

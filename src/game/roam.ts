@@ -19,6 +19,10 @@ export interface RoamInput {
   x: number;
   y: number;
   run: boolean;
+  /** The keys' turn (A/D, the arrows): -1 left to 1 right. The camera turns at keyTurnRate
+   * and he turns with it, so with keys alone W walks where the camera looks (the pad's stick
+   * and the touch stick use x, y and leave this 0). */
+  turn?: number;
 }
 
 export const NO_MOVE: RoamInput = { x: 0, y: 0, run: false };
@@ -183,6 +187,12 @@ export function stepRoam(s: RoamState, input: RoamInput, world: RoamWorld, dt: n
       rz = fx;
     let tx = 0,
       tz = 0;
+    // the keys' turn: the camera turns, and standing he turns round to face where it looks
+    const turn = Math.max(-1, Math.min(1, input.turn ?? 0));
+    if (turn !== 0) {
+      s.camYaw += turn * W.keyTurnRate * dt;
+      if (mag <= 1e-3) s.heading += angleTo(s.heading, s.camYaw) * Math.min(1, dt * W.turnRate);
+    }
     s.running = mag > 0 && input.run;
     if (mag > 1e-3) {
       const l = Math.hypot(input.x, input.y),

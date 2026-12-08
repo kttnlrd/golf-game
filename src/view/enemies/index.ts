@@ -38,7 +38,6 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
     stripes: THREE.InstancedMesh | null = null,
     drawnCuts = 0,
     route: THREE.Line | null = null,
-    staggering = false,
     engine = 0,
     time = 0;
   const col = new THREE.Color(),
@@ -60,8 +59,6 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
     drawnCuts = 0;
     field = null;
     bits.clear();
-    if (staggering) golfer.root.rotation.z = 0;
-    staggering = false;
   }
 
   function build(f: HazardField): void {
@@ -187,16 +184,6 @@ export function createEnemyView(stage: Stage, session: Session, sound: Sound, go
           mowerTick(sound, camera.position.distanceTo(v.set(m.b.x, ground(m.b.x, m.b.z), m.b.z)));
         }
       }
-    }
-    // knocked by an enemy: a stagger that dies away
-    const k = session.golferKnock;
-    if (k) {
-      staggering = true;
-      const f = 1 - k.t / k.seconds;
-      golfer.root.rotation.z = 0.5 * (1 - f) * Math.sin(f * 18);
-    } else if (staggering) {
-      staggering = false;
-      golfer.root.rotation.z = 0;
     }
   }
 

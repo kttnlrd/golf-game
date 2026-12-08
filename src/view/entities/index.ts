@@ -63,7 +63,6 @@ export function createEntityView(stage: Stage, session: Session, world: World, s
     green: GreenMesh | null = null,
     meshes: { id: string; mesh: EntityMesh; nozzle?: THREE.Object3D }[] = [],
     flashT = -1,
-    knock: { t: number; seconds: number; dir: number } | null = null,
     ticks = new Map<string, number>();
   const col = new THREE.Color(),
     v = new THREE.Vector3();
@@ -84,7 +83,6 @@ export function createEntityView(stage: Stage, session: Session, world: World, s
     ticks = new Map();
     for (const p of [fire, smoke, spray, leaves]) p.clear();
     flash.visible = false;
-    knock = null;
     golfer.root.rotation.z = 0;
   }
 
@@ -146,9 +144,8 @@ export function createEntityView(stage: Stage, session: Session, world: World, s
         const a = Math.random() * Math.PI * 2;
         smoke.spawn(x, y + 0.1, z, Math.cos(a), 0.6 + Math.random(), Math.sin(a), 0.6, col.set(e.type === 'car' ? '#d8d2c0' : '#9fc6ff'), 2, 0.05);
       }
-    } else if (e.type === 'knock') {
-      knock = { t: 0, seconds: e.seconds, dir: Math.random() < 0.5 ? -1 : 1 };
     }
+    // (a knock's stagger is the play view's, from session.stagger)
   }
 
   session.on(e => {
@@ -223,13 +220,6 @@ export function createEntityView(stage: Stage, session: Session, world: World, s
       green.update(field.t);
       // the slope arrows are the static green's; they would lie on a moving one
       world.slopeMesh.visible = false;
-    }
-    // knocked by a blast: a stagger that dies away
-    if (knock) {
-      knock.t += dt;
-      const f = knock.t / knock.seconds;
-      golfer.root.rotation.z = f < 1 ? knock.dir * 0.45 * (1 - f) * Math.sin(knock.t * 16) : 0;
-      if (f >= 1) knock = null;
     }
     // the modifier's banner on the tee: the flyover and the first shot
     chip.style.display = field.green && (session.state === 'flyover' || (session.stroke === 1 && session.flow.is('address', 'swing'))) ? 'block' : 'none';

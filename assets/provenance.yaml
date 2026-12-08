@@ -330,3 +330,30 @@
   licence: {id: CC0-1.0}
   date: 2026-12-08
   ships: true
+- path: assets/golfer/golfer.glb
+  sha256: e0fd6408d56e707070ac3f6ae0b2db1cd97f2aeaf00c164ff7d3560d24c0ed5d
+  origin: cc0
+  tool: "built by tools/golfer/build.sh (Blender 5.2.5 headless with MPFB 2.0.18, then @gltf-transform/cli 4.5.1); see docs/golfer-art.md. The mesh, textures and clothes are CC0 MakeHuman assets (modified: decimated, retextured, cap modelled in the script); the animation is CMU motion capture retargeted (CMU's own terms, below)"
+  source: {vendor: "MakeHuman community; Carnegie Mellon University Graphics Lab", product: "MakeHuman CC0 asset packs; CMU Graphics Lab Motion Capture Database (BVH conversion by Bruce Hahne)", url: "https://static.makehumancommunity.org/assets/assetpacks/ ; http://mocap.cs.cmu.edu"}
+  licence: {id: "CC0-1.0 AND LicenseRef-CMU-mocap", note: "CMU: 'free for use in research and commercial projects worldwide', with the acknowledgement in CREDITS.md"}
+  inputs:
+    - {file: makehuman_system_assets_cc0.zip, url: "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", sha256: b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107, licence: CC0-1.0, used: "base mesh, skin middleage_caucasian_male, hair short02, eyebrow001, low-poly eyes, shoes05, cmu_mb rig"}
+    - {file: shirts01_cc0.zip, url: "https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip", sha256: a5a723b0e84a109bb190fcfeac7f1de4138d875da3e30fe5b3340eac9f38bcd3, licence: CC0-1.0, used: "namuhekam_male_polo_shirt (author Namuhekam), recoloured navy"}
+    - {file: pants01_cc0.zip, url: "https://files.makehumancommunity.org/asset_packs/pants01/pants01_cc0.zip", sha256: e4e0ec60db34f279be291a83cfd7b342a7c5cf09bb7676682a5f39f4f6ac4ad9, licence: CC0-1.0, used: "toigo_wool_pants (author MRT), recoloured khaki"}
+    - {file: gloves01_cc0.zip, url: "https://files.makehumancommunity.org/asset_packs/gloves01/gloves01_cc0.zip", sha256: ecdaee1d02749d17352791d415cb622a883350cc8a4b90eda3725aef35d9afb2, licence: CC0-1.0, used: "toigo_gloves_short (author MRT), left hand only, white"}
+    - {file: 64_04.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/064/64_04.bvh", sha256: bd342742f68404573415dbf66c51d086a29fbdfcff739c91b984889b537aa535, licence: LicenseRef-CMU-mocap, used: "swing, address"}
+    - {file: 64_13.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/064/64_13.bvh", sha256: d4ec6efe895650d4836985e10a1402e335d82204a67308268532651bd6e45a8e, licence: LicenseRef-CMU-mocap, used: "putt, putt_address"}
+    - {file: 64_16.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/064/64_16.bvh", sha256: 819c4698f43b3bdbd3466c0ae9f5b33fe68181734c2d6de1b9048c0378814d16, licence: LicenseRef-CMU-mocap, used: place_tee}
+    - {file: 64_22.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/064/64_22.bvh", sha256: 6e05a8bca1760c865be94b707178fc615f59d70acba25e29280741155e116f9b, licence: LicenseRef-CMU-mocap, used: place_ball}
+    - {file: 64_30.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/064/64_30.bvh", sha256: 0a2becacf2588553dfcd5cbe3e34b509337241e162596c7d30c8f8522a3f3229, licence: LicenseRef-CMU-mocap, used: pick_up}
+    - {file: 77_02.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/077/77_02.bvh", sha256: d6eef8f4ab182bef1bb5db0c46cbec0261b81a63ce1720b8a19777b7e79887a9, licence: LicenseRef-CMU-mocap, used: idle}
+    - {file: 07_01.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/007/07_01.bvh", sha256: f8d82ea6ed1aab0cb7d9ee680f476b65471e2322e1da84add8a8527a2cb0b9a2, licence: LicenseRef-CMU-mocap, used: walk}
+    - {file: 07_04.bvh, url: "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/007/07_04.bvh", sha256: 320fceb9f8269b8d44f5142385e98e236eccc24cee3728d8227a4933abb82564, licence: LicenseRef-CMU-mocap, used: walk_slow}
+  date: 2026-12-08
+  ships: true
+- path: assets/golfer/golfer.json
+  sha256: 233aab049310c7a9a55089c287c9108b97f9df275b2901e50f02f3a5d06c46bd
+  origin: code
+  tool: "written by tools/golfer/retarget_export.py with the GLB: each clip's markers (from the CMU BVH frames), speeds and foot offsets, the club's fitted length"
+  date: 2026-12-08
+  ships: true

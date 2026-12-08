@@ -1167,9 +1167,11 @@ export class Session {
    * while he walks knocks him back; the views hear every one. */
   private onEntityEvent(event: EntityEvent): void {
     if (event.type === `pickup`) this.collect(event);
-    else if (event.type === `knock` && this.roam) {
+    else if (event.type === `knock`) {
+      // the stagger (the views'), and roaming the push
+      this.knockT = Math.max(this.knockT, event.seconds);
       const r = this.roam;
-      knockRoam(r, Math.atan2(r.x - event.x, -(r.z - event.z)), WALK.knock.fromBlast, event.seconds);
+      if (r) knockRoam(r, Math.atan2(r.x - event.x, -(r.z - event.z)), WALK.knock.fromBlast, event.seconds);
     }
     this.emit({ type: `hazard`, event });
   }

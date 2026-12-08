@@ -38,6 +38,8 @@ export interface TierSettings {
   terrainDetail: number;
   /** 0 or 1: the water's wave normals and foam noise (1 is the full look). */
   waterDetail: number;
+  /** The realistic golfer's mesh: 0 the full one (LOD0), 1 the light one (LOD1). */
+  golferLod: number;
 }
 
 export function tierSettings(tier: Tier): TierSettings {

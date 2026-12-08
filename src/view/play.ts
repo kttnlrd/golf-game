@@ -9,7 +9,9 @@ import { BALL_RADIUS } from '../game/ball';
 import type { FlowState } from '../game/flow';
 import type { Session } from '../game/session';
 import { createGolfer, type Golfer } from '../player/golfer';
-import { poseCombat } from './enemies/attackPose';
+import { type GolferFrame, type GolferModel, loadGolferModel } from '../player/golferModel';
+import { currentQuality } from '../render/quality';
+import { attackPhase, attackWind, poseCombat } from './enemies/attackPose';
 import { createBallSprite, createDots, createLandingRing } from '../world/markers';
 import { createTracer } from '../world/tracer';
 import type { Stage } from './scene';
@@ -43,8 +45,98 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
   stage.onResize(h => {
     for (const d of [carryDots, spreadDots, ...sideDots]) d.setViewport(h);
   });
+  // the golfer: the realistic model (render.golferModel 'realistic', once its GLB is loaded),
+  // else the simple one built in code (also while loading, and if the model fails to load)
   const golfer = createGolfer();
   scene.add(golfer.root);
+  let model: GolferModel | null = null;
+  const tellGolfer = (v: string) => {
+    if (typeof document !== `undefined`) document.body.dataset.golfer = v;
+  };
+  // ?golfer=simple|realistic in the address overrides the config (checks, comparisons)
+  const golferKind = (typeof location === `undefined` ? null : new URLSearchParams(location.search).get(`golfer`)) ?? R.golferModel;
+  if (golferKind === `realistic`) {
+    tellGolfer(`loading`);
+    loadGolferModel().then(
+      m => {
+        model = m;
+        scene.add(m.root);
+        golfer.root.visible = false;
+        tellGolfer(`realistic`);
+      },
+      (e: unknown) => {
+        console.warn(`golfer model: ${String(e)}; the simple golfer stands in`);
+        tellGolfer(`simple`);
+      },
+    );
+  } else tellGolfer(`simple`);
+  // <body data-golfercam="face|dtl|close|far|side"> (checks' screenshots only): the camera on
+  // the realistic golfer
+  // (offsets from the chest in the golfer's frame: he faces +x, the target is -z)
+  const SHOT_CAMS: Record<string, [number, number, number, number, number, number]> = {
+    face: [3.2, 0.0, -0.1, 0.2, -0.25, -0.1],
+    dtl: [-0.1, 0.25, 3.5, 0.2, -0.25, 0],
+    side: [0.2, 0.0, -3.6, 0, -0.3, 0],
+    close: [1.05, 0.42, -0.3, 0, 0.36, 0],
+    far: [4.5, 1, 11, 0.2, -0.3, 0],
+  };
+  const camLocal = new THREE.Vector3(),
+    camTarget = new THREE.Vector3(),
+    camQ = new THREE.Quaternion();
+  function shotCam(m: GolferModel, view: string): void {
+    const v = SHOT_CAMS[view];
+    if (!v) return;
+    m.chest(chestVec);
+    m.root.getWorldQuaternion(camQ);
+    camera.position.copy(camLocal.set(v[0], v[1], v[2]).applyQuaternion(camQ).add(chestVec));
+    camera.lookAt(camTarget.set(v[3], v[4], v[5]).applyQuaternion(camQ).add(chestVec));
+  }
+  const cupVec = new THREE.Vector3();
+  /** What the realistic golfer is told each step. */
+  function golferFrame(): GolferFrame {
+    const g = session.golfer,
+      st = session.stance,
+      w = session.walk,
+      p = session.shownBall,
+      pin = session.hole.pin,
+      meter = session.meter;
+    cupVec.set(pin.x, session.course.heightAt(pin.x, pin.z), pin.z);
+    return {
+      state: session.state,
+      putting: session.putting,
+      club: session.club.id,
+      stance: st,
+      groundY: session.course.heightAt(st.x, st.z),
+      power: session.state === `swing` && meter.state === `power` ? meter.power : session.state === `swing` && session.swing > 0 ? session.swing / (CONFIG.swingPose.backswingPerPower * (session.putting ? CONFIG.swingPose.puttBackswingScale : 1)) : null,
+      downK: session.state === `downswing` ? Math.min(1, session.timer / CONFIG.flow.downswingTime) : 1,
+      walk: session.state === `walk` && w ? { at: w.at, yaw: w.yaw, dist: w.dist, dur: w.dur } : null,
+      ball: p,
+      cup: cupVec,
+      pickedUp: session.pickedUp,
+      stroke: session.stroke,
+      replayRate: session.replay?.rate ?? 1,
+      // Arcade: the free roam (and the "To ball" walk in it), a fight, a knock's stagger
+      roam: session.state === `roam` || session.state === `combat` ? { x: g.x, y: session.groundAt(g.x, g.z), z: g.z, heading: g.heading, speed: g.speed } : null,
+      combat: session.state === `combat` ? { wind: attackWind(session), k: attackPhase(session), striking: !!session.attack } : null,
+      stagger: session.stagger,
+    };
+  }
+  // a pickup collected on the roam: he stoops for it
+  session.on(e => {
+    if (e.type === `pickup` && session.state === `roam`) model?.pickup();
+  });
+  /** A knock's stagger on the simple golfer: a sideways wobble that dies away. */
+  let staggering = false;
+  function staggerSimple(gf: Golfer, _dt: number): void {
+    const k = session.stagger;
+    if (k > 0) {
+      staggering = true;
+      gf.root.rotation.z = 0.45 * k * Math.sin((1 - k) * 18);
+    } else if (staggering) {
+      staggering = false;
+      gf.root.rotation.z = 0;
+    }
+  }
   const rig = new CameraRig(camera, session.course);
 
   const ballVec = new THREE.Vector3(),
@@ -57,6 +149,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
 
   // ---- The camera and the tracer follow the flow ------------------------------------------
   session.flow.on((to: FlowState, from: FlowState) => {
+    if (session.ball) model?.flowChanged(to, from, golferFrame());
     // a shot's or the replay's trail ends with it
     if (from === `settle` || from === `replay`) tracer.clear();
     if (from === `walk` || from === `roam` || from === `combat`) placed.x = NaN;
@@ -100,15 +193,27 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
 
   /** The golfer: walking, or at his stance with the swing the session has. */
   function golferStep(dt: number): void {
-    const r = session.roam;
+    // Arcade: the camera follows the free roam along its own trailing heading, and stays put
+    // through a fight (a fight off the roam keeps the roam's heading, so the view does not
+    // swing round)
+    const r = session.roam,
+      g = session.golfer;
+    if (session.state === `roam` && r) rig.setWalk(walkAt.set(r.x, session.groundAt(r.x, r.z), r.z), r.camYaw);
+    else if (session.state === `combat`) rig.setWalk(walkAt.set(g.x, session.groundAt(g.x, g.z), g.z), r ? r.camYaw : g.heading);
+    if (model) {
+      model.setLod(currentQuality().golferLod);
+      model.update(dt, golferFrame());
+      const w = session.walk;
+      if (session.state === `walk` && w) rig.setWalk(walkAt.set(w.at.x, w.at.y, w.at.z), w.yaw);
+      return;
+    }
+    staggerSimple(golfer, dt);
     if (session.state === `roam` && r) {
-      // Arcade's free walk: he walks (or stands) where the player has him; the camera behind,
-      // along its own trailing heading
+      // Arcade's free walk: he walks (or stands) where the player has him
       const y = session.groundAt(r.x, r.z),
         moving = Math.hypot(r.vx, r.vz) > 0.05;
       roamPhase = moving ? r.phase : roamPhase + (Math.round(roamPhase / Math.PI) * Math.PI - roamPhase) * Math.min(1, dt * 10);
       golfer.walk({ x: r.x, z: r.z }, r.heading, y, roamPhase);
-      rig.setWalk(walkAt.set(r.x, y, r.z), r.camYaw);
       return;
     }
     const w = session.walk;
@@ -117,12 +222,9 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
       rig.setWalk(walkAt.set(w.at.x, w.at.y, w.at.z), w.yaw);
       return;
     }
-    // Arcade: a fight on the walk: he stands and swings at the enemy (the camera stays behind)
+    // Arcade: a fight: he stands and swings at the enemy
     if (session.state === `combat`) {
-      const g = session.golfer;
       poseCombat(golfer, session);
-      // (a fight off the roam keeps the roam's camera heading, so the view does not swing round)
-      rig.setWalk(walkAt.set(g.x, session.groundAt(g.x, g.z), g.z), session.roam ? session.roam.camYaw : g.heading);
       return;
     }
     const st = session.stance;
@@ -190,7 +292,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     const camDist = camera.position.distanceTo(ballVec.set(p.x, p.y, p.z)),
       shown = BALL_RADIUS * R.ballVisualScale * Math.max(R.ballMinScale, camDist / R.ballScaleDistance);
     ballSprite.position.set(p.x, p.y + Math.max(0, shown - BALL_RADIUS), p.z);
-    ballSprite.visible = replaying ? replay.t < replay.end : ball.phase !== `holed` && ball.phase !== `water`;
+    ballSprite.visible = replaying ? replay.t < replay.end : ball.phase !== `holed` && ball.phase !== `water` && !model?.holdsBall;
     // the sprite's quad is the ball (inner 40%) and its halo, so the halo scales with it
     ballSprite.scale.setScalar(shown / 0.4);
     drawPreview(time);
@@ -214,10 +316,16 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     rig.topDown = session.topDown;
     rig.ball = p;
     rig.update(dt, ball.velocity);
+    const golferCam = model && document.body.dataset.golfercam;
+    if (golferCam) {
+      shotCam(model!, golferCam);
+      const c = model!.clip;
+      document.body.dataset.golferClip = `${c.name} ${c.time.toFixed(3)}`;
+    }
     // the golfer fades when the camera is close behind him (the putting view), so the line
     // and the hole show through
-    const near = camera.position.distanceTo(golfer.chest(chestVec));
-    golfer.setOpacity(CAM.golferFadeMin + (1 - CAM.golferFadeMin) * THREE.MathUtils.smoothstep(near, CAM.golferFadeNear, CAM.golferFadeFar));
+    const near = golferCam ? Infinity : camera.position.distanceTo((model ?? golfer).chest(chestVec));
+    (model ?? golfer).setOpacity(CAM.golferFadeMin + (1 - CAM.golferFadeMin) * THREE.MathUtils.smoothstep(near, CAM.golferFadeNear, CAM.golferFadeFar));
     stage.followSun(p);
     tracer.update(time);
   }
