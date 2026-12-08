@@ -2,7 +2,9 @@
 // JSON of data/holes/hole<n>.json and returns a Hole, or throws naming every bad field. It is
 // cheap, and the game runs it on every hole it imports. validateHole() is the course rules
 // (pin on the green, a safe tee, the fairway in bounds, hazards that do not overlap, trees off
-// the play line, par against length, and a search that the hole can be played): Vitest, `npm
+// the play line, rocks clear of the tee, green and line, slopes a ball can be played from, a
+// dogleg's corridor clear, par against length, and a search that the hole can be played,
+// uphill playing longer): Vitest, `npm
 // run validate:holes` and the build (vite.config.ts) run it, and the dev editor shows its
 // results as you drag. Every rule is described in docs/course-format.md. No browser in here.
 import { CONFIG } from '../../config';
