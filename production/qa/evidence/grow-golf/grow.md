@@ -22,3 +22,7 @@ Departures from the one-shot-5 steps:
 NOT ASSESSED: frames past step 600 of the replay; touch and drag input; quality changes on a GPU (adaptive resolution and the high grass layer). The checks ran with software WebGL only.
 
 Loose: none (the alias was unused and has been removed).
+
+Since `engine/golf-1`: the game has the hook (`src/hook.ts`, `window.game`). `replay.args` no
+longer marks it hookless; replays play `dist-single/index.html` with `?manual=1` and compare
+with `accepted.tsv` (the first hooked run), see `production/qa/evidence/engine-1/engine-1.md`.

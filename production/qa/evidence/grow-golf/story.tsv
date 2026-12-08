@@ -1,0 +1,179 @@
+browser	/c/Program Files/Google/Chrome/Application/chrome.exe
+time	2026-12-08 19:56:23
+render	cheap
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+ua	HeadlessChrome/158.0.0.0
+scene	0	title
+state	0	title	{"scene":"title","state":"title","hole":1,"holes":3,"par":3,"stroke":1,"ball":null,"club":"driver","carry":210,"aim":0,"putt":null,"meter":{"phase":"idle","power":0,"marker":-1},"wind":{"x":0,"z":0,"k
+scene	1	flyover
+state	1	flyover	{"scene":"flyover","state":"flyover","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":0,"y":1.42,"z":0,"lie":"tee","phase":"rest","atRest":true,"toPin":150.05},"club":"7i","carry":140,"aim":0.03,"put
+scene	25	address
+state	25	address	{"scene":"address","state":"address","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":0,"y":1.42,"z":0,"lie":"tee","phase":"rest","atRest":true,"toPin":150.05},"club":"7i","carry":140,"aim":0.03,"put
+scene	103	swing
+state	103	swing	{"scene":"swing","state":"swing","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":0,"y":1.42,"z":0,"lie":"tee","phase":"rest","atRest":true,"toPin":150.05},"club":"5i","carry":160,"aim":0.03,"putt":n
+scene	173	downswing
+state	173	downswing	{"scene":"downswing","state":"downswing","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":0,"y":1.42,"z":0,"lie":"tee","phase":"rest","atRest":true,"toPin":150.05},"club":"5i","carry":160,"aim":0.03,
+scene	186	flight
+state	186	flight	{"scene":"flight","state":"flight","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":0.01,"y":1.58,"z":-0.63,"lie":"tee","phase":"flight","atRest":false,"toPin":149.43},"club":"5i","carry":160,"aim":0
+frame	481	ae89e5ae
+frame	482	10888ff3
+frame	483	34972380
+frame	484	800022a8
+frame	485	b9b11aca
+frame	486	941eae29
+frame	487	aec121
+frame	488	1564674d
+frame	489	205e53f5
+frame	490	94c216e9
+frame	491	9b6eda90
+frame	492	39d2c9cc
+frame	493	a1b421ee
+frame	494	c743c246
+frame	495	bfd94c45
+frame	496	c4e94f2a
+frame	497	3c60f727
+frame	498	70382f2f
+frame	499	d0f14dd2
+frame	500	a86444de
+frame	501	6ac52388
+frame	502	68af295e
+frame	503	1c85ff13
+frame	504	24eddeaa
+frame	505	a5c8bf97
+frame	506	610fb466
+frame	507	2e5c8b97
+frame	508	5a1f05ca
+frame	509	2b003153
+frame	510	d62c2a3
+frame	511	f4ddecf4
+frame	512	9f8bb3b9
+scene	512	rolling
+state	512	rolling	{"scene":"rolling","state":"rolling","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":0.02,"y":1.38,"z":-107.14,"lie":"tee","phase":"roll","atRest":false,"toPin":43.04},"club":"5i","carry":160,"aim":
+frame	513	c62e32c9
+frame	514	839e22f1
+frame	515	8f787bba
+frame	516	fa23c418
+frame	517	38c9a86c
+frame	518	48f40bc6
+frame	519	29a1f633
+frame	520	f4cdf3d4
+frame	521	1ff004b2
+frame	522	c4c121c6
+frame	523	d31fa014
+frame	524	b2902702
+frame	525	92aca134
+frame	526	9aad30a6
+frame	527	64ef6047
+frame	528	f84b4fbf
+frame	529	e3178e8f
+frame	530	60e08219
+frame	531	f859ac4d
+frame	532	2086ad19
+frame	533	728bdc71
+frame	534	e2109c13
+frame	535	eaada39
+frame	536	e40a1c1b
+frame	537	8f2f8134
+frame	538	eb6d9902
+frame	539	9f1c3ec4
+frame	540	e23aa919
+frame	541	811e9d40
+frame	542	46f93337
+frame	543	f844ac90
+frame	544	2f82dc7b
+frame	545	f521eebb
+frame	546	1ab34284
+frame	547	143664eb
+frame	548	e3a16ce5
+frame	549	5d3d6483
+frame	550	6b458040
+frame	551	74030170
+frame	552	8883419
+frame	553	8c171660
+frame	554	d665f28b
+frame	555	f1eaccf7
+frame	556	adf932db
+frame	557	14ae4fe3
+frame	558	7597b9d5
+frame	559	997fb73e
+frame	560	1168dadb
+frame	561	4adc485a
+frame	562	42c0b3a1
+frame	563	de874977
+frame	564	c19dfe1e
+frame	565	71a8f846
+frame	566	ce62d783
+frame	567	5c49f5b9
+frame	568	70fd231d
+frame	569	61f0eb3
+frame	570	754121b
+frame	571	b3e79865
+frame	572	1e45715c
+frame	573	c7d018c2
+frame	574	e6d97d89
+frame	575	bccc56ba
+frame	576	dd89c4e6
+frame	577	c50b38b9
+frame	578	9bdcc1e0
+frame	579	2ca516cc
+frame	580	2bf03ccc
+frame	581	7a5e183f
+frame	582	32d1d218
+frame	583	6f663313
+frame	584	4bb244e1
+frame	585	1a58ebbb
+frame	586	3db779fd
+frame	587	25ccf8ec
+frame	588	255694c3
+frame	589	bf1c2e0c
+frame	590	91bfe0f7
+frame	591	9830673
+frame	592	186d2096
+frame	593	e2378033
+frame	594	6a93f803
+frame	595	c21e3c10
+frame	596	a5eac39c
+frame	597	583515e3
+frame	598	fc26aed8
+frame	599	edf6427e
+frame	600	bb0e507
+state	600	rolling	{"scene":"rolling","state":"rolling","hole":1,"holes":3,"par":3,"stroke":1,"ball":{"x":-0.38,"y":1.32,"z":-115.76,"lie":"tee","phase":"roll","atRest":false,"toPin":34.52},"club":"5i","carry":160,"aim"
+loop	log	none	no window.game.events: the starter check hooks were removed
+first	log	none	no state.beat
+pressure	none	the game set no number state.margin in play
+steptime	600	0.168	3.100
+frametime	none	no frame was drawn in play
+done	600	rolling	stop	10.0	130728
+console	0	[.WebGL-0x1a14003e7600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x1a14003e7600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x1a14003e7600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	0	[.WebGL-0x1a14003e7600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+measured	1280x720
+text	rolling	html	36,34,62,45	12.0	9.43	inside	Hole
+text	rolling	html	43,41,55,73	12.0	10.71	inside	1
+text	rolling	html	37,69,61,80	12.0	9.43	inside	of 3
+text	rolling	html	88,17,118,57	12.0	10.71	inside	35
+text	rolling	html	124,36,178,51	15.0	5.06	inside	m to pin
+text	rolling	html	88,52,115,68	18.0	10.71	inside	Par
+text	rolling	html	115,52,123,68	18.0	10.71	inside	3
+text	rolling	html	135,52,138,68	18.0	2.76	inside	·
+text	rolling	html	150,52,200,68	18.0	10.71	inside	Stroke
+text	rolling	html	200,52,208,68	18.0	10.71	inside	1
+text	rolling	html	96,75,116,89	13.5	10.71	inside	Tee
+text	rolling	html	1208,74,1217,98	13.5	10.71	inside	2
+text	rolling	html	1221,81,1252,96	15.0	5.06	inside	km/h
+text	rolling	html	36,660,44,692	34.5	10.71	inside	‹
+text	rolling	html	105,657,152,681	27.0	10.71	inside	5 Iron
+text	rolling	html	110,681,146,696	15.0	5.06	inside	160 m
+text	rolling	html	212,660,220,692	34.5	10.71	inside	›
+text	rolling	html	916,566,946,606	34.5	10.71	inside	60
+text	rolling	html	955,585,1010,600	15.0	5.06	inside	% power
+text	rolling	html	925,648,930,661	15.0	3.51	inside	1
+text	rolling	html	941,647,1018,661	13.5	3.51	inside	Hold · power
+text	rolling	html	1048,648,1053,661	15.0	3.51	inside	2
+text	rolling	html	1064,640,1120,668	13.5	3.51	inside	Tap · accuracy
+text	rolling	html	916,677,985,697	21.0	4.27	inside	Miss · hook
+text	rolling	html	1222,653,1226,676	25.5	10.71	inside	·
+screen	600	rolling	61e8ec7c	drawn
+uncaught	0
+shot	production/qa/evidence/grow-golf/story.png	594680
