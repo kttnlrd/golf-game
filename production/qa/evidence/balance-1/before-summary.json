@@ -1,0 +1,87 @@
+{
+ "runs": 300,
+ "winRate": 0.88,
+ "meanHoles": 8.9,
+ "reachedAct2": 1,
+ "brokeBeforeHole3": 0,
+ "overReasons": {
+  "won": 264,
+  "bank": 22,
+  "putter": 14
+ },
+ "bankOutHole": {
+  "7": 3,
+  "8": 2,
+  "9": 17
+ },
+ "meanBankAfter": [
+  14.6,
+  14.3,
+  14.1,
+  13.3,
+  12.4,
+  11.6,
+  9.9,
+  8.4,
+  6.9
+ ],
+ "overParPerHole": [
+  0.37,
+  0.33,
+  0.2,
+  0.83,
+  0.9,
+  0.91,
+  1.73,
+  1.78,
+  1.76
+ ],
+ "coinsPerRun": {
+  "holes": 6.99,
+  "pickups": 2.03,
+  "enemies": 6.14,
+  "spent": 8.42,
+  "end": 6.73
+ },
+ "shopMeanPrice": 4.37,
+ "shopBuys": 2.57,
+ "breaksPerRun": 0.05,
+ "putterBreakRuns": 0.047,
+ "breakHoles": {
+  "4": 1,
+  "5": 2,
+  "6": 3,
+  "8": 4,
+  "9": 6
+ },
+ "wearByCause": {
+  "swing": 39.72,
+  "explosion": 0.26,
+  "bunker": 1.84,
+  "enemy": 10.7,
+  "tree": 0.22,
+  "mishit": 0.11
+ },
+ "ballsUsedPerRun": 2.49,
+ "ballsFoundPerRun": 0.34,
+ "drafts": {
+  "upgrade": 1868,
+  "ball": 221,
+  "club": 162,
+  "repair": 44,
+  "bank": 75
+ },
+ "enemies": {
+  "fightsPerRun": 2.36,
+  "hitsPerRun": 5.66,
+  "perfectShare": 0.62,
+  "whiffShare": 0.17,
+  "beatenPerRun": 2.94,
+  "knocksPerRun": 6.1,
+  "ballMovedPerRun": 0.66,
+  "spawnsPerRun": 2.21,
+  "enemyWearPerRun": 10.7
+ },
+ "shotsPerRun": 41.67,
+ "stuck": 0
+}
