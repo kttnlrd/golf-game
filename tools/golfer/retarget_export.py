@@ -261,9 +261,10 @@ JOINT_LIMITS = {
     'LeftHand': ('LeftForeArm', 30, 55), 'RightHand': ('RightForeArm', 30, 55),
     'LeftFoot': ('LeftLeg', 20, 45), 'RightFoot': ('RightLeg', 20, 45),
 }
-def limit_joint(P, n):
+def limit_joint(P, n, limits=None):
     """Turns bone n (world) back within its limits from its parent's rest-relative frame."""
     p, mt, ms = JOINT_LIMITS[n]
+    if limits: mt, ms = limits
     RL = REST[p].to_3x3().inverted() @ REST[n].to_3x3()
     rest_w = P[p].to_3x3() @ RL
     q = (rest_w.inverted() @ P[n].to_3x3()).to_quaternion()
@@ -354,24 +355,84 @@ def retarget(S, ST, Tref, frames, map_pos, opts):
             limit_joint(P, f'{L}Hand')
             hinge_fk(P, f'{L}Arm')
             limit_joint(P, f'{L}Hand')
-        def reach(L, at):
-            """The fist on `at`: the arm's IK and the wrist's limits, twice (the limit moves the fist)."""
-            for _ in range(3):
-                wv = at - P[f'{L}Hand'].to_3x3() @ FIST[L]
-                miss = two_bone(P, f'{L}Arm', f'{L}ForeArm', f'{L}Hand', wv)
-                limit_joint(P, f'{L}Hand')
+        def reach(L, at, shaft=None, face=None):
+            """The fist on `at`: the arm's IK and the wrist's limits, a few times (the limit
+            moves the fist). With a shaft (its direction toward the head), the hand holds it:
+            the shaft across the fingers, the thumb down it (the fingers wrap the grip), turned
+            the least from a straight wrist; the elbow's swing about the shoulder-fist line is
+            the one (within 120 degrees of where FK has it) that needs the least wrist turn."""
+            arm_, fore, hand = f'{L}Arm', f'{L}ForeArm', f'{L}Hand'
+            # the hand on the grip: the shaft along its grip line, the palm facing away from the
+            # club's face (the lead hand: its back to the target) or with it (the trail hand)
+            p = (face if L == 'Right' else -face) if face is not None else None
+            if p is not None:
+                Rg = frame_from(shaft, p) @ frame_from(PALM_K[L], PALM_N[L]).transposed()
+            def grip(Pc):
+                R0 = Pc[fore].to_3x3() @ (REST[fore].to_3x3().inverted() @ REST[hand].to_3x3())
+                R = rot_between(R0 @ PALM_K[L], shaft) @ R0
+                if p is not None:
+                    # the palm turned part way about the shaft toward its face-set side: the
+                    # grip line stays on the shaft, the wrist turns less than the full set
+                    a, b = R @ PALM_N[L], Rg @ PALM_N[L]
+                    a, b = a - shaft * a.dot(shaft), b - shaft * b.dot(shaft)
+                    ang = a.angle(b, 0.0) * (1 if a.cross(b).dot(shaft) > 0 else -1)
+                    R = Matrix.Rotation(ang * GRIP_FACE, 3, shaft) @ R
+                Pc[hand] = Matrix.Translation(Pc[hand].translation) @ R.to_4x4()
+                return math.degrees((R0.inverted() @ R).to_quaternion().angle)
+            def solve(Pc, pole):
+                miss = 0.0
+                for _ in range(3):
+                    wv = at - Pc[hand].to_3x3() @ FIST[L]
+                    miss = two_bone(Pc, arm_, fore, hand, wv, pole)
+                    turn = grip(Pc) if shaft is not None else 0.0
+                return miss, turn
+            if shaft is None:
+                for _ in range(3):
+                    wv = at - P[hand].to_3x3() @ FIST[L]
+                    miss = two_bone(P, arm_, fore, hand, wv)
+                    limit_joint(P, hand)
+                short['hands'] = max(short['hands'], miss)
+                return
+            A = P[arm_].translation.copy()
+            axis = (at - A).normalized()
+            e0 = P[fore].translation - A
+            best = None
+            for deg in range(-120, 121, 10):
+                pole = A + Matrix.Rotation(math.radians(deg), 3, axis) @ e0
+                Pc = dict(P)
+                miss, turn = solve(Pc, pole)
+                cost = turn + 0.25 * abs(deg)
+                if best is None or cost < best[0]: best = (cost, Pc, pole, miss, turn)
+            _, Pc, pole, miss, turn = best
+            for n in (arm_, fore, hand): P[n] = Pc[n]
+            stat(f'{L}GripWristTurn', turn)
+            limit_joint(P, hand, GRIP_LIMITS)
+            wv = at - P[hand].to_3x3() @ FIST[L]
+            miss = two_bone(P, arm_, fore, hand, wv, pole)
+            stat(f'{L}GripOffShaft', math.degrees((P[hand].to_3x3() @ PALM_K[L]).angle(shaft)))
             short['hands'] = max(short['hands'], miss)
         club = opts.get('club')
         if club:
             # the lead fist where the source's is (from the shoulders); the club from it along
             # this frame's line; the trail fist a hand's width down the grip
+            def club_rot():
+                d = club['dir'](f, P)
+                x = club['normalOf'](P).cross(d).normalized()
+                return d, Matrix((x, d, x.cross(d).normalized())).transposed()
+            def face_of(Rc):
+                # the club face's direction: the target's at the clip's first frame (address),
+                # fixed in the club's frame after
+                if 'face' not in club:
+                    t = Vector((0, 1, 0))
+                    club['face'] = Rc.inverted() @ (t - Rc.col[1] * t.dot(Rc.col[1])).normalized()
+                return Rc @ club['face']
             reach('Left', hand_at('Left'))
-            d = club['dir'](f, P)
-            reach('Right', fist(P, 'Left') + d * club['spacing'])
+            d, Rc = club_rot()
+            reach('Left', hand_at('Left'), d, face_of(Rc))
+            d, Rc = club_rot()
+            reach('Right', fist(P, 'Left') + d * club['spacing'], d, face_of(Rc))
             G = fist(P, 'Left') - d * GRIP_END
-            x = club['normalOf'](P).cross(d).normalized()
-            z = x.cross(d).normalized()
-            P['ClubR'] = Matrix.Translation(G) @ Matrix((x, d, z)).transposed().to_4x4()
+            P['ClubR'] = Matrix.Translation(G) @ Rc.to_4x4()
             stat('trailFistOffGrip', (fist(P, 'Right') - (fist(P, 'Left') + d * club['spacing'])).length)
         elif opts.get('leftOnly'):
             reach('Left', hand_at('Left'))
@@ -466,6 +527,12 @@ def make_action(name, keyed, fps, grip):
     arm.animation_data.action = None
     return act
 
+PALM_K = {}   # the shaft's line in a grip (toward the head), in each hand bone's frame
+GRIP_SLANT = 1.6  # how far toward the fingers it slants from the knuckles' line (tan)
+PALM_N = {}   # the palm's normal (the way the fingers curl), in each hand bone's frame
+GRIP_LIMITS = (40, 85)  # the wrist's limits holding a club (twist, swing)
+GRIP_FACE = float(os.environ.get('GRIP_FACE', 0.5))  # how far the palm turns toward the face-set side
+
 def palm_frame(side):
     """The hand's mesh (LOD0) in the rest pose: the fingers' direction (the longest spread) and
     the palm's normal (the thinnest), turned toward the body's middle (the rig's palms face the
@@ -491,7 +558,15 @@ def palm_frame(side):
     P = Matrix.Identity(3) - Matrix([[f[i] * f[j] for j in range(3)] for i in range(3)])
     k = top(P @ C @ P, f.orthogonal())          # the knuckle line
     n = f.cross(k).normalized()
-    if n.x * (1 if side == 'Left' else -1) < 0: n = -n  # away from x = 0 (checked on renders: the palm side)
+    if n.x * (1 if side == 'Left' else -1) > 0: n = -n  # toward x = 0: the rig's palms face the thighs (checked on a Blender render of a strong curl)
+    k = f.cross(n).normalized()
+    S = side[0]
+    if (REST[f'{S}Thumb'].translation - c).dot(k) < 0: k = -k
+    # a golf grip: the shaft runs across the fingers from the heel of the hand (the little
+    # finger's side, near the wrist) to the index finger's root, toward the head
+    Rh = REST[f'{side}Hand'].to_3x3().inverted()
+    PALM_K[side] = (Rh @ (k + f * GRIP_SLANT)).normalized()
+    PALM_N[side] = (Rh @ n).normalized()
     return f, n
 
 def curls():
@@ -499,14 +574,15 @@ def curls():
     turns the fingers' direction toward the palm (f x n). The rig has one chain for all four
     fingers (FingerBase from mid-palm, a short HandFinger1 tip) and a thumb; turning them about
     each bone's own X (32 degrees off the knuckle line) curled the fingers sideways into
-    spikes."""
+    spikes. The rest hand's fingers are straight-ish and fanned, so a grip needs a strong
+    curl (about 85 and 95 degrees) for the fingers to read as wrapped round the shaft."""
     grip, relax = {}, {}
     for side, S in (('Left', 'L'), ('Right', 'R')):
         f, n = palm_frame(side)
         axis = f.cross(n).normalized()
         th = (REST[f'{S}Thumb'].to_3x3() @ Vector((0, 1, 0))).normalized()
         th_axis = th.cross(n).normalized()
-        for b, ax, a_grip, a_relax in ((f'{side}FingerBase', axis, 0.95, 0.2), (f'{side}HandFinger1', axis, 1.1, 0.25), (f'{S}Thumb', th_axis, 0.5, 0.1)):
+        for b, ax, a_grip, a_relax in ((f'{side}FingerBase', axis, 1.45, 0.2), (f'{side}HandFinger1', axis, 1.65, 0.25), (f'{S}Thumb', th_axis, 0.5, 0.1)):
             local = (REST[b].to_3x3().inverted() @ ax).normalized()
             grip[b] = Quaternion(local, a_grip)
             relax[b] = Quaternion(local, a_relax)
