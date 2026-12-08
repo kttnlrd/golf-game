@@ -47,8 +47,9 @@
     <!-- swing: power readout, accuracy dot strip, steps, hold button -->
     <div id="swing-panel">
       <div id="swing-card" class="paper">
-        <div id="readout"><span id="p-value" class="num">100</span><span class="unit">% power</span><span id="p-dist" class="num"></span></div>
+        <div id="readout"><span id="p-value" class="num">100</span><span id="p-unit" class="unit">% power</span><span id="p-dist" class="num"></span></div>
         <div id="strip" aria-hidden="true"><div id="strip-dots"></div><div id="strip-marker"></div></div>
+        <div id="pbar" aria-hidden="true"><div id="pbar-track"><i id="pbar-over"></i><i id="pbar-fill"></i></div><span id="pin-mark"><b>Hole</b></span></div>
         <ol id="steps">
           <li><i>1</i>Hold · power</li>
           <li><i>2</i>Tap · accuracy</li>

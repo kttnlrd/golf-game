@@ -50,10 +50,12 @@ export interface ShotInput {
   accuracy?: number;
   lie?: Surface;
   aimYaw?: number;
+  /** A putt's roll (m) at 100 % on flat green; default shot.putterMaxDistance (20 m). */
+  putterRange?: number;
 }
 
 /** The launch a swing makes: ball speed, angles and spin from club, power, accuracy and lie. */
-export function shotParams({ clubId, power = 1, accuracy = 0, lie = 'fairway', aimYaw = 0 }: ShotInput): Required<Launch> {
+export function shotParams({ clubId, power = 1, accuracy = 0, lie = 'fairway', aimYaw = 0, putterRange = SHOT.putterMaxDistance }: ShotInput): Required<Launch> {
   const club = CLUB_BY_ID[clubId];
   if (!club) throw Error(`Unknown club: ${clubId}`);
   const p = clampShot(power, 0, SHOT.maxPower),
@@ -61,7 +63,7 @@ export function shotParams({ clubId, power = 1, accuracy = 0, lie = 'fairway', a
     lieMod = LIES[lie] || LIES.fairway;
   if (club.id === 'putter')
     return {
-      speed: Math.sqrt(2 * SURFACES.green.rollDecel * SHOT.putterMaxDistance) * Math.sqrt(p) * (lie === 'green' ? 1 : lieMod.speed),
+      speed: Math.sqrt(2 * SURFACES.green.rollDecel * putterRange) * Math.sqrt(p) * (lie === 'green' ? 1 : lieMod.speed),
       launchAngle: 0,
       yaw: aimYaw + miss * PUTT_YAW_PER_MISS,
       backspinRpm: 0,

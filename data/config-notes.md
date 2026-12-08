@@ -17,6 +17,10 @@ Chosen on the title card, kept in localStorage. Real is the original build's rul
 - `difficulty.storageKey`: the localStorage key the choice is kept under.
 - `difficulty.casual.cupRadius`: the casual cup's radius (0.16 m, about 3x the real 0.054 m); physics and the drawn cup both use it.
 - `difficulty.casual.captureSpeed`: the highest speed (m/s) at which a ball over the middle of the casual cup drops (2.4; it falls off to 0 at the rim as sqrt(1 - (offset/radius)^2)). A firm putt still drops (a ball at 2.4 m/s would have rolled about 5 m past); a ram lips out. Not scaled by the radius (the real rule would give 4.8 m/s, so nothing would ever lip out).
+- `difficulty.casual.scaledPutt`: true: the putt meter's 100 % is fitted to the putt (see `putting`), not the fixed 20 m.
+- `difficulty.casual.puttPowerRate`: the meter's fill per second on a putt (0.45; full swings keep `meter.powerRate`), so the right strength is easier to catch.
+- `difficulty.real.scaledPutt`: false: 100 % is `shot.putterMaxDistance` (20 m) as in the original.
+- `difficulty.real.puttPowerRate`: 0.75, the original fill rate (the same as `meter.powerRate`).
 - `difficulty.real.cupRadius`: the real cup (0.054 m, as `cup.radius`).
 - `difficulty.real.captureSpeed`: null: the real cup keeps the original rule (`cup.captureSpeed` scaled by the radius).
 
@@ -121,6 +125,10 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `accuracy.maxMiss`: miss cap.
 - `accuracy.clubFactor`: per-club scale on the miss.
 - `accuracy.lieFactor`: per-lie scale on the miss.
+
+## putting
+- `putting.rangeMin`: with a scaled putt meter, 100 % never rolls less than this (3 m), so a tap-in still has a usable meter.
+- `putting.rangeFactor`: with a scaled putt meter, 100 % rolls this many times the distance to the hole (1.5) on flat green, so the hole sits at two thirds of the meter (the pin mark) with room for uphill putts.
 
 ## meter
 - `meter.maxPower`: the meter's top (110 %).

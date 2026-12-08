@@ -11,15 +11,25 @@ export interface PreviewResult {
   path: XYZ[];
   land: XZ & { y?: number };
   rest: XZ;
+  /** A putt's roll at 100 % (m), the meter's scale; absent for full swings. */
+  range?: number;
+}
+
+/** The round's options for the preview: its cup and its putt meter's scale. */
+export interface PreviewOptions {
+  cup?: { radius: number; captureSpeed?: number };
+  /** A putt's roll at 100 % from a spot; default shot.putterMaxDistance. */
+  puttRange?: (from: XZ) => number;
 }
 
 export interface ShotPreview {
   run(from: XZ, clubId: string, power: number, accuracy: number, lie: Surface, aimYaw: number): PreviewResult;
 }
 
-/** The preview simulator for a course and wind; `cup` is the round's cup (default the real one). */
-export function createPreview(course: Course, wind: XZ, cup: { radius: number; captureSpeed?: number } = { radius: CUP_RADIUS }): ShotPreview {
+/** The preview simulator for a course and wind; the options default to the original rules. */
+export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {}): ShotPreview {
   const { pin } = course.hole,
+    cup = opts.cup ?? { radius: CUP_RADIUS },
     sim = new BallSim({
       heightAt: course.heightAt,
       surfaceAt: course.surfaceAt,
@@ -36,9 +46,10 @@ export function createPreview(course: Course, wind: XZ, cup: { radius: number; c
   function run(from: XZ, clubId: string, power: number, accuracy: number, lie: Surface, aimYaw: number): PreviewResult {
     sim.place(from.x, from.z);
     landed = null;
-    sim.launch(shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw }));
+    const putt = clubId === 'putter',
+      range = putt ? (opts.puttRange?.(from) ?? CONFIG.shot.putterMaxDistance) : undefined;
+    sim.launch(shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range }));
     const path: XYZ[] = [{ x: from.x, y: sim.position.y, z: from.z }],
-      putt = clubId === 'putter',
       dt = putt ? P.puttStepDt : P.stepDt;
     for (let t = 0; t < P.maxTime; t += dt) {
       sim.step(dt);
@@ -47,7 +58,9 @@ export function createPreview(course: Course, wind: XZ, cup: { radius: number; c
       if ((!putt && landed) || ['rest', 'holed', 'water', 'ob'].includes(sim.phase)) break;
     }
     const last = path[path.length - 1];
-    return { path, land: landed || { x: last.x, z: last.z }, rest: { x: last.x, z: last.z } };
+    const result: PreviewResult = { path, land: landed || { x: last.x, z: last.z }, rest: { x: last.x, z: last.z } };
+    if (range !== undefined) result.range = range;
+    return result;
   }
   return { run };
 }

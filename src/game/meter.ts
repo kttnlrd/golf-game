@@ -27,6 +27,8 @@ export class SwingMeter {
   dir = 1;
   marker = -1;
   result: SwingResult | null = null;
+  /** Power fill per second (meter.powerRate; a putt may set its own). */
+  rate = M.powerRate;
 
   constructor() {
     this.reset();
@@ -72,7 +74,7 @@ export class SwingMeter {
   /** Advances the meter by dt; returns the result when the marker runs off the strip. */
   update(dt: number): SwingResult | null {
     if (this.state === 'power') {
-      this.power += this.dir * M.powerRate * dt;
+      this.power += this.dir * this.rate * dt;
       if (this.power >= M.maxPower) {
         this.power = M.maxPower;
         this.dir = -1;

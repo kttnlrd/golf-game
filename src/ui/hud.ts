@@ -26,6 +26,7 @@ const LIE_NAMES: Record<Surface, string> = {
 matchMedia(`(pointer: coarse)`).matches;
 
 const DOTS = CONFIG.meter.dots;
+const MAX_POWER = CONFIG.meter.maxPower;
 const ACC = CONFIG.accuracy;
 
 export interface Hud {
@@ -37,7 +38,14 @@ export interface Hud {
   setMuted(muted: boolean): void;
   setSwing(
     meter: SwingMeter,
-    opts: { carry: number | null; feel: { word: string; cls: string } | null; putting: boolean; holding: boolean },
+    opts: {
+      carry: number | null;
+      feel: { word: string; cls: string } | null;
+      putting: boolean;
+      holding: boolean;
+      /** A putt's meter: the roll at 100 % (m), the pin mark's power, the distance to the hole. */
+      putt: { range: number; pin: number; dist: number } | null;
+    },
   ): void;
   banner(text: string, seconds?: number): void;
   scorecard(on: boolean, card?: { par?: number; score?: number; result?: string }): void;
@@ -60,7 +68,10 @@ export function createHud(): Hud {
     lastStep = -1,
     lastPrompt = ``,
     lastLabel = ``,
-    lastPower = -1,
+    lastPower = ``,
+    lastFill = NaN,
+    lastPin = NaN,
+    lastPutt: boolean | null = null,
     lastCarry = NaN,
     lastMarker = NaN,
     lastAngle = NaN,
@@ -81,7 +92,11 @@ export function createHud(): Hud {
       clubName: $(`club-name`),
       clubCarry: $(`club-carry`),
       power: $(`p-value`),
+      unit: $(`p-unit`),
       carry: $(`p-dist`),
+      fill: $(`pbar-fill`),
+      over: $(`pbar-over`),
+      pin: $(`pin-mark`),
       marker: $(`strip-marker`),
       label: $(`swing-label`),
       prompt: $(`prompt`),
@@ -125,19 +140,44 @@ export function createHud(): Hud {
       setText(el.clubName, club.name);
       setText(el.clubCarry, club.carry ? `${club.carry} m` : `Putter`);
     },
-    setSwing(meter, { carry, feel, putting, holding }) {
+    setSwing(meter, { carry, feel, putting, holding, putt }) {
       const state = meter.state,
-        power = state === `idle` ? 1 : meter.power;
-      const pw = Math.round(power * 100);
+        // a putt's meter starts empty (its fill is the strength); a full swing reads 100 % idle
+        power = state === `idle` ? (putt ? 0 : 1) : meter.power;
+      if (!!putt !== lastPutt) {
+        lastPutt = !!putt;
+        card.classList.toggle(`putt`, lastPutt);
+        el.unit.textContent = putt ? `m putt` : `% power`;
+        lastCarry = NaN;
+      }
+      // the readout: a putt's roll in metres (tenths), else the power in per cent
+      const pw = putt ? (power * putt.range).toFixed(1) : String(Math.round(power * 100));
       if (pw !== lastPower) {
         lastPower = pw;
-        el.power.textContent = String(pw);
+        el.power.textContent = pw;
       }
-      // the carry as shown: tenths under 10 m, whole metres beyond; NaN for none
-      const c = carry == null ? NaN : carry < 10 ? Math.round(carry * 10) : Math.round(carry) * 10;
+      if (putt) {
+        // the putt's power bar: the fill, the overswing zone, the pin mark (flat-green strength)
+        const fill = Math.round((power / MAX_POWER) * 1000) / 10;
+        if (fill !== lastFill) {
+          lastFill = fill;
+          el.fill.style.width = `${fill}%`;
+        }
+        const pin = Math.round((putt.pin / MAX_POWER) * 1000) / 10;
+        if (pin !== lastPin) {
+          lastPin = pin;
+          el.pin.style.left = `${pin}%`;
+          el.pin.classList.toggle(`flip`, pin > 70);
+          el.over.style.left = `${(100 / MAX_POWER).toFixed(1)}%`;
+        }
+      }
+      // the carry as shown: tenths under 10 m, whole metres beyond; NaN for none. A putt
+      // shows the distance to the hole there instead.
+      const shownCarry = putt ? putt.dist : carry;
+      const c = shownCarry == null ? NaN : shownCarry < 10 ? Math.round(shownCarry * 10) : Math.round(shownCarry) * 10;
       if (!(c === lastCarry || (c !== c && lastCarry !== lastCarry))) {
         lastCarry = c;
-        el.carry.textContent = carry == null ? `` : `${carry.toFixed(+(carry < 10))} m`;
+        el.carry.textContent = shownCarry == null ? `` : `${putt ? `hole ` : ``}${shownCarry.toFixed(+(shownCarry < 10))} m`;
       }
       if (meter.marker !== lastMarker) {
         lastMarker = meter.marker;
@@ -158,7 +198,7 @@ export function createHud(): Hud {
       } else if (state === `power`) {
         step = 0;
         label = `Release`;
-        prompt = power > 1 ? `Overswing! Release sooner` : `Release on the landing ring`;
+        prompt = power > 1 ? `Overswing! Release sooner` : putt ? `Release at the hole mark` : `Release on the landing ring`;
       } else if (state === `accuracy`) {
         step = 1;
         label = `Tap`;

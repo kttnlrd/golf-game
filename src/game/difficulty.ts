@@ -16,6 +16,10 @@ export interface PlayRules {
   /** The cup: radius (m), and the speed over its centre that still drops (m/s); undefined
    * keeps the real cup's rule (cup.captureSpeed scaled by the radius). */
   cup: { radius: number; captureSpeed?: number };
+  /** Whether the putt meter's 100 % is fitted to the putt (game/putting.ts) or a fixed 20 m. */
+  scaledPutt: boolean;
+  /** The meter's fill per second on a putt. */
+  puttPowerRate: number;
 }
 
 /** The rules for a difficulty. */
@@ -24,6 +28,8 @@ export function playRules(difficulty: Difficulty): PlayRules {
   return {
     difficulty,
     cup: { radius: p.cupRadius, captureSpeed: p.captureSpeed ?? undefined },
+    scaledPutt: p.scaledPutt,
+    puttPowerRate: p.puttPowerRate,
   };
 }
 

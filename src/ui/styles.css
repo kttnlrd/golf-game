@@ -331,6 +331,74 @@ button.ghost:active {
 #swing-card:not(.acc):not(.done) #strip {
   opacity: 0.45;
 }
+/* the putt's power bar, in the strip's place (the strip comes back for a putt's accuracy tap) */
+#pbar {
+  height: 22px;
+  margin: 8px 0 6px;
+  display: none;
+  position: relative;
+}
+#swing-card.putt #pbar {
+  display: block;
+}
+#swing-card.putt #strip {
+  display: none;
+}
+#swing-card.putt.acc #strip {
+  display: block;
+}
+#swing-card.putt.acc #pbar {
+  display: none;
+}
+#pbar-track {
+  background: var(--paper-2);
+  border-radius: 999px;
+  height: 8px;
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+#pbar-fill {
+  background: var(--ink);
+  width: 0;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+#pbar-over {
+  background: #d9a596;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+}
+#pin-mark {
+  background: var(--flag);
+  width: 3px;
+  height: 14px;
+  margin-left: -1px;
+  position: absolute;
+  top: 7px;
+}
+#pin-mark b {
+  font-family: var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--flag);
+  white-space: nowrap;
+  font-size: 9px;
+  line-height: 1;
+  position: absolute;
+  top: -7px;
+  left: 5px;
+}
+#pin-mark.flip b {
+  left: auto;
+  right: 5px;
+}
 #steps {
   gap: 6px;
   margin: 0;
@@ -658,7 +726,8 @@ button.round {
   #p-dist {
     font-size: 14px;
   }
-  #strip {
+  #strip,
+  #pbar {
     margin: 4px 0;
   }
   #swing-btn {

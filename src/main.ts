@@ -10,6 +10,7 @@ import { CameraRig } from './camera/cameraRig';
 import { CONFIG } from './config';
 import { BallSim, BALL_RADIUS, type BallEvent, type BallEventData } from './game/ball';
 import { playRules, type PlayRules } from './game/difficulty';
+import { pinPower, puttRange } from './game/putting';
 import { CLUBS, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub } from './game/clubs';
 import { buildCourse } from './game/course';
 import { HOLE_1 } from './game/hole1';
@@ -114,6 +115,8 @@ const game: {
   feel: { word: string; cls: string } | null;
   holding: boolean;
   top?: number;
+  /** The putt meter's scale for this shot (null for a full swing). */
+  putt: { range: number; pin: number; dist: number } | null;
 } = {
   state: `title`,
   stroke: 1,
@@ -125,6 +128,7 @@ const game: {
   pending: null,
   feel: null,
   holding: false,
+  putt: null,
 };
 let ball!: BallSim, previewCtl!: PreviewController;
 /** The round's rules (the difficulty). */
@@ -159,7 +163,11 @@ function startRound(): void {
   ball.onEvent = onBallEvent;
   ball.place(hole.tee.x, hole.tee.z);
   if (testPutt) ball.place(hole.pin.x - testPutt * 0.6, hole.pin.z + testPutt * 0.8);
-  previewCtl = new PreviewController(createPreview(course, game.wind, rules.cup), course.heightAt, accuracySpread);
+  previewCtl = new PreviewController(
+    createPreview(course, game.wind, { cup: rules.cup, puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
+    course.heightAt,
+    accuracySpread,
+  );
   flag.setCupRadius(rules.cup.radius);
   drawnPreview = -1;
   game.stroke = 1;
@@ -185,6 +193,7 @@ function prepareShot(snap = false): void {
   game.yaw = bearing(ballPos(), hole.pin);
   game.clubIndex = autoClubIndex(game.lie, distToPin(), ellipseEdgeDistance(hole.green, ballPos().x, ballPos().z));
   meter.reset();
+  setMeterRate();
   game.feel = null;
   golfer.setSwing(0);
   placeGolfer();
@@ -196,6 +205,19 @@ function prepareShot(snap = false): void {
     game.state = `address`;
     rig.setAddress(ballPos(), game.yaw, putting(), snap);
   }
+}
+
+/** The meter for the club: with the putter, the putting fill rate and the putt's scale. */
+function setMeterRate(): void {
+  meter.rate = putting() ? rules.puttPowerRate : CONFIG.meter.powerRate;
+  game.putt = putting() ? puttMeter() : null;
+}
+
+/** A putt's meter: the roll at 100 % and the power that rolls it to the hole (flat green). */
+function puttMeter(): { range: number; pin: number; dist: number } {
+  const dist = distToPin(),
+    range = puttRange(rules, dist);
+  return { range, pin: pinPower(range, dist), dist };
 }
 
 function placeGolfer(): void {
@@ -213,6 +235,7 @@ function changeClub(step: number): void {
     const next = stepClub(game.clubIndex, step, game.lie);
     if (next === game.clubIndex) return;
     game.clubIndex = next;
+    setMeterRate();
     hud.setClub(club());
     golfer.setPutting(putting());
     rig.setAddress(ballPos(), game.yaw, putting());
@@ -253,7 +276,7 @@ function swing(result: SwingResult): void {
 /** Impact: the ball is launched. */
 function strike(): void {
   const { power, accuracy } = game.pending!,
-    shot = shotParams({ clubId: club().id, power, accuracy, lie: game.lie, aimYaw: game.yaw });
+    shot = shotParams({ clubId: club().id, power, accuracy, lie: game.lie, aimYaw: game.yaw, putterRange: puttRange(rules, distToPin()) });
   shotHistory.push({ x: ballPos().x, z: ballPos().z });
   ball.launch(shot);
   sound.strike(power, putting());
@@ -522,7 +545,13 @@ function frame(): void {
     });
     rig.ball = p;
     rig.update(dt, ball.velocity);
-    hud.setSwing(meter, { carry: aiming ? pv.carry : null, feel: game.feel, putting: putting(), holding: game.holding });
+    hud.setSwing(meter, {
+      carry: aiming ? pv.carry : null,
+      feel: game.feel,
+      putting: putting(),
+      holding: game.holding,
+      putt: game.putt,
+    });
     const windFrom = Math.atan2(game.wind.x, -game.wind.z);
     hud.setWind(windFrom - game.yaw, Math.hypot(game.wind.x, game.wind.z) * 3.6);
     sun.position.set(p.x + sunDir.x * R.sunDistance, p.y + sunDir.y * R.sunDistance, p.z + sunDir.z * R.sunDistance);

@@ -2,7 +2,11 @@
 // difficulty presets, and (as they land) putt range scaling, the pin mark and gimmes.
 import { describe, expect, it } from 'vitest';
 import { BallSim, SURFACES, captureSpeed } from '../../src/game/ball';
+import { shotParams } from '../../src/game/clubs';
 import { playRules, parseDifficulty } from '../../src/game/difficulty';
+import { SwingMeter } from '../../src/game/meter';
+import { pinPower, puttRange } from '../../src/game/putting';
+import { CONFIG } from '../../src/config';
 
 const GREEN = SURFACES.green.rollDecel;
 const flatGreen = () => ({ heightAt: () => 0, surfaceAt: () => 'green' as const });
@@ -67,5 +71,61 @@ describe('difficulty presets', () => {
     expect(parseDifficulty('hard')).toBe('casual');
     expect(parseDifficulty('real')).toBe('real');
     expect(parseDifficulty('casual')).toBe('casual');
+  });
+});
+
+/** A putt with the putter on a flat green, no cup: how far it rolls. */
+function rollOf(power: number, range: number): number {
+  const sim = new BallSim(flatGreen());
+  sim.place(0, 0);
+  sim.launch(shotParams({ clubId: 'putter', power, lie: 'green', putterRange: range }));
+  for (let i = 0; i < 60 * 60 && sim.phase === 'roll'; i++) sim.step(1 / 60);
+  return Math.hypot(sim.position.x, sim.position.z);
+}
+
+describe('the putt meter scaled to the putt', () => {
+  const casual = playRules('casual'),
+    real = playRules('real');
+
+  it('Casual: 100 % rolls 1.5 x the distance to the hole, never under 3 m', () => {
+    expect(puttRange(casual, 10)).toBeCloseTo(15, 12);
+    expect(puttRange(casual, 4)).toBeCloseTo(6, 12);
+    expect(puttRange(casual, 1)).toBe(3);
+    expect(puttRange(casual, 0)).toBe(3);
+  });
+
+  it('Real: a fixed 20 m, as the original', () => {
+    expect(puttRange(real, 1)).toBe(20);
+    expect(puttRange(real, 15)).toBe(20);
+    // and the launch speed matches the original rule (no putterRange given)
+    expect(shotParams({ clubId: 'putter', power: 0.4, lie: 'green', putterRange: puttRange(real, 6) })).toEqual(
+      shotParams({ clubId: 'putter', power: 0.4, lie: 'green' }),
+    );
+  });
+
+  it('the pin mark: two thirds of the meter for any putt over 2 m (Casual); distance / 20 (Real)', () => {
+    expect(pinPower(puttRange(casual, 8), 8)).toBeCloseTo(2 / 3, 12);
+    expect(pinPower(puttRange(casual, 1.5), 1.5)).toBeCloseTo(0.5, 12);
+    expect(pinPower(puttRange(real, 5), 5)).toBeCloseTo(0.25, 12);
+    // a putt longer than the real putter reaches: capped at the meter's top
+    expect(pinPower(puttRange(real, 30), 30)).toBe(CONFIG.meter.maxPower);
+  });
+
+  it('a putt at the pin mark power rolls to the hole on flat green', () => {
+    for (const dist of [1, 2.5, 6, 12])
+      for (const rules of [casual, real]) {
+        const range = puttRange(rules, dist);
+        expect(rollOf(pinPower(range, dist), range)).toBeCloseTo(dist, 1);
+      }
+  });
+
+  it('putting fills the meter slower in Casual; Real keeps the original rate', () => {
+    expect(casual.puttPowerRate).toBeLessThan(CONFIG.meter.powerRate);
+    expect(real.puttPowerRate).toBe(CONFIG.meter.powerRate);
+    const m = new SwingMeter();
+    m.rate = casual.puttPowerRate;
+    m.press();
+    m.update(1);
+    expect(m.power).toBeCloseTo(casual.puttPowerRate, 12);
   });
 });

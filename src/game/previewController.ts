@@ -137,9 +137,9 @@ export class PreviewController {
       this.shownPutt = putt;
       changed = true;
     }
-    // the carry readout (a putt's from the power itself; not a drawing change)
+    // the carry readout (a putt's from the power and its meter's scale; not a drawing change)
     if (main) {
-      const carry = putt ? power * CONFIG.shot.putterMaxDistance : Math.hypot(main.land.x - from.x, main.land.z - from.z);
+      const carry = putt ? power * (main.range ?? CONFIG.shot.putterMaxDistance) : Math.hypot(main.land.x - from.x, main.land.z - from.z);
       if (carry !== this.view.carry) this.view = { ...this.view, carry };
     }
 
