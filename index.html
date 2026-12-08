@@ -92,14 +92,21 @@
 
   <div id="scorecard" class="overlay hidden">
     <div class="paper sheet">
-      <div class="cap">Scorecard</div>
-      <table>
-        <tr><th>Hole</th><td>1</td><th>Out</th></tr>
-        <tr><th>Par</th><td id="sc-par">3</td><td id="sc-par-t">3</td></tr>
-        <tr><th>Score</th><td id="sc-score" class="circle">-</td><td id="sc-score-t">-</td></tr>
-      </table>
+      <div id="sc-title" class="cap">Scorecard</div>
       <p id="sc-result"></p>
-      <button id="replay" class="primary">Play again</button>
+      <table>
+        <thead><tr id="sc-holes"><th>Hole</th></tr></thead>
+        <tbody>
+          <tr id="sc-pars"><th>Par</th></tr>
+          <tr id="sc-scores"><th>Score</th></tr>
+          <tr id="sc-names" class="names"><th></th></tr>
+        </tbody>
+      </table>
+      <p id="sc-total" class="unit"></p>
+      <div class="sc-buttons">
+        <button id="replay" class="primary">Next hole</button>
+      </div>
+      <p id="sc-keys" class="unit">Enter or Space</p>
     </div>
   </div>
 

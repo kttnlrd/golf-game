@@ -734,9 +734,55 @@ button.round {
 }
 #sc-result {
   font-family: var(--serif);
-  margin: 10px 0 16px;
+  margin: 6px 0 0;
   font-size: 22px;
   font-style: italic;
+}
+/* the running card: the hole just played picked out, the totals column set apart, under par
+   ringed and over par boxed as on a paper card */
+#scorecard th.now,
+#scorecard td.now {
+  background: #1d3a2a14;
+}
+#scorecard .total {
+  border-left: 2px solid #1d3a2a8c;
+}
+#scorecard td.under,
+#scorecard td.over {
+  position: relative;
+}
+#scorecard td.under::after,
+#scorecard td.over::after {
+  content: '';
+  border: 1.5px solid var(--ink);
+  width: 1.5em;
+  height: 1.5em;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+#scorecard td.under::after {
+  border-radius: 50%;
+}
+#scorecard tr.names td {
+  font-family: var(--sans);
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+#scorecard tr.names td.total {
+  font-family: var(--serif);
+  color: var(--ink);
+  font-size: 18px;
+}
+#sc-total {
+  margin: 4px 0 14px;
+}
+#sc-keys {
+  margin: 8px 0 0;
+  opacity: 0.7;
 }
 #rotate {
   z-index: 20;

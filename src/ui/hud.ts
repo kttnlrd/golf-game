@@ -5,6 +5,7 @@ import type { SwingMeter } from '../game/meter';
 import type { Club } from '../game/clubs';
 import type { Surface } from '../game/types';
 import type { Difficulty } from '../game/difficulty';
+import { toParText, type Card } from '../game/scoring';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -52,7 +53,9 @@ export interface Hud {
     },
   ): void;
   banner(text: string, seconds?: number): void;
-  scorecard(on: boolean, card?: { par?: number; score?: number; result?: string; last?: boolean }): void;
+  /** The scorecard after a hole: every hole's par, strokes and result, the running total
+   * against par, and the button (Next hole, or Play again on the final card). */
+  scorecard(on: boolean, card?: Card, current?: number): void;
   /** The card shown while the next hole is built: its number, par and the progress (0 to 1);
    * null hides it. */
   holeLoading(info: { number: number; par: number; progress: number } | null): void;
@@ -264,14 +267,49 @@ export function createHud(): Hud {
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => b.classList.add(`hidden`), seconds * 1e3);
     },
-    scorecard(on, { par, score, result, last } = {}) {
+    scorecard(on, card, current = 0) {
       $(`scorecard`).classList.toggle(`hidden`, !on);
-      if (on) {
-        $(`sc-par`).textContent = $(`sc-par-t`).textContent = String(par);
-        $(`sc-score`).textContent = $(`sc-score-t`).textContent = String(score);
-        $(`sc-result`).textContent = String(result);
-        $(`replay`).textContent = last ? `Play again` : `Next hole`;
-      }
+      if (!on || !card) return;
+      const row = (id: string, head: string, cells: { text: string; cls?: string }[]) => {
+        const tr = $(id);
+        tr.replaceChildren();
+        const th = document.createElement(`th`);
+        th.textContent = head;
+        tr.appendChild(th);
+        for (const c of cells) {
+          const td = document.createElement(id === `sc-holes` ? `th` : `td`);
+          td.textContent = c.text;
+          if (c.cls) td.className = c.cls;
+          tr.appendChild(td);
+        }
+      };
+      const now = (i: number) => (i === current ? `now` : ``);
+      row(`sc-holes`, `Hole`, [...card.holes.map((h, i) => ({ text: String(h.number), cls: now(i) })), { text: `Total`, cls: `total` }]);
+      row(`sc-pars`, `Par`, [...card.holes.map((h, i) => ({ text: String(h.par), cls: now(i) })), { text: String(card.par), cls: `total` }]);
+      row(`sc-scores`, `Score`, [
+        ...card.holes.map((h, i) => ({
+          text: h.strokes === null ? `–` : String(h.strokes),
+          // under par ringed, over par boxed, as on a paper card
+          cls: `${now(i)} ${h.toPar === null ? `` : h.toPar < 0 ? `under` : h.toPar > 0 ? `over` : ``}`.trim(),
+        })),
+        { text: card.played ? String(card.strokes) : `–`, cls: `total` },
+      ]);
+      row(`sc-names`, ``, [
+        ...card.holes.map((h, i) => ({ text: h.result ? h.result.replace(`!`, ``) : ``, cls: now(i) })),
+        { text: card.played ? toParText(card.toPar) : ``, cls: `total` },
+      ]);
+      const done = card.holes[current],
+        // after the last hole the round is over (even one started further in with ?hole=)
+        final = current === card.holes.length - 1;
+      setText($(`sc-title`), final ? `Final card` : `Scorecard · hole ${done.number} of ${card.holes.length}`);
+      setText($(`sc-result`), done.result ?? ``);
+      setText(
+        $(`sc-total`),
+        final && card.finished
+          ? `Round: ${card.strokes} strokes, ${toParText(card.toPar)} against par ${card.par}`
+          : `Total ${card.strokes} after ${card.played} ${card.played === 1 ? `hole` : `holes`}, ${toParText(card.toPar)}`,
+      );
+      setText($(`replay`), final ? `Play again` : `Next hole`);
     },
     holeLoading(info) {
       $(`hole-load`).classList.toggle(`hidden`, !info);

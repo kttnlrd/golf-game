@@ -21,7 +21,7 @@ import { createPreview } from './game/preview';
 import { PreviewController } from './game/previewController';
 import { mulberry32 } from './game/rng';
 import { isGimme, waterDrop } from './game/rules';
-import { resultName, strikeFeel } from './game/scoring';
+import { resultName, scoreCard, strikeFeel } from './game/scoring';
 import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
 import { bindInput } from './player/input';
@@ -456,7 +456,7 @@ function endShot(): void {
     hud.banner(result, 2.5);
     setTimeout(() => {
       game.state = `card`;
-      hud.scorecard(true, { par: hole.par, score: game.stroke, result, last: holeIndex >= HOLES.length - 1 });
+      hud.scorecard(true, scoreCard(HOLES, scores), holeIndex);
     }, FLOW.scorecardDelayMs);
   } else {
     if (phase === `water`) {
