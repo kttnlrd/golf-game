@@ -611,7 +611,7 @@
           "terrain": { "noiseAmp": 3.2, "detailAmp": 0.7, "hillBase": 5, "hillVary": 6, "hillFreq": 0.02 },
           "trees": { "pine": 0.15, "round": 0.1, "dead": 0.75 },
           "rocks": 90,
-          "ground": { "rough0": [0.5, 0.38, 0.2], "rough1": [0.62, 0.46, 0.24], "dry": [0.72, 0.52, 0.28], "fairway0": [0.48, 0.55, 0.22], "fairway1": [0.53, 0.59, 0.25], "fringe": [0.45, 0.5, 0.21], "sand0": [0.78, 0.58, 0.36], "sand1": [0.87, 0.68, 0.44], "grassTip0": [0.6, 0.48, 0.24], "grassTip1": [0.7, 0.56, 0.3], "grassFair": [0.5, 0.56, 0.24] },
+          "ground": { "rough0": [0.5, 0.38, 0.2], "rough1": [0.62, 0.46, 0.24], "dry": [0.72, 0.52, 0.28], "fairway0": [0.52, 0.55, 0.24], "fairway1": [0.57, 0.59, 0.27], "fringe": [0.5, 0.5, 0.23], "sand0": [0.78, 0.58, 0.36], "sand1": [0.87, 0.68, 0.44], "grassTip0": [0.6, 0.48, 0.24], "grassTip1": [0.7, 0.56, 0.3], "grassFair": [0.56, 0.56, 0.26] },
           "sky": { "fogColor": "#e2c9a6", "fogNear": 180, "fogFar": 560, "turbidity": 9, "rayleigh": 0.9, "hemiGround": "#7a5630" },
           "foliage": ["#5d6b34", "#6e6a35", "#4f5a2d"]
         }

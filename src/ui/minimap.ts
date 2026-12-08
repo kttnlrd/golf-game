@@ -2,6 +2,7 @@
 // canvas, then each frame the flag, past shots, the flight, preview dots and the ball.
 import type { Course, XZ } from '../game/types';
 import { gridSurface, type BakeGrid } from '../render/bake';
+import { groundFor } from '../game/style';
 
 const COLORS: Record<string, string> = {
   rough: `#3f6b2a`,
@@ -28,8 +29,19 @@ export interface Minimap {
   draw(frame: MinimapFrame): void;
 }
 
+/** The map's colours: the hand-made ones, or a styled hole's rough and OB ground from its
+ * palette (game/style.ts), so the Links and Badlands read sandy and dry on the map too. */
+function mapColors(course: Course): Record<string, string> {
+  const style = course.hole.style;
+  if (!style || style === `meadow`) return COLORS;
+  const hex = (c: number[], k: number) => `#${c.map(v => Math.round(Math.min(1, v * k) * 255).toString(16).padStart(2, `0`)).join(``)}`,
+    g = groundFor(style);
+  return { ...COLORS, rough: hex(g.rough0, 0.95), ob: hex(g.rough0, 0.7) };
+}
+
 export function createMinimap(course: Course, canvas: HTMLCanvasElement, grid?: BakeGrid): Minimap {
-  const b = course.hole.bounds,
+  const COLORS = mapColors(course),
+    b = course.hole.bounds,
     w = b.maxX - b.minX + 12,
     h = b.maxZ - b.minZ + 12,
     dpr = Math.min(window.devicePixelRatio || 1, 2);
