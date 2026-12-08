@@ -8,6 +8,7 @@ import { BAKE_GLSL, bakeUniforms, type Bake } from '../render/bake';
 import { CLOUD_LIGHT_GLSL, NOISE_GLSL } from '../render/glsl';
 import { GrassCoverage, visibleTiles, type TileLayer } from './grassTiles';
 import { currentQuality } from '../render/quality';
+import { groundFor } from '../game/style';
 
 /** The grass quality: ?grass=off|min|low|high, else the quality tier's (render/quality.ts). */
 export function grassQuality(): string {
@@ -107,8 +108,8 @@ p.xz += bdir * H * t * t * sin(amt);
 transformed = p;
 
 // colour: dark root -> light tip, tinted per blade and by surface
-vec3 tipRough = mix(vec3(0.33, 0.50, 0.17), vec3(0.46, 0.52, 0.22), smoothstep(0.65, 0.85, vnoise(xz * 0.12 + 5.0)) * 0.7);
-vec3 tipFair = vec3(0.37, 0.62, 0.21);
+vec3 tipRough = mix(uTip0, uTip1, smoothstep(0.65, 0.85, vnoise(xz * 0.12 + 5.0)) * 0.7);
+vec3 tipFair = uTipFair;
 vec3 tip = mix(tipRough, tipFair, smoothstep(0.25, 0.75, max(m.r, m.a)));
 tip *= 0.93 + 0.14 * h2;
 vec3 root = tip * 0.7;
@@ -171,6 +172,10 @@ export function createGrass(
       uCenter: { value: new THREE.Vector2() },
       uPress: { value: Array.from({ length: PRESS_SLOTS }, () => new THREE.Vector4()) },
       uPressN: { value: 0 },
+      // the blades' colours by the hole's style (the meadow's: the numbers they always had)
+      uTip0: { value: new THREE.Vector3(...groundFor(course.hole.style).grassTip0) },
+      uTip1: { value: new THREE.Vector3(...groundFor(course.hole.style).grassTip1) },
+      uTipFair: { value: new THREE.Vector3(...groundFor(course.hole.style).grassFair) },
     },
     group = new THREE.Group(),
     drawn: { layer: TileLayer; geo: THREE.InstancedBufferGeometry; tiles: Float32Array; uTiles: THREE.Vector4[] }[] = [];
@@ -203,6 +208,7 @@ export function createGrass(
       const head = `
         uniform float uTime, uWindStr, uWaterY, uGridN, uSpacing, uBladeH, uBladeW, uTileK;
         uniform vec2 uWindDir, uCenter;
+        uniform vec3 uTip0, uTip1, uTipFair;
         uniform vec4 uFade;
         uniform vec4 uTiles[${Math.ceil(maxTiles / 2)}];
         uniform vec4 uPress[${PRESS_SLOTS}];

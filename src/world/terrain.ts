@@ -5,6 +5,7 @@ import type { Course } from '../game/types';
 import { BAKE_GLSL, bakeUniforms, gridHeight, type Bake } from '../render/bake';
 import { CLOUD_LIGHT_GLSL, GROUND_COLOR_GLSL, NOISE_GLSL } from '../render/glsl';
 import { currentQuality } from '../render/quality';
+import { groundFor } from '../game/style';
 
 export function createTerrain(course: Course, bake: Bake, { step = 1 }: { step?: number } = {}): THREE.Group {
   const group = new THREE.Group(),
@@ -32,7 +33,11 @@ export function createTerrain(course: Course, bake: Bake, { step = 1 }: { step?:
     nor.setXYZ(i, n.x, n.y, n.z);
   }
   geo.computeBoundingSphere();
-  const uniforms = { ...bakeUniforms(bake), uWaterY: { value: course.waterY }, uTime: { value: 0 } },
+  const pal = groundFor(course.hole.style),
+    v3 = (c: number[]) => ({ value: new THREE.Vector3(c[0], c[1], c[2]) }),
+    // the ground's palette by the hole's style (GROUND_COLOR_GLSL)
+    palette = { uRough0: v3(pal.rough0), uRough1: v3(pal.rough1), uDry: v3(pal.dry), uFair0: v3(pal.fairway0), uFair1: v3(pal.fairway1), uFringe: v3(pal.fringe), uSand0: v3(pal.sand0), uSand1: v3(pal.sand1) },
+    uniforms = { ...bakeUniforms(bake), ...palette, uWaterY: { value: course.waterY }, uTime: { value: 0 } },
     mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   // the quality tier's shader detail (GROUND_COLOR_GLSL); render/quality.ts changes it live
   mat.defines = { TERRAIN_DETAIL: currentQuality().terrainDetail };

@@ -1,5 +1,7 @@
 # Course format
 
+Arcade's holes are generated in this same format (`docs/generator.md`).
+
 Each hole is one JSON file, `data/holes/hole<n>.json`, imported by `src/game/holes/hole<n>.ts`
 (so every build, the single-file one included, inlines it) and listed in order in
 `src/game/holes/index.ts`. The TypeScript type is `Hole` in `src/game/types.ts`; the schema and
@@ -43,6 +45,11 @@ An **ellipse** is `{ "x", "z", "rx", "rz", "rot" }`: centre, the radius along it
 | `forest.trees` | list of `{ x, z }`, optional | Single trees placed by hand (the editor's + Tree), planted where given after all the others. |
 | `forest.remove` | list of `{ x, z, r }`, optional | Takes out every scattered or clumped tree within `r` metres of each point (the editor's Remove on a grown tree). |
 
+| `style` | `meadow`, `links` or `badlands`, optional | The hole's look (Arcade's acts, `src/game/style.ts`): terrain undulation, tree species and leaves, rocks, ground and grass colours, sky and fog, and the wind's range. Without it (every hand-made hole) the hole is `meadow`, which is exactly the original look. |
+| `greenModifier` | `waves`, `molehills`, `tilt`, `turntable` or `ice`, optional | Arcade's silly green, shown on the tee (design/roguelite-scope.md 4.4). |
+| `entities` | list, optional | Arcade's hazards, pickups and enemy spawns: `{ id, type, x, z, rot?, params? }`, the shape in `design/arcade-contracts.md` (`type` one of `barrel`, `trampoline`, `sprinkler`, `car_road`, `gust_zone`, `pickup`, `enemy_spawn`; `params` values are numbers, text, true/false or lists of numbers). |
+| `params` | object, optional | Free-form markers (numbers, text, true/false): the generator writes `act`, `holeInAct`, `boss`, `template` and `retries`. |
+
 Adding `forest.trees` or `forest.remove` never changes the other trees: they are applied after
 the scattered and clumped trees have been grown from the seed.
 
@@ -63,6 +70,7 @@ and check it; their limits are `validate.*` in `data/config.json` (explained in
 | `trees-clear` | No tree stands on the tee box or the green, or within 3 m (or its canopy radius) of the play line. |
 | `par-length` | Par 3 up to 250 m, par 4 from 250 to 470 m, par 5 beyond. |
 | `completable` | From the tee, using the clubs' carries (and 80, 60 and 40 % of each) in directions fanned 70° either side of the line to the pin, the green is reached within par + 2 shots without ever coming to rest in water or out of bounds (flying over water or sand is allowed; trees are not modelled). |
+| `entities` | Each entity's id is unique, it stands inside the OB line, off the tee box and more than 3 m from the pin (`validate.entityPinClear`); a car road's `params.path` (flat `[x0, z0, x1, z1, …]`) stays inside the OB line. |
 | `course` | The hole list is numbered 1, 2, 3 … in order. |
 
 Where they run: Vitest (`tests/unit/holeValidate.test.ts`, which also checks that each rule

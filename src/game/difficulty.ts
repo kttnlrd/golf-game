@@ -7,7 +7,9 @@ import { CONFIG } from '../config';
 import type { SurfaceOverrides } from './ball';
 import type { LieOverrides } from './clubs';
 
-export type Difficulty = 'casual' | 'real';
+/** `arcade`: the roguelite mode (design/arcade-contracts.md); it plays with Casual's putting
+ * aids and is chosen by the mode, not on the title card (so it is not in DIFFICULTIES). */
+export type Difficulty = 'casual' | 'real' | 'arcade';
 export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real'];
 
 const D = CONFIG.difficulty;
@@ -34,7 +36,7 @@ export interface PlayRules {
 
 /** The rules for a difficulty. */
 export function playRules(difficulty: Difficulty): PlayRules {
-  const p = D[difficulty];
+  const p = D[difficulty === 'arcade' ? 'casual' : difficulty];
   return {
     difficulty,
     cup: { radius: p.cupRadius, captureSpeed: p.captureSpeed ?? undefined },

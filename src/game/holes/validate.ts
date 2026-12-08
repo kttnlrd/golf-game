@@ -8,7 +8,7 @@
 import { CONFIG } from '../../config';
 import { buildCourse } from '../course';
 import { ellipseDist, polylineDist } from '../math';
-import type { Course, Ellipse, Hole, XZ } from '../types';
+import { ENTITY_TYPES, GREEN_MODIFIERS, HOLE_STYLES, type Course, type Ellipse, type Hole, type XZ } from '../types';
 
 /** The rules, by id (an issue names the one it broke). */
 export type HoleRule =
@@ -20,6 +20,7 @@ export type HoleRule =
   | 'trees-clear'
   | 'par-length'
   | 'completable'
+  | 'entities'
   | 'course';
 
 /** One broken rule: which, what is wrong in words, the field (a JSON path) and where on the hole. */
@@ -76,7 +77,7 @@ export function schemaIssues(data: unknown): HoleIssue[] {
   if (!isObj(data)) return [{ rule: 'schema', path: '$', message: 'a hole file must hold one JSON object' }];
   const h = data,
     $ = '$';
-  known(h, $, ['$schema', 'number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'forest']);
+  known(h, $, ['$schema', 'number', 'par', 'notes', 'seed', 'tee', 'teeBox', 'pin', 'green', 'greenSlope', 'fairway', 'bunkers', 'water', 'bounds', 'forest', 'style', 'greenModifier', 'entities', 'params']);
   num(h, 'number', $, { int: true, min: 1 });
   num(h, 'par', $, { int: true });
   if (typeof h.par === 'number' && ![3, 4, 5].includes(h.par)) bad('$.par', 'must be 3, 4 or 5');
@@ -130,6 +131,33 @@ export function schemaIssues(data: unknown): HoleIssue[] {
       list('trees', [], () => {});
       list('remove', ['r'], (o, p) => num(o, 'r', p, { min: 0.1 }));
     }
+  }
+  // Arcade: the look, the silly green, placed entities and free-form markers (all optional)
+  if (h.style !== undefined && !(HOLE_STYLES as readonly unknown[]).includes(h.style)) bad('$.style', `must be one of ${HOLE_STYLES.join(', ')}`);
+  if (h.greenModifier !== undefined && !(GREEN_MODIFIERS as readonly unknown[]).includes(h.greenModifier))
+    bad('$.greenModifier', `must be one of ${GREEN_MODIFIERS.join(', ')}`);
+  const plain = (v: unknown): boolean => ['number', 'string', 'boolean'].includes(typeof v) && (typeof v !== 'number' || Number.isFinite(v));
+  if (h.params !== undefined) {
+    if (!isObj(h.params)) bad('$.params', 'must be an object');
+    else for (const [k, v] of Object.entries(h.params)) if (!plain(v)) bad(`$.params.${k}`, 'must be a number, text or true/false');
+  }
+  if (h.entities !== undefined) {
+    if (!Array.isArray(h.entities)) bad('$.entities', 'must be a list');
+    else
+      h.entities.forEach((e, i) => {
+        const path = `$.entities[${i}]`;
+        if (!point(e, path, ['id', 'type', 'rot', 'params'])) return;
+        const o = e as Obj;
+        if (typeof o.id !== 'string' || !o.id) bad(`${path}.id`, 'must be text');
+        if (!(ENTITY_TYPES as readonly unknown[]).includes(o.type)) bad(`${path}.type`, `must be one of ${ENTITY_TYPES.join(', ')}`);
+        num(o, 'rot', path, { optional: true });
+        if (o.params !== undefined) {
+          if (!isObj(o.params)) bad(`${path}.params`, 'must be an object');
+          else
+            for (const [k, v] of Object.entries(o.params))
+              if (!plain(v) && !(Array.isArray(v) && v.every(n => typeof n === 'number' && Number.isFinite(n)))) bad(`${path}.params.${k}`, 'must be a number, text, true/false or a list of numbers');
+        }
+      });
   }
   return out;
 }
@@ -315,6 +343,37 @@ export function validateHole(hole: Hole, course: Course = buildCourse(hole)): Ho
 
   // playable: the green reached from the tee within par + 2 shots, never resting in water or OB
   if (shotsToGreen(hole, course) === null) add('completable', `the green cannot be reached in ${hole.par + 2} shots from the tee without landing in water or out of bounds`, '$', pin);
+
+  out.push(...entityIssues(hole));
+  return out;
+}
+
+/** The placed entities' rules (design/arcade-contracts.md): ids unique, each inside the OB line,
+ * off the tee box and more than validate.entityPinClear metres from the pin; a car road's path
+ * inside the OB line too. */
+export function entityIssues(hole: Hole): HoleIssue[] {
+  const out: HoleIssue[] = [],
+    seen = new Set<string>(),
+    { teeBox, pin } = hole;
+  (hole.entities ?? []).forEach((e, i) => {
+    const path = `$.entities[${i}]`,
+      at = { x: e.x, z: e.z },
+      add = (message: string) => out.push({ rule: 'entities', message, path, at });
+    if (seen.has(e.id)) add(`the id ${e.id} is used twice`);
+    seen.add(e.id);
+    if (!inBounds(hole, e.x, e.z)) add(`${e.type} ${e.id} is out of bounds`);
+    if (Math.abs(e.x - teeBox.x) <= teeBox.w / 2 && Math.abs(e.z - teeBox.z) <= teeBox.d / 2) add(`${e.type} ${e.id} is on the tee box`);
+    if (Math.hypot(e.x - pin.x, e.z - pin.z) <= V.entityPinClear) add(`${e.type} ${e.id} is within ${V.entityPinClear} m of the pin`);
+    const line = e.params?.path;
+    if (Array.isArray(line)) {
+      if (line.length < 4 || line.length % 2) add(`${e.type} ${e.id}: its path must be pairs of x, z (at least two points)`);
+      for (let k = 0; k + 1 < line.length; k += 2)
+        if (!inBounds(hole, line[k], line[k + 1])) {
+          add(`${e.type} ${e.id}: its path leaves the OB line`);
+          break;
+        }
+    }
+  });
   return out;
 }
 

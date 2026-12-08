@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CONFIG } from '../config';
+import type { SkyLook } from '../game/style';
 
 const R = CONFIG.render;
 const CAM = CONFIG.camera;
@@ -19,6 +20,8 @@ export interface Stage {
   sun: THREE.DirectionalLight;
   /** Moves the sun's shadow box with what the camera looks at. */
   followSun(p: { x: number; y: number; z: number }): void;
+  /** The sky, fog and the land's bounce light for a hole's style (game/style.ts skyFor). */
+  setSky(look: SkyLook): void;
   /** Called with the window's height on every resize (the dots' size follows it). */
   onResize(fn: (height: number) => void): void;
   render(): void;
@@ -44,7 +47,8 @@ export function createStage(): Stage {
   sky.material.uniforms.turbidity.value = R.turbidity;
   sky.material.uniforms.rayleigh.value = R.rayleigh;
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight(`#dff2ff`, `#4b6b3a`, R.hemiIntensity));
+  const hemi = new THREE.HemisphereLight(`#dff2ff`, `#4b6b3a`, R.hemiIntensity);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(`#fff4e0`, R.sunIntensity);
   sun.castShadow = true;
   sun.shadow.mapSize.set(R.shadowMapSize, R.shadowMapSize);
@@ -76,6 +80,15 @@ export function createStage(): Stage {
     followSun(p) {
       sun.position.set(p.x + sunDir.x * R.sunDistance, p.y + sunDir.y * R.sunDistance, p.z + sunDir.z * R.sunDistance);
       sun.target.position.set(p.x, p.y, p.z);
+    },
+    setSky(look) {
+      const fog = scene.fog as THREE.Fog;
+      fog.color.set(look.fogColor);
+      fog.near = look.fogNear;
+      fog.far = look.fogFar;
+      sky.material.uniforms.turbidity.value = look.turbidity;
+      sky.material.uniforms.rayleigh.value = look.rayleigh;
+      hemi.groundColor.set(look.hemiGround);
     },
     onResize(fn) {
       resizers.push(fn);
