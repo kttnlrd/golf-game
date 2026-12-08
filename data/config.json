@@ -197,8 +197,7 @@
     "tracerPoints": 400,
     "bakeResolution": 0.5,
     "terrainStep": 1,
-    "loadSliceMs": 12,
-    "compileTimeoutMs": 4000
+    "loadSliceMs": 12
   },
   "terrain": {
     "noiseAmp": 2.2,

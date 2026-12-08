@@ -20,7 +20,7 @@ import { resultName, strikeFeel } from './game/scoring';
 import type { Surface, XYZ, XZ } from './game/types';
 import { createGolfer } from './player/golfer';
 import { bindInput } from './player/input';
-import { bakeSteps } from './render/bake';
+import { bakeSteps, type Bake } from './render/bake';
 import { createHud } from './ui/hud';
 import { createMinimap, type Minimap } from './ui/minimap';
 import { createFlag, type Flag } from './world/flag';
@@ -508,66 +508,93 @@ function frame(): void {
 }
 
 // ---- Loading ----------------------------------------------------------------------------
-// The world's setup (about 0.4 s of work: the bake's 440k height and surface samples, the
-// terrain from those same samples, the trees' billboards, the shaders) runs in slices of
-// render.loadSliceMs between frames, so the page stays responsive and the title shows a
-// loading bar. Tee off pressed before it is done starts the round as soon as it is.
+// The world's setup (about 0.2 s of work: the bake's 440k height and surface samples, the
+// terrain from those same samples, the trees' billboards, the shaders) runs as a list of
+// steps, as many as fit in render.loadSliceMs a frame, so the page stays responsive and the
+// title shows a loading bar. Tee off pressed before it is done starts the round as soon as it
+// is. Plain frame callbacks, no promises: the replay check steps frames synchronously.
 const loading = { ready: false, startWanted: false, progress: 0 };
-const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-
-/** Runs a generator of work, giving the browser a frame whenever a slice's time is used up. */
-async function runSlices<T>(steps: Generator<number, T>, from: number, to: number): Promise<T> {
-  let t0 = performance.now();
-  for (;;) {
-    const r = steps.next();
-    if (r.done) return r.value;
-    progress(from + (to - from) * r.value);
-    if (performance.now() - t0 > R.loadSliceMs) {
-      await nextFrame();
-      t0 = performance.now();
-    }
-  }
-}
 
 function progress(p: number): void {
   loading.progress = p;
   hud.loading(p, loading.startWanted);
 }
 
-async function load(): Promise<void> {
-  const started = performance.now();
+/** A loading step: returns `more` while it has work left, `yield` to end this frame's slice. */
+type LoadStep = () => 'more' | 'yield' | void;
+
+function loadSteps(): LoadStep[] {
+  const bakeGen = bakeSteps(course, { sunDir });
+  let bake!: Bake;
+  const steps: LoadStep[] = [
+    () => {
+      const r = bakeGen.next();
+      if (!r.done) {
+        progress(0.6 * r.value);
+        return `more`;
+      }
+      bake = r.value;
+    },
+    () => {
+      terrain = createTerrain(course, bake);
+      scene.add(terrain);
+      minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement, bake.grid);
+      progress(0.7);
+      return `yield`;
+    },
+    () => {
+      trees = createTrees(course, renderer);
+      scene.add(trees.group);
+      progress(0.8);
+      return `yield`;
+    },
+    () => {
+      water = createWater(course, bake, sunDir);
+      scene.add(water.mesh);
+      grass = createGrass(course, bake, renderer);
+      scene.add(grass.group);
+      flag = createFlag(course);
+      scene.add(flag.group);
+      progress(0.85);
+      return `yield`;
+    },
+  ];
+  // the shaders, one object a frame, so no single frame compiles them all
+  const objects = () => [...scene.children];
+  let k = 0;
+  steps.push(() => {
+    const list = objects();
+    if (k >= list.length) return;
+    renderer.compile(list[k++], camera, scene);
+    progress(0.85 + (0.15 * k) / list.length);
+    return k < list.length ? `more` : undefined;
+  });
+  return steps;
+}
+
+function load(): void {
+  const started = performance.now(),
+    steps = loadSteps();
+  let at = 0;
   progress(0);
-  await nextFrame();
-  const bake = await runSlices(bakeSteps(course, { sunDir }), 0, 0.6);
-  terrain = createTerrain(course, bake);
-  scene.add(terrain);
-  minimap = createMinimap(course, document.getElementById(`minimap`) as HTMLCanvasElement, bake.grid);
-  progress(0.7);
-  await nextFrame();
-  trees = createTrees(course, renderer);
-  scene.add(trees.group);
-  water = createWater(course, bake, sunDir);
-  scene.add(water.mesh);
-  grass = createGrass(course, bake, renderer);
-  scene.add(grass.group);
-  flag = createFlag(course);
-  scene.add(flag.group);
-  progress(0.85);
-  await nextFrame();
-  // compile every shader now, one object at a time with a frame between (off the main thread
-  // where the browser can), not all on the first frame
-  const until = performance.now() + R.compileTimeoutMs;
-  for (const object of [...scene.children]) {
-    if (performance.now() > until) break;
-    await Promise.race([renderer.compileAsync(object, camera, scene), new Promise(resolve => setTimeout(resolve, R.compileTimeoutMs))]);
-    await nextFrame();
-  }
-  loading.ready = true;
-  progress(1);
-  document.body.dataset.ready = `1`;
-  document.body.dataset.loadMs = String(Math.round(performance.now() - started));
-  hud.loading(1, false);
-  requestAnimationFrame(frame);
-  if (loading.startWanted) startRound();
+  const tick = () => {
+    const t0 = performance.now();
+    while (at < steps.length) {
+      const r = steps[at]();
+      if (r !== `more`) at++;
+      if (r === `yield` || performance.now() - t0 > R.loadSliceMs) break;
+    }
+    if (at < steps.length) {
+      requestAnimationFrame(tick);
+      return;
+    }
+    loading.ready = true;
+    document.body.dataset.ready = `1`;
+    document.body.dataset.loadMs = String(Math.round(performance.now() - started));
+    hud.loading(1, false);
+    requestAnimationFrame(frame);
+    if (loading.startWanted) startRound();
+  };
+  requestAnimationFrame(tick);
 }
 load();
