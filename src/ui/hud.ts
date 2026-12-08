@@ -43,8 +43,9 @@ export interface Hud {
       feel: { word: string; cls: string } | null;
       putting: boolean;
       holding: boolean;
-      /** A putt's meter: the roll at 100 % (m), the pin mark's power, the distance to the hole. */
-      putt: { range: number; pin: number; dist: number } | null;
+      /** A putt's meter: the roll at 100 % (m), the pin mark's power, the distance to the hole,
+       * and whether it is one press (no accuracy step shown). */
+      putt: { range: number; pin: number; dist: number; oneStep: boolean } | null;
     },
   ): void;
   banner(text: string, seconds?: number): void;
@@ -72,6 +73,7 @@ export function createHud(): Hud {
     lastFill = NaN,
     lastPin = NaN,
     lastPutt: boolean | null = null,
+    lastOne: boolean | null = null,
     lastCarry = NaN,
     lastMarker = NaN,
     lastAngle = NaN,
@@ -97,6 +99,7 @@ export function createHud(): Hud {
       fill: $(`pbar-fill`),
       over: $(`pbar-over`),
       pin: $(`pin-mark`),
+      step1: $(`step1-text`),
       marker: $(`strip-marker`),
       label: $(`swing-label`),
       prompt: $(`prompt`),
@@ -144,6 +147,13 @@ export function createHud(): Hud {
       const state = meter.state,
         // a putt's meter starts empty (its fill is the strength); a full swing reads 100 % idle
         power = state === `idle` ? (putt ? 0 : 1) : meter.power;
+      const one = !!putt?.oneStep;
+      if (one !== lastOne) {
+        lastOne = one;
+        card.classList.toggle(`one`, one);
+        setText(el.step1, one ? `Hold · release to putt` : `Hold · power`);
+        lastStep = -1;
+      }
       if (!!putt !== lastPutt) {
         lastPutt = !!putt;
         card.classList.toggle(`putt`, lastPutt);

@@ -1,5 +1,6 @@
 // The swing meter: hold to build power (it rises to the max, then falls back), release, then
-// tap as the marker sweeps the strip for accuracy. No browser in here.
+// tap as the marker sweeps the strip for accuracy. One-step (a casual putt): the release is
+// the stroke, dead straight, no accuracy tap. No browser in here.
 import { CONFIG } from '../config';
 
 const M = CONFIG.meter;
@@ -29,6 +30,8 @@ export class SwingMeter {
   result: SwingResult | null = null;
   /** Power fill per second (meter.powerRate; a putt may set its own). */
   rate = M.powerRate;
+  /** One press: the release ends the swing (no accuracy step). */
+  oneStep = false;
 
   constructor() {
     this.reset();
@@ -53,10 +56,11 @@ export class SwingMeter {
     return this.state === 'accuracy' ? this._finish(this.marker) : null;
   }
 
-  /** It came up: a power that barely moved cancels the swing. */
-  release(): null {
+  /** It came up: a power that barely moved cancels the swing; one-step, the swing is done. */
+  release(): SwingResult | null {
     if (this.state === 'power') {
       if (this.power < M.minPower) this.reset();
+      else if (this.oneStep) return this._finish(0);
       else {
         this.state = 'accuracy';
         this.marker = -1;

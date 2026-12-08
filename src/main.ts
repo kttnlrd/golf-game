@@ -116,7 +116,7 @@ const game: {
   holding: boolean;
   top?: number;
   /** The putt meter's scale for this shot (null for a full swing). */
-  putt: { range: number; pin: number; dist: number } | null;
+  putt: { range: number; pin: number; dist: number; oneStep: boolean } | null;
 } = {
   state: `title`,
   stroke: 1,
@@ -210,7 +210,8 @@ function prepareShot(snap = false): void {
 /** The meter for the club: with the putter, the putting fill rate and the putt's scale. */
 function setMeterRate(): void {
   meter.rate = putting() ? rules.puttPowerRate : CONFIG.meter.powerRate;
-  game.putt = putting() ? puttMeter() : null;
+  meter.oneStep = putting() && !rules.puttAccuracy;
+  game.putt = putting() ? { ...puttMeter(), oneStep: meter.oneStep } : null;
 }
 
 /** A putt's meter: the roll at 100 % and the power that rolls it to the hole (flat green). */
@@ -258,16 +259,18 @@ function press(): void {
 function release(): void {
   game.holding = false;
   if (game.state === `address`) {
-    meter.release();
-
+    // one-step (a casual putt): the release is the stroke
+    const result = meter.release();
+    if (result) swing(result);
   }
 }
 
 /** The meter finished: the downswing starts. */
 function swing(result: SwingResult): void {
-  const accuracy = accuracyFromMarker(result.marker, club().id, game.lie);
+  const accuracy = meter.oneStep ? 0 : accuracyFromMarker(result.marker, club().id, game.lie);
   game.pending = { power: result.power, accuracy };
-  game.feel = strikeFeel(result.grade, accuracy);
+  // a one-press putt has no strike to grade: the word is the strength it was hit at
+  game.feel = meter.oneStep && game.putt ? { word: `${(result.power * game.putt.range).toFixed(1)} m putt`, cls: `` } : strikeFeel(result.grade, accuracy);
   game.state = `downswing`;
   game.timer = 0;
   game.top = golfer.swing;

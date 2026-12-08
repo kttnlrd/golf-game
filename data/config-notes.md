@@ -19,6 +19,8 @@ Chosen on the title card, kept in localStorage. Real is the original build's rul
 - `difficulty.casual.captureSpeed`: the highest speed (m/s) at which a ball over the middle of the casual cup drops (2.4; it falls off to 0 at the rim as sqrt(1 - (offset/radius)^2)). A firm putt still drops (a ball at 2.4 m/s would have rolled about 5 m past); a ram lips out. Not scaled by the radius (the real rule would give 4.8 m/s, so nothing would ever lip out).
 - `difficulty.casual.scaledPutt`: true: the putt meter's 100 % is fitted to the putt (see `putting`), not the fixed 20 m.
 - `difficulty.casual.puttPowerRate`: the meter's fill per second on a putt (0.45; full swings keep `meter.powerRate`), so the right strength is easier to catch.
+- `difficulty.casual.puttAccuracy`: false: a putt is one press (hold for strength, release to putt, dead on the aim line); no accuracy tap.
+- `difficulty.real.puttAccuracy`: true: a putt has the accuracy tap, as in the original.
 - `difficulty.real.scaledPutt`: false: 100 % is `shot.putterMaxDistance` (20 m) as in the original.
 - `difficulty.real.puttPowerRate`: 0.75, the original fill rate (the same as `meter.powerRate`).
 - `difficulty.real.cupRadius`: the real cup (0.054 m, as `cup.radius`).

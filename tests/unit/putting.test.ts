@@ -129,3 +129,38 @@ describe('the putt meter scaled to the putt', () => {
     expect(m.power).toBeCloseTo(casual.puttPowerRate, 12);
   });
 });
+
+describe('one-press putting', () => {
+  it('one-step: the release is the stroke, dead straight, no accuracy step', () => {
+    const m = new SwingMeter();
+    m.oneStep = true;
+    m.rate = playRules('casual').puttPowerRate;
+    m.press();
+    for (let i = 0; i < 60; i++) expect(m.update(1 / 60)).toBeNull();
+    const r = m.release();
+    expect(r).not.toBeNull();
+    expect(r!.marker).toBe(0);
+    expect(r!.grade).toBe('perfect');
+    expect(r!.power).toBeCloseTo(0.45, 9);
+    expect(m.state).toBe('done');
+  });
+
+  it('one-step: a release with almost no power still cancels', () => {
+    const m = new SwingMeter();
+    m.oneStep = true;
+    m.press();
+    m.update(0.01);
+    expect(m.release()).toBeNull();
+    expect(m.state).toBe('idle');
+  });
+
+  it('two-step (Real putts, full swings): the release goes to the accuracy tap', () => {
+    const m = new SwingMeter();
+    m.press();
+    m.update(0.5);
+    expect(m.release()).toBeNull();
+    expect(m.state).toBe('accuracy');
+    expect(playRules('real').puttAccuracy).toBe(true);
+    expect(playRules('casual').puttAccuracy).toBe(false);
+  });
+});

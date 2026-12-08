@@ -1,0 +1,60 @@
+// Putting (tag putting/golf-1): on the green (?putt=<m> starts the round there) a Casual putt
+// is one press: hold for strength, release and the ball is away, no accuracy tap; the meter
+// shows one step, a power bar with the hole mark and the strength in metres.
+// Grass off (?grass=off): software WebGL draws faster without it.
+import { expect, test, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const build = (query: string) => pathToFileURL(resolve('dist-single/index.html')).href + `?grass=off&${query}`;
+
+async function open(page: Page, query: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.goto(build(query));
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  return errors;
+}
+
+/** Tee off with Enter, skip the flyover with Space: at address on the green. */
+async function toAddress(page: Page): Promise<void> {
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#title')).toBeHidden({ timeout: 30_000 });
+  await page.keyboard.press('Space');
+  await expect(page.locator('#p-dist')).toHaveText(/hole \d+\.\d m/, { timeout: 30_000 });
+}
+
+test('one-press putt: hold, release, the ball is away with no accuracy tap', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = await open(page, 'putt=4');
+  await toAddress(page);
+  await expect(page.locator('#club-name')).toHaveText('Putter');
+  const card = page.locator('#swing-card');
+  await expect(card).toHaveClass(/\bputt\b/);
+  await expect(card).toHaveClass(/\bone\b/);
+  // one step shown, the power bar with the hole mark, no accuracy strip
+  await expect(page.locator('#steps li').nth(1)).toBeHidden();
+  await expect(page.locator('#pbar')).toBeVisible();
+  await expect(page.locator('#pin-mark')).toBeVisible();
+  await expect(page.locator('#strip')).toBeHidden();
+  await expect(page.locator('#p-unit')).toHaveText('m putt');
+  await page.keyboard.down('Space');
+  await expect(page.locator('#swing-label')).toHaveText('Release', { timeout: 30_000 });
+  await expect.poll(async () => parseFloat((await page.locator('#p-value').textContent()) ?? '0'), { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  await page.keyboard.up('Space');
+  // straight to the stroke: never the Tap step
+  await expect
+    .poll(
+      async () =>
+        /done/.test((await card.getAttribute('class')) ?? '') ||
+        (await page.locator('#h-stroke').textContent()) === '2' ||
+        !(await page.locator('#scorecard').isHidden()),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  expect(await page.locator('#swing-label').textContent()).not.toBe('Tap');
+  expect(errors).toEqual([]);
+});

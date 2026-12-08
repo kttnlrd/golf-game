@@ -20,6 +20,8 @@ export interface PlayRules {
   scaledPutt: boolean;
   /** The meter's fill per second on a putt. */
   puttPowerRate: number;
+  /** Whether a putt has the accuracy tap (Real) or is one press: hold, release (Casual). */
+  puttAccuracy: boolean;
 }
 
 /** The rules for a difficulty. */
@@ -30,6 +32,7 @@ export function playRules(difficulty: Difficulty): PlayRules {
     cup: { radius: p.cupRadius, captureSpeed: p.captureSpeed ?? undefined },
     scaledPutt: p.scaledPutt,
     puttPowerRate: p.puttPowerRate,
+    puttAccuracy: p.puttAccuracy,
   };
 }
 

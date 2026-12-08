@@ -432,6 +432,10 @@ button.ghost:active {
   font-size: 10px;
   display: grid;
 }
+/* a one-press putt: one step */
+#swing-card.one #steps li:nth-child(2) {
+  display: none;
+}
 #steps li.now {
   background: var(--ink);
   color: var(--paper);
