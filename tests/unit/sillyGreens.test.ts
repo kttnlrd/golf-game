@@ -7,7 +7,7 @@ import { BallSim } from '../../src/game/ball';
 import { shotParams } from '../../src/game/clubs';
 import { buildCourse } from '../../src/game/course';
 import { HazardField } from '../../src/game/entities/field';
-import { HOLES } from '../../src/game/holes';
+import { CLASSIC_HOLES as HOLES } from '../../src/game/holes/classic';
 import { ARCADE_TEST_HOLES, arcadeTestCourse } from '../../src/game/holes/arcadeTest';
 import { formatHoleJson } from '../../src/game/holes/format';
 import { describeIssues, schemaIssues, validateHole } from '../../src/game/holes/validate';

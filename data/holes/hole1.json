@@ -1,26 +1,48 @@
 {
   "number": 1,
   "par": 3,
-  "notes": "Par 3, about 150 m: front-left bunker, pond right of the green.",
+  "notes": "Par 3, about 168 m, all carry: off a high tee on a ridge, 15 m down over a pond in the valley to a green with a bunker front right and back left. Plays about 150 m.",
   "seed": 1931,
   "tee": { "x": 0, "z": 0 },
   "teeBox": { "x": 0, "z": 1.5, "w": 9, "d": 7 },
-  "pin": { "x": 4, "z": -150 },
-  "green": { "x": 4, "z": -150, "rx": 13, "rz": 11, "rot": 0.15 },
-  "greenSlope": { "back": 0.018, "side": 0 },
+  "pin": { "x": 6, "z": -167 },
+  "green": { "x": 6, "z": -165, "rx": 14, "rz": 11, "rot": 0.1 },
+  "greenSlope": { "back": 0.016, "side": -0.004 },
   "fairway": {
     "points": [
-      { "x": 0, "z": -18 },
-      { "x": 0.5, "z": -60 },
-      { "x": 2.5, "z": -100 },
-      { "x": 4, "z": -132 }
+      { "x": 0, "z": -62 },
+      { "x": 3, "z": -128 },
+      { "x": 5, "z": -149 }
     ],
-    "halfWidth": 13
+    "halfWidth": 12
   },
   "bunkers": [
-    { "x": -9.5, "z": -139, "rx": 6, "rz": 3.8, "rot": 0.5 },
-    { "x": 13, "z": -163, "rx": 4.5, "rz": 3, "rot": -0.3 }
+    { "x": 18, "z": -156, "rx": 5, "rz": 3, "rot": -0.6 },
+    { "x": -6, "z": -178, "rx": 5, "rz": 3, "rot": 0.4 }
   ],
-  "water": { "x": 24, "z": -138, "rx": 10, "rz": 19, "rot": -0.15 },
-  "bounds": { "minX": -45, "maxX": 55, "minZ": -200, "maxZ": 20 }
+  "water": { "x": -1, "z": -95, "rx": 24, "rz": 17, "rot": 0.08 },
+  "bounds": { "minX": -55, "maxX": 60, "minZ": -210, "maxZ": 20 },
+  "elevation": {
+    "mounds": [
+      { "x": 0, "z": 10, "rx": 55, "rz": 64, "h": 15, "flat": 0.34 },
+      { "x": -1, "z": -95, "rx": 50, "rz": 42, "h": -1.8, "flat": 0.4 },
+      { "x": 12, "z": -200, "rx": 44, "rz": 16, "h": 6 },
+      { "x": -40, "z": -140, "rx": 18, "rz": 45, "rot": 0.2, "h": 7 }
+    ]
+  },
+  "rocks": [
+    { "x": -17, "z": -38, "r": 2.4 },
+    { "x": 15, "z": -44, "r": 1.7 },
+    { "x": -5, "z": -30, "r": 1.2 },
+    { "x": -33, "z": -104, "r": 3.2 },
+    { "x": 31, "z": -128, "r": 2 }
+  ],
+  "forest": {
+    "count": 210,
+    "thinRight": false,
+    "big": [
+      { "x": 33, "z": -184, "s": 2.6, "kind": "round" },
+      { "x": -26, "z": -168, "s": 2.3, "kind": "pine" }
+    ]
+  }
 }

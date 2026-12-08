@@ -373,7 +373,14 @@ function hitTrunk(tree: Pole, x0: number, y0: number, z0: number, pos: XYZ, vel:
     nz /= nl;
   }
   const vn = vel.x * nx + vel.z * nz;
-  if (vn >= 0) return false;
+  if (vn >= 0) {
+    // inside the cylinder already, having dropped onto it from above its top (a big tree's
+    // trunk inside its canopy): out to its skin, its way unchanged
+    if (c > 0 || y0 <= top) return false;
+    pos.x = tree.x + nx * (reach + 1e-4);
+    pos.z = tree.z + nz * (reach + 1e-4);
+    return true;
+  }
   const keep = how.tangentKeep,
     out = -how.restitution * vn;
   vel.x = (vel.x - vn * nx) * keep + out * nx;

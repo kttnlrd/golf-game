@@ -4,7 +4,7 @@
 // read from here or heard as events (sounds, banners, the grass pressed flat). No browser and
 // no three.js in here: Vitest plays it in Node.
 import { CONFIG } from '../config';
-import { aimPoint, flyoverTime, holeLine } from './aim';
+import { aimPoint, flyoverTime, holeLine, playsAsBetween } from './aim';
 import { BallSim, type BallEvent, type BallEventData } from './ball';
 import { CLUBS, CLUB_BY_ID, accuracyFromMarker, accuracySpread, autoClubIndex, shotParams, stepClub, type Club } from './clubs';
 import { buildCourse } from './course';
@@ -338,6 +338,8 @@ export class Session {
   /** The split ball's side balls' recordings (the kept one's becomes the replay's). */
   private splitRecords: Sample[][] = [];
   private roamWorldCache: { course: Course; world: RoamWorld } | null = null;
+  /** The shot's default aim (set at address): the pin, or a point down the fairway. */
+  aimAt: XZ = { x: 0, z: 0 };
 
   constructor(opts: SessionOptions) {
     this.holes = this.baseHoles = opts.holes ?? HOLES;
@@ -406,6 +408,14 @@ export class Session {
   distToPin(): number {
     const p = this.ballPos;
     return Math.hypot(this.hole.pin.x - p.x, this.hole.pin.z - p.z);
+  }
+  /** The distance to the pin as it plays: the rise to it (or the drop) added (aim.ts playsAs). */
+  playsAsToPin(): number {
+    return playsAsBetween((x, z) => this.course.heightAt(x, z), this.ballPos, this.hole.pin);
+  }
+  /** The plays-as distance to the shot's default aim (the pin, or round a dogleg its corner). */
+  playsAsToAim(): number {
+    return playsAsBetween((x, z) => this.course.heightAt(x, z), this.ballPos, this.aimAt);
   }
   /** At the ball, aiming or swinging. */
   get aiming(): boolean {
@@ -802,11 +812,24 @@ export class Session {
 
   /** Ready for the next shot: aim at the pin, pick the club, reset meter and golfer. */
   private prepareShot(): void {
-    const p = this.ballPos;
-    if (this.run) this.setSlot(autoSlot(this.run, this.lie, this.distToPin(), ellipseEdgeDistance(this.hole.green, p.x, p.z)));
-    else this.clubIndex = autoClubIndex(this.lie, this.distToPin(), ellipseEdgeDistance(this.hole.green, p.x, p.z));
-    // at the pin when it is in reach; on a long hole or round a dogleg, down the fairway
-    this.yaw = bearing(p, aimPoint(this.hole, p, this.club.carry));
+    const p = this.ballPos,
+      h = (x: number, z: number) => this.course.heightAt(x, z),
+      edge = ellipseEdgeDistance(this.hole.green, p.x, p.z),
+      pick = (d: number) => (this.run ? this.setSlot(autoSlot(this.run, this.lie, d, edge)) : void (this.clubIndex = autoClubIndex(this.lie, d, edge)));
+    // the club for the distance as it plays (uphill longer, downhill shorter)
+    pick(this.playsAsToPin());
+    // at the pin when it is in reach; on a long hole down the fairway; round a dogleg no further
+    // than its corner (and a club for that, when the one picked would fly through it)
+    let aim = aimPoint(this.hole, p, this.club.carry, h);
+    if (aim !== this.hole.pin && this.club.carry > 0) {
+      const d = playsAsBetween(h, p, aim);
+      if (d * CONFIG.flow.autoClubCarryFactor < this.club.carry * 0.9) {
+        pick(d);
+        aim = aimPoint(this.hole, p, this.club.carry, h);
+      }
+    }
+    this.aimAt = aim;
+    this.yaw = bearing(p, aim);
     this.meter.reset();
     this.setMeterRate();
     this.feel = null;

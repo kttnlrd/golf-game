@@ -1,40 +1,62 @@
 {
   "number": 2,
   "par": 4,
-  "notes": "Par 4, about 335 m, a dogleg right. The drive goes straight for about 220 m to the corner, where a bunker waits through the fairway and a clump of trees guards the inside, so the corner cannot be cut; the second shot turns right to a green guarded front-left and back-right. No water.",
+  "notes": "Par 4, about 360 m, an uphill hockey stick: a long straight drive up the valley over a low ridge, then a sharp turn right round the rocks and tall pines at the corner to a raised plateau green. Cutting the corner means carrying the pines.",
   "seed": 2417,
   "tee": { "x": 0, "z": 0 },
   "teeBox": { "x": 0, "z": 1.5, "w": 9, "d": 7 },
-  "pin": { "x": 100, "z": -292 },
-  "green": { "x": 100, "z": -292, "rx": 14, "rz": 11, "rot": 0.55 },
-  "greenSlope": { "back": 0.017, "side": 0.004 },
+  "pin": { "x": 90.7, "z": -285.9 },
+  "green": { "x": 91.7, "z": -285.9, "rx": 14, "rz": 11.5, "rot": 0.25 },
+  "greenSlope": { "back": 0.015, "side": 0.003 },
   "fairway": {
     "points": [
-      { "x": 0, "z": -30 },
-      { "x": -2, "z": -110 },
-      { "x": 2, "z": -185 },
-      { "x": 18, "z": -228 },
-      { "x": 55, "z": -262 },
-      { "x": 82, "z": -280 }
+      { "x": -0.5, "z": -30 },
+      { "x": -1.9, "z": -110 },
+      { "x": -3.3, "z": -190 },
+      { "x": -4.3, "z": -245 },
+      { "x": 7.6, "z": -268.2 },
+      { "x": 32, "z": -273.4 },
+      { "x": 61.4, "z": -279.6 }
     ],
     "halfWidth": 15
   },
   "bunkers": [
-    { "x": 7, "z": -248, "rx": 7.5, "rz": 3.6, "rot": 0.7 },
-    { "x": 34, "z": -229, "rx": 5, "rz": 3, "rot": 0.75 },
-    { "x": 88, "z": -296, "rx": 5, "rz": 3.2, "rot": -0.9 },
-    { "x": 115, "z": -292, "rx": 4.5, "rz": 3, "rot": -0.9 }
+    { "x": -7, "z": -292, "rx": 7, "rz": 3.5, "rot": 0.2 },
+    { "x": 84, "z": -299, "rx": 5, "rz": 3, "rot": 0.3 },
+    { "x": 104, "z": -279, "rx": 4.5, "rz": 3, "rot": -0.5 }
   ],
   "water": null,
-  "bounds": { "minX": -45, "maxX": 140, "minZ": -325, "maxZ": 20 },
+  "bounds": { "minX": -50, "maxX": 150, "minZ": -335, "maxZ": 20 },
+  "elevation": {
+    "tee": -3,
+    "green": 11,
+    "mounds": [
+      { "x": 92, "z": -286, "rx": 27, "rz": 23, "rot": 0.25, "h": 4, "flat": 0.55 },
+      { "x": -3, "z": -150, "rx": 48, "rz": 15, "h": 2.2 },
+      { "x": -42, "z": -120, "rx": 20, "rz": 70, "h": 7 },
+      { "x": 40, "z": -150, "rx": 22, "rz": 60, "h": 5 }
+    ]
+  },
+  "rocks": [
+    { "x": -24, "z": -283, "r": 4.2 },
+    { "x": -17, "z": -300, "r": 2.2 },
+    { "x": 24, "z": -247, "r": 2.5 },
+    { "x": 33, "z": -256, "r": 1.8 },
+    { "x": 70, "z": -267, "r": 1.7 },
+    { "x": 18, "z": -95, "r": 2 }
+  ],
   "forest": {
-    "count": 250,
+    "count": 230,
     "thinRight": false,
     "clusters": [
-      { "x": 34, "z": -196, "r": 13, "n": 16 },
-      { "x": 50, "z": -172, "r": 16, "n": 22 },
-      { "x": 66, "z": -218, "r": 11, "n": 12 },
-      { "x": 38, "z": -140, "r": 12, "n": 10 }
+      { "x": 32, "z": -228, "r": 15, "n": 22, "s": 1.6, "kind": "pine" },
+      { "x": 55, "z": -196, "r": 14, "n": 16, "s": 1.5, "kind": "pine" },
+      { "x": 42, "z": -165, "r": 11, "n": 10, "s": 1.4, "kind": "pine" },
+      { "x": 21, "z": -198, "r": 9, "n": 10, "s": 1.5, "kind": "pine" },
+      { "x": 58, "z": -248, "r": 12, "n": 12, "s": 1.4, "kind": "pine" }
+    ],
+    "big": [
+      { "x": 96, "z": -315, "s": 2.5, "kind": "round" }
     ]
   }
 }

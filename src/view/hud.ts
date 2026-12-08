@@ -70,7 +70,7 @@ export function bindHud(hud: Hud, session: Session): HudView {
         aiming = s.aiming,
         putting = s.putting;
       hud.setClub(s.club);
-      hud.setInfo({ hole: s.hole.number, holes: s.holes.length, par: s.hole.par, stroke: s.stroke, dist: s.distToPin(), lie: s.lie });
+      hud.setInfo({ hole: s.hole.number, holes: s.holes.length, par: s.hole.par, stroke: s.stroke, dist: s.distToPin(), lie: s.lie, plays: s.playsAsToPin() });
       // the view button: on the green, at address
       hud.setView(aiming && putting, s.topDown);
       hud.setKeys(keyHints(hintState(s.state), putting, !!s.putt?.oneStep));

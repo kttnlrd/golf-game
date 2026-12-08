@@ -517,8 +517,9 @@ describe('a run in the session', () => {
     expect(s.run).toBeNull();
     expect(s.runSnapshot()).toBeNull();
     expect(s.holes).toHaveLength(3);
-    expect(s.club.name).toBe('7 Iron');
-    expect(s.club.carry).toBe(140);
+    // hole 1 plays about 151 m (167 m, 16 m downhill): the engine's 5 iron
+    expect(s.club.name).toBe('5 Iron');
+    expect(s.club.carry).toBe(160);
   });
 });
 

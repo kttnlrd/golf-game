@@ -145,10 +145,7 @@
     "walkMinDistance": 0.6,
     "walkMaxCadence": 10
   },
-  "aim": {
-    "pinReach": 1.15,
-    "step": 2
-  },
+  "aim": { "pinReach": 1.15, "step": 2, "elevationFactor": 1, "corridorShare": 0.9, "clearStep": 4, "greenClear": 6 },
   "drop": {
     "minRadius": 1,
     "maxRadius": 25,
