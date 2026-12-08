@@ -212,6 +212,9 @@ export function createEntityView(stage: Stage, session: Session, world: World, s
     }
     for (const { id, mesh } of meshes) {
       const live = field.entities.live.find(l => l.def.id === id)!;
+      // cleared by a boom ball's blast (the walk branch): gone
+      mesh.group.visible = !live.cleared;
+      if (live.cleared) continue;
       mesh.update(live.state, field.t);
       if (live.def.type === 'sprinkler' && (live.state as unknown as SprinklerState).on) sprayFrom(id, live.state as unknown as SprinklerState, dt);
       if (live.def.type === 'gust_zone') leavesIn(id, live.state as unknown as GustState);

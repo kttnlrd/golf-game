@@ -678,6 +678,8 @@ export class Session {
         // Arcade: the club in hand's stats; Laser Sight's longer line
         adjust: this.run ? l => this.previewLaunch(l) : undefined,
         aimLine: this.run ? () => (this.run ? runStats(this.run).aimLine : 1) : undefined,
+        // the special ball chosen for the shot (specialBalls.ts)
+        effect: this.run ? () => ballEffect(this.run?.activeBall) : undefined,
       }),
       // the dots ride the top of a moving green, so none sinks into it
       hazards?.timedGreen ? (x, z) => course.heightAt(x, z) + hazards.green!.maxAmp * hazards.green!.mask(x, z) : course.heightAt,

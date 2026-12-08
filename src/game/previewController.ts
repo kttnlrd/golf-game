@@ -27,6 +27,8 @@ export interface PreviewView {
   spread: XYZ[];
   land: XZ | null;
   carry: number | null;
+  /** Arcade's split ball: its two side lines (dots), none otherwise. */
+  sides?: XYZ[][];
 }
 
 type PreviewTuning = typeof CONFIG.preview;
@@ -139,6 +141,7 @@ export class PreviewController {
         ...this.view,
         path: resamplePath(main.path, putt ? t.puttDotSpacing : t.dotSpacing, this.heightAt),
         land: putt ? null : main.land,
+        sides: main.sides ? main.sides.map(p => resamplePath(p, t.dotSpacing, this.heightAt)) : undefined,
       };
       this.shownMain = main;
       this.shownPutt = putt;

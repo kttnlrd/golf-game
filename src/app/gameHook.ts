@@ -34,6 +34,27 @@ export function snapshot(s: Session): Record<string, unknown> {
     run: s.runSnapshot(),
     // Arcade: the hole's entities and its silly green (entities, greenModifier, arcadeTime)
     ...(s.hazards ? s.hazards.snapshot() : {}),
+    // Arcade (the walk branch): the golfer, the free walk, the pace, the bag; the split balls
+    ...(s.rules.difficulty === `arcade` ? walkSnapshot(s, r) : {}),
+  };
+}
+
+/** Arcade's walk for the hook: the golfer's body (every state), the roam (position, heading,
+ * the camera's heading, "To ball", near the ball), the pace clock and pressure, the inventory
+ * and the split balls in play. */
+function walkSnapshot(s: Session, r: (v: number) => number): Record<string, unknown> {
+  const g = s.golfer,
+    m = s.roam,
+    run = s.run;
+  return {
+    golfer: { x: r(g.x), z: r(g.z), heading: r(g.heading), speed: r(g.speed), state: g.state },
+    roam: m ? { x: r(m.x), z: r(m.z), heading: r(m.heading), camYaw: r(m.camYaw), running: m.running, auto: !!m.auto, knocked: !!m.knock, near: s.nearBall } : null,
+    pace: { t: r(s.paceT), pressure: r(s.pressure) },
+    inventory: run
+      ? { balls: { ...run.balls }, activeBall: run.activeBall, bag: run.bag.map(c => ({ itemId: c.itemId, durability: r(c.durability), upgrades: [...c.upgrades] })), upgrades: [...run.upgrades], repairWaiting: s.repairWaiting }
+      : null,
+    splits: s.splits.map(b => ({ x: r(b.position.x), y: r(b.position.y), z: r(b.position.z), phase: b.phase })),
+    splitFade: s.splitFade.length,
   };
 }
 

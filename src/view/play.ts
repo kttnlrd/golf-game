@@ -35,10 +35,12 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
   // the preview: carry dots, the two dispersion end markers, landing ring
   const carryDots = createDots(120, { size: CONFIG.preview.dotSize, opacity: 0.95 }),
     spreadDots = createDots(2, { color: `#ffd6be`, size: 0.5, opacity: 0.9 }),
-    ring = createLandingRing();
-  for (const o of [carryDots.object, spreadDots.object, ring.mesh]) scene.add(o);
+    ring = createLandingRing(),
+    // Arcade's split ball: its two side lines
+    sideDots = [0, 1].map(() => createDots(120, { color: `#ffe066`, size: CONFIG.preview.dotSize, opacity: 0.85 }));
+  for (const o of [carryDots.object, spreadDots.object, ring.mesh, ...sideDots.map(d => d.object)]) scene.add(o);
   stage.onResize(h => {
-    for (const d of [carryDots, spreadDots]) d.setViewport(h);
+    for (const d of [carryDots, spreadDots, ...sideDots]) d.setViewport(h);
   });
   const golfer = createGolfer();
   scene.add(golfer.root);
@@ -56,7 +58,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
   session.flow.on((to: FlowState, from: FlowState) => {
     // a shot's or the replay's trail ends with it
     if (from === `settle` || from === `replay`) tracer.clear();
-    if (from === `walk`) placed.x = NaN;
+    if (from === `walk` || from === `roam`) placed.x = NaN;
     switch (to) {
       case `flyover`:
         world.flag.setCupRadius(session.rules.cup.radius);
@@ -92,8 +94,22 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
     if (e.type === `course`) rig.course = session.course;
   });
 
+  /** The stride shown while roaming: it settles to the feet together when he stops. */
+  let roamPhase = 0;
+
   /** The golfer: walking, or at his stance with the swing the session has. */
-  function golferStep(): void {
+  function golferStep(dt: number): void {
+    const r = session.roam;
+    if (session.state === `roam` && r) {
+      // Arcade's free walk: he walks (or stands) where the player has him; the camera behind,
+      // along its own trailing heading
+      const y = session.groundAt(r.x, r.z),
+        moving = Math.hypot(r.vx, r.vz) > 0.05;
+      roamPhase = moving ? r.phase : roamPhase + (Math.round(roamPhase / Math.PI) * Math.PI - roamPhase) * Math.min(1, dt * 10);
+      golfer.walk({ x: r.x, z: r.z }, r.heading, y, roamPhase);
+      rig.setWalk(walkAt.set(r.x, y, r.z), r.camYaw);
+      return;
+    }
     const w = session.walk;
     if (session.state === `walk` && w) {
       golfer.walk(w.at, w.yaw, w.at.y, w.phase);
@@ -118,6 +134,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
       putting = session.putting;
     carryDots.object.visible = spreadDots.object.visible = show;
     ring.mesh.visible = show && !!pv.land;
+    for (let i = 0; i < sideDots.length; i++) sideDots[i].object.visible = show && !!pv.sides?.[i];
     if (!show) return;
     if (drawnPreview !== ctl.version) {
       drawnPreview = ctl.version;
@@ -126,6 +143,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
       // a putt's dots are smaller: they are close to the camera and 0.6 m apart
       carryDots.material.uniforms.uSize.value = putting ? CONFIG.preview.puttDotSize : CONFIG.preview.dotSize;
       spreadDots.set(pv.spread);
+      pv.sides?.forEach((p, i) => sideDots[i]?.set(p));
       if (pv.land) {
         const b = session.ballPos,
           s = Math.max(1.2, Math.hypot(pv.land.x - b.x, pv.land.z - b.z) / 45);
@@ -150,7 +168,7 @@ export function createPlayView(stage: Stage, session: Session, world: World): Pl
       tracer.update(time);
       return;
     }
-    golferStep();
+    golferStep(dt);
     const state = session.state,
       replay = session.replay,
       replaying = state === `replay` && !!replay,
