@@ -508,7 +508,7 @@
     "wear": { "swing": 2, "mishit": 5, "bunker": 8, "tree": 6, "enemy": 4, "explosion": 10 },
     "worn": 30, "cracked": 10, "wornCarry": 0.9, "wornAccuracy": 0.8,
     "snapChance": 0.35, "ductTapeDurability": 5, "repair": 40,
-    "carrySpeedExponent": 0.6,
+    "carrySpeedExponent": 0.8,
     "prices": { "common": 4, "rare": 8, "cursed": 6, "club": 7, "ballCommon": 3, "ballRare": 5, "repair": 3 }
   }
 }
