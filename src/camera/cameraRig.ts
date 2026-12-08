@@ -116,8 +116,12 @@ export class CameraRig {
     } else if (this.mode === 'hold' && this.ball) this.look.lerp(this._target.set(this.ball.x, this.ball.y, this.ball.z), k);
     const floor = this.course.heightAt(this.pos.x, this.pos.z) + C.groundClearance;
     if (this.pos.y < floor) this.pos.y = floor;
-    if (this.mode !== 'flyover' && this.ball) this.pos.y = Math.max(this.pos.y, this.clearLine(this.ball, this.pos));
-    if (this.ball && (this.mode === 'flight' || this.mode === 'hold')) this.keepInFrame(this.ball);
+    // chase and hold: no hill between the camera and the ball, and the ball in frame (the
+    // address and putt views keep their framing behind the golfer)
+    if (this.ball && (this.mode === 'flight' || this.mode === 'hold')) {
+      this.pos.y = Math.max(this.pos.y, this.clearLine(this.ball, this.pos));
+      this.keepInFrame(this.ball);
+    }
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);
   }

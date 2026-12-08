@@ -249,13 +249,14 @@ button.ghost:active {
   justify-content: space-between;
   align-items: center;
   gap: 4px;
-  width: 184px;
+  width: 232px;
   padding: 6px;
   display: flex;
   position: absolute;
 }
 #club-name {
   font-family: var(--serif);
+  white-space: nowrap;
   font-size: 18px;
 }
 #swing-panel {
@@ -428,7 +429,7 @@ button.ghost:active {
   }
 }
 #touch {
-  left: calc(max(12px, env(safe-area-inset-left)) + 196px);
+  left: calc(max(12px, env(safe-area-inset-left)) + 244px);
   bottom: max(16px, env(safe-area-inset-bottom));
   align-items: center;
   gap: 8px;
@@ -666,16 +667,18 @@ button.round {
     font-size: 14px;
   }
   #club {
-    width: 150px;
+    width: 196px;
   }
   #club-name {
-    font-size: 15px;
+    font-size: 14px;
   }
   button.round {
     width: 44px;
     height: 44px;
   }
+  /* short screens: the aim buttons sit above the club card, not beside it */
   #touch {
-    left: calc(max(12px, env(safe-area-inset-left)) + 162px);
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
   }
 }

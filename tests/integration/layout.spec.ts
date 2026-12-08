@@ -44,6 +44,7 @@ const SIZES = [
   { name: 'desktop-960x540', viewport: { width: 960, height: 540 }, touch: false },
   { name: 'window-640x360', viewport: { width: 640, height: 360 }, touch: false },
   { name: 'phone-landscape-844x390', viewport: { width: 844, height: 390 }, touch: true },
+  { name: 'small-phone-landscape-568x320', viewport: { width: 568, height: 320 }, touch: true },
 ];
 
 for (const size of SIZES) {
@@ -89,6 +90,18 @@ for (const size of SIZES) {
           if (overlap(a, b)) clashes.push(`${a.sel} / ${b.sel}`);
         }
       expect(clashes).toEqual([]);
+      // the longest club name stays on one line inside the club card
+      // (from the tee: 7 Iron, 9 Iron, Pitching Wedge)
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await expect(page.locator('#club-name')).toHaveText('Pitching Wedge');
+      const fit = await page.evaluate(() => {
+        const n = document.getElementById('club-name')!,
+          c = document.getElementById('club')!.getBoundingClientRect(),
+          r = n.getBoundingClientRect();
+        return { inside: r.left >= c.left && r.right <= c.right };
+      });
+      expect(fit.inside).toBe(true);
       for (const b of await buttons(page)) {
         expect(b.w, `${b.sel} width`).toBeGreaterThanOrEqual(44);
         expect(b.h, `${b.sel} height`).toBeGreaterThanOrEqual(44);
