@@ -79,6 +79,7 @@ button.primary {
   font-family: var(--serif);
   letter-spacing: 0.04em;
   border-radius: 999px;
+  min-height: 44px;
   padding: 10px 30px;
   font-size: 17px;
   box-shadow: 0 3px #0e2418;
@@ -90,8 +91,8 @@ button.primary:active {
 button.ghost {
   color: var(--ink);
   border-radius: 50%;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   font-size: 24px;
   line-height: 1;
 }
@@ -220,7 +221,7 @@ button.ghost:active {
   justify-content: space-between;
   align-items: center;
   gap: 4px;
-  width: 168px;
+  width: 184px;
   padding: 6px;
   display: flex;
   position: absolute;
@@ -399,7 +400,7 @@ button.ghost:active {
   }
 }
 #touch {
-  left: calc(max(12px, env(safe-area-inset-left)) + 180px);
+  left: calc(max(12px, env(safe-area-inset-left)) + 196px);
   bottom: max(16px, env(safe-area-inset-bottom));
   align-items: center;
   gap: 8px;
@@ -414,8 +415,10 @@ button.round {
   font-size: 22px;
   box-shadow: 0 4px 12px #1428194d;
 }
+/* the keyboard hint sits top centre, clear of the club and swing cards; where the top is
+   too narrow for it (short or narrow screens) it is hidden and the title sheet carries it */
 #keys {
-  bottom: max(18px, env(safe-area-inset-bottom));
+  top: max(14px, env(safe-area-inset-top));
   color: #fff;
   text-shadow: 0 1px 3px #000;
   white-space: nowrap;
@@ -423,11 +426,22 @@ button.round {
   left: 50%;
   transform: translate(-50%);
 }
+@media (height<=500px), (width<=1100px) {
+  #keys {
+    display: none;
+  }
+}
+#title-keys {
+  max-width: 300px;
+  margin: 14px auto 0;
+  line-height: 1.5;
+}
 @media (pointer: coarse) {
   #touch {
     display: flex;
   }
-  #keys {
+  #keys,
+  #title-keys {
     display: none;
   }
 }
@@ -542,6 +556,15 @@ button.round {
   z-index: 20;
 }
 @media (height<=500px) {
+  .sheet {
+    padding: 16px 32px 18px;
+  }
+  .sheet h1 {
+    font-size: 48px;
+  }
+  .sheet .rule {
+    margin: 10px 0;
+  }
   #card {
     gap: 8px;
     padding: 6px 10px 6px 6px;
@@ -612,16 +635,16 @@ button.round {
     font-size: 14px;
   }
   #club {
-    width: 134px;
+    width: 150px;
   }
   #club-name {
     font-size: 15px;
   }
   button.round {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
   #touch {
-    left: calc(max(12px, env(safe-area-inset-left)) + 146px);
+    left: calc(max(12px, env(safe-area-inset-left)) + 162px);
   }
 }
