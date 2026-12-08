@@ -3,6 +3,7 @@
 // position update. Pure: no browser, no three.js, so Vitest runs it in Node.
 import { CONFIG, DEG } from '../config';
 import { canRollUp, lipCrossing, type BunkerLip } from './bunkerLip';
+import type { SpecialBall } from './specialBalls';
 import type { HeightFn, Surface, SurfaceFn, Tree, XYZ, XZ } from './types';
 
 const SIM = CONFIG.sim;
@@ -17,6 +18,9 @@ export const GRAVITY = CONFIG.ball.gravity;
 export const CUP_RADIUS = CONFIG.cup.radius;
 const SUBSTEP = 1 / SIM.substepsPerSecond;
 const RPM = (2 * Math.PI) / 60;
+/** Arcade's special balls' numbers (specialBalls.ts; the effects are in the simulator). */
+const SPECIAL = CONFIG[`arcade.walk`].balls;
+const NO_WIND: XZ = { x: 0, z: 0 };
 
 // ---- Air --------------------------------------------------------------------------------
 
@@ -151,7 +155,7 @@ const rollThreshold = (s: SurfacePhysics): number =>
  * restitution, then friction that either slides or grips (rolls) the ball. Changes vel and
  * spin; returns the normal speed out, and whether the ball gripped.
  */
-function bounce(vel: XYZ, spin: XYZ, n: XYZ, surf: SurfacePhysics): { vn: number; checked: boolean } {
+function bounce(vel: XYZ, spin: XYZ, n: XYZ, surf: SurfacePhysics, eScale = 1, eMax: number = BOUNCE.maxRestitution): { vn: number; checked: boolean } {
   const r = BALL_RADIUS,
     firm = Math.min(1, Math.max(0, surf.firmness ?? 0)),
     speed = Math.hypot(vel.x, vel.y, vel.z);
@@ -182,7 +186,8 @@ function bounce(vel: XYZ, spin: XYZ, n: XYZ, surf: SurfacePhysics): { vn: number
   }
   if (vn > 0) vn = 0;
   const vin = -vn,
-    e = Math.min(BOUNCE.maxRestitution, (restitution(vin) * (1 - firm) + BOUNCE.firmRestitution * firm) * surf.eScale),
+    // (Arcade's bouncy ball: eScale times, up to its own eMax)
+    e = Math.min(eMax, (restitution(vin) * (1 - firm) + BOUNCE.firmRestitution * firm) * surf.eScale * eScale),
     // slip velocity of the contact point
     sx = tx - r * (spin.y * nz - spin.z * ny),
     sy = ty - r * (spin.z * nx - spin.x * nz),
@@ -463,7 +468,9 @@ export function flagstickHoled(distance: number, stickRadius: number, cupRadius:
 // ---- The simulator ----------------------------------------------------------------------
 
 export type BallPhase = 'rest' | 'flight' | 'bounce' | 'roll' | 'holed' | 'water' | 'ob';
-export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob' | 'flagstick' | 'lip';
+/** Arcade's special balls add `skip` (a bouncy ball off the water), `apex` (a split ball at the
+ * top of its flight) and `boom` (a boom ball's first landing). */
+export type BallEvent = 'launch' | 'land' | 'bounce' | 'tree' | 'lipout' | 'stop' | 'holed' | 'water' | 'ob' | 'flagstick' | 'lip' | 'skip' | 'apex' | 'boom';
 /** An event's payload: where it happened, plus what the event adds (speed, surface...). */
 export type BallEventData = XYZ & { surface?: Surface; speed?: number; part?: string; obstacle?: Tree; [k: string]: unknown };
 
@@ -474,6 +481,9 @@ export interface Launch {
   backspinRpm?: number;
   sidespinRpm?: number;
 }
+
+/** A launch with Arcade's special ball struck (specialBalls.ts); none for the normal ball. */
+export type BallLaunch = Launch & { effect?: SpecialBall | null };
 
 export interface BallSimOptions {
   heightAt?: HeightFn;
@@ -536,6 +546,13 @@ export class BallSim {
   onEvent: ((type: BallEvent, data: BallEventData) => void) | undefined = undefined;
   obstacles: Tree[] = [];
   random: () => number;
+  /** Arcade: the special ball in play this shot (set by launch, cleared when the shot ends). */
+  effect: SpecialBall | null = null;
+  /** A bouncy ball's skips off the water this shot. */
+  skips = 0;
+  /** A split ball reached its apex (it splits once); a boom ball went off (once). */
+  private _apex = false;
+  private _boomed = false;
   private _acc = 0;
   private _shotTime = 0;
   private _landed = false;
@@ -624,15 +641,19 @@ export class BallSim {
     this._trees = new TreeGrid(trees);
   }
 
-  launch(shot: Launch): void {
+  launch(shot: BallLaunch): void {
     // a launch with a missing or non-finite value takes 0 for it (no NaN gets into the sim)
     const fin = (v: number | undefined): number => (v !== undefined && Number.isFinite(v) ? v : 0),
-      speed = Math.min(SIM_GUARD.maxSpeed, Math.max(0, fin(shot.speed))),
+      // the heavy ball: a little shorter (config arcade.walk.balls.heavy.speedScale)
+      speed = Math.min(SIM_GUARD.maxSpeed, Math.max(0, fin(shot.speed))) * (shot.effect === `heavy` ? SPECIAL.heavy.speedScale : 1),
       launchAngle = fin(shot.launchAngle),
       yaw = fin(shot.yaw),
       backspinRpm = fin(shot.backspinRpm),
       sidespinRpm = fin(shot.sidespinRpm),
       p = this.position;
+    this.effect = shot.effect ?? null;
+    this.skips = 0;
+    this._apex = this._boomed = false;
     p.y = Math.max(p.y, this._groundY(p.x, p.z));
     this.lastSafe = { x: p.x, z: p.z };
     this.lost = false;
@@ -830,6 +851,8 @@ export class BallSim {
       }
     }
     this.phase = phase;
+    // a special ball's effect lasts the shot
+    this.effect = null;
     this._emit(event, data);
   }
 
@@ -864,13 +887,25 @@ export class BallSim {
   _airSubstep(dt: number): void {
     const p = this.position,
       v = this.velocity,
+      fx = this.effect,
       x0 = p.x,
       y0 = p.y,
       z0 = p.z,
       above0 = y0 - BALL_RADIUS - this.heightAt(x0, z0);
-    flightStep(p, v, this.spin, this.wind, dt);
-    this._treeCollide(x0, y0, z0, true);
-    if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    // the split ball: at the top of its flight (rising before, not now), once; the session
+    // (or the preview) makes the side balls from the ball as it is here
+    if (fx === `split` && !this._apex && !this._landed && this.phase === `flight` && v.y <= 0 && this._shotTime > SUBSTEP) {
+      this._apex = true;
+      this._emit(`apex`, { x: p.x, y: p.y, z: p.z });
+    }
+    if (fx === `homing`) this._home(dt);
+    // the heavy ball ignores the wind
+    flightStep(p, v, this.spin, fx === `heavy` ? NO_WIND : this.wind, dt);
+    // the ghost ball passes through trees and the flagstick; the heavy one through canopies
+    if (fx !== `ghost`) {
+      this._treeCollide(x0, y0, z0, fx !== `heavy`);
+      if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    }
     if (this._lips.length) this._lipCollide(x0, y0, z0, false);
     if (p.y - BALL_RADIUS < this.waterY && this.waterAt) {
       // below the water surface: a splash where the path met it, if that is over the pond
@@ -882,6 +917,7 @@ export class BallSim {
         p.x = wx;
         p.z = wz;
         p.y = this.waterY;
+        if (fx === `bouncy` && this._skip()) return;
         this._enterWater();
         return;
       }
@@ -908,19 +944,122 @@ export class BallSim {
         return;
       }
     }
-    const surf = this._surf(surface);
-    if (bounce(v, this.spin, n, surf).vn < rollThreshold(surf)) {
+    // the sticky ball stops where it lands: no bounce, no roll
+    if (fx === `sticky`) {
+      this._finish('rest', 'stop');
+      return;
+    }
+    const surf = this._surf(surface),
+      bouncy = fx === `bouncy`;
+    if (bounce(v, this.spin, n, surf, bouncy ? SPECIAL.bouncy.restitutionScale : 1, bouncy ? SPECIAL.bouncy.maxRestitution : BOUNCE.maxRestitution).vn < rollThreshold(surf) && !(fx === `boom` && !this._boomed)) {
       startRoll(v, this.spin, n);
       this.phase = 'roll';
       this._overCup = this._cupDistance() < (this.cup?.radius ?? 0);
     } else this.phase = 'bounce';
+    // the boom ball goes off on its first landing: the blast (the session clears the hazards
+    // round it) and a small hop
+    if (fx === `boom` && !this._boomed) {
+      this._boomed = true;
+      v.y = Math.max(v.y, 0) + SPECIAL.boom.hop;
+      this.phase = 'bounce';
+      this._emit('boom', { x: p.x, y: p.y, z: p.z, speed });
+    }
+  }
+
+  /**
+   * A bouncy ball meeting the water: at a shallow enough angle and fast enough it skips off the
+   * surface (up to bouncy.maxSkips a shot), its fall coming back at skipRestitution and its
+   * ground speed at skipKeep; else false (it splashes). The ball is at the water's surface.
+   */
+  _skip(): boolean {
+    const B = SPECIAL.bouncy,
+      v = this.velocity,
+      h = Math.hypot(v.x, v.z),
+      angle = Math.atan2(-v.y, h);
+    if (this.skips >= B.maxSkips || h < B.skipMinSpeed || angle > B.skipMaxAngleDeg * DEG) return false;
+    this.skips++;
+    const p = this.position;
+    p.y = this.waterY + BALL_RADIUS + 1e-3;
+    v.y = Math.abs(v.y) * B.skipRestitution;
+    v.x *= B.skipKeep;
+    v.z *= B.skipKeep;
+    this.spin.x *= 0.5;
+    this.spin.y *= 0.5;
+    this.spin.z *= 0.5;
+    this.phase = 'flight';
+    this._emit('skip', { x: p.x, y: p.y, z: p.z, speed: h });
+    return true;
+  }
+
+  /**
+   * The homing ball within homing.radius of the cup (on the ground plane): its ground velocity
+   * is turned toward the cup by a sideways acceleration of gain x its speed x how far off the
+   * line it is, at most homing.maxAccel (m/s^2). Its speed along its way is not changed.
+   */
+  _home(dt: number): void {
+    const cup = this.cup;
+    if (!cup) return;
+    const H = SPECIAL.homing,
+      p = this.position,
+      v = this.velocity,
+      dx = cup.x - p.x,
+      dz = cup.z - p.z,
+      d = Math.hypot(dx, dz),
+      s = Math.hypot(v.x, v.z);
+    if (d >= H.radius || d < 1e-6 || s < 1e-6) return;
+    // the sideways unit (left of the way, in the ground plane) and how far the cup is off it
+    const nx = -v.z / s,
+      nz = v.x / s,
+      side = (dx * nx + dz * nz) / d,
+      a = Math.max(-H.maxAccel, Math.min(H.maxAccel, H.gain * s * side));
+    v.x += nx * a * dt;
+    v.z += nz * a * dt;
+    // the same ground speed (the turn only)
+    const s2 = Math.hypot(v.x, v.z);
+    if (s2 > 1e-9) {
+      v.x *= s / s2;
+      v.z *= s / s2;
+    }
+  }
+
+  /** A copy of this ball in flight (the split ball's side balls): the same course, cup, trees,
+   * water, surfaces and stick, the same state and track, its own vectors. */
+  clone(): BallSim {
+    const c = new BallSim({ heightAt: this.heightAt, surfaceAt: this.surfaceAt, random: this.random });
+    c.cup = this.cup ? { ...this.cup } : null;
+    c.wind = { ...this.wind };
+    c.obstacles = this.obstacles;
+    c._trees = this._trees;
+    c.waterY = this.waterY;
+    c.waterAt = this.waterAt;
+    c._surfaces = this._surfaces;
+    c._stick = this._stick ? { ...this._stick } : null;
+    c._lips = this._lips;
+    c.position = { ...this.position };
+    c.velocity = { ...this.velocity };
+    c.spin = { ...this.spin };
+    c.phase = this.phase;
+    c.lastSafe = { ...this.lastSafe };
+    c.effect = this.effect;
+    c.skips = this.skips;
+    c._apex = this._apex;
+    c._boomed = this._boomed;
+    c._shotTime = this._shotTime;
+    c._landed = this._landed;
+    c._overCup = this._overCup;
+    c._canopyHit = new Set(this._canopyHit);
+    c._track = this._track.slice();
+    c._trackN = this._trackN;
+    return c;
   }
 
   _rollSubstep(dt: number): void {
     const p = this.position,
       v = this.velocity,
-      surface = this.surfaceAt(p.x, p.z);
+      surface = this.surfaceAt(p.x, p.z),
+      ghost = this.effect === `ghost`;
     if (this._hazard(surface)) return;
+    if (this.effect === `homing`) this._home(dt);
     const n = this._normal(p.x, p.z),
       vn = v.x * n.x + v.y * n.y + v.z * n.z;
     v.x -= vn * n.x;
@@ -933,8 +1072,8 @@ export class BallSim {
     p.x += v.x * dt;
     p.z += v.z * dt;
     p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
-    if (this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
-    if (this._stick && this._stickCollide(x0, y0, z0)) return;
+    if (!ghost && this._treeCollide(x0, y0, z0, false)) p.y = this.heightAt(p.x, p.z) + BALL_RADIUS;
+    if (!ghost && this._stick && this._stickCollide(x0, y0, z0)) return;
     if (this._lips.length && this._lipCollide(x0, y0, z0, true) && this.phase !== 'roll') return;
     if (!(this.cup && this._cupCheck()) && stopped) {
       if (this.cup && (this._cupDistance() < this.cup.radius || this._againstStick())) this._hole();
