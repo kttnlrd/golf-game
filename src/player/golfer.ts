@@ -45,6 +45,8 @@ export interface Golfer {
   setOpacity(opacity: number): void;
   /** A point on the golfer's chest, in world space (for the camera's fade). */
   chest(out: THREE.Vector3): THREE.Vector3;
+  /** The point between the feet, in world space (where a walk starts and ends). */
+  feet(out: THREE.Vector3): THREE.Vector3;
   /** Where the hands are drawn and where the grip is, in the root's frame (for checks). */
   grip(): { lead: THREE.Vector3; trail: THREE.Vector3; grip: THREE.Vector3; clubDir: THREE.Vector3; head: THREE.Vector3 };
 }
@@ -403,6 +405,12 @@ export function createGolfer(): Golfer {
           m.needsUpdate = true;
         }
       }
+    },
+    feet(out) {
+      out.addVectors(p.leadFoot, p.trailFoot).multiplyScalar(0.5);
+      out.y = 0;
+      root.updateMatrixWorld();
+      return root.localToWorld(out);
     },
     grip() {
       const head = p.gripAt.clone().addScaledVector(p.clubDir, clubLen);

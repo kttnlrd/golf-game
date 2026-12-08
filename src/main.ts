@@ -120,7 +120,7 @@ let shotHistory: XZ[] = [],
   flightDots: XZ[] = [];
 
 // ---- Game state -------------------------------------------------------------------------
-type GameState = 'title' | 'loading' | 'flyover' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'card';
+type GameState = 'title' | 'loading' | 'flyover' | 'walk' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'card';
 const game: {
   state: GameState;
   stroke: number;
@@ -320,6 +320,10 @@ function press(): void {
     rig.t = rig.duration;
     return;
   }
+  if (game.state === `walk`) {
+    endWalk();
+    return;
+  }
   if (game.state !== `address`) return;
   game.holding = meter.state === `idle`;
   const result = meter.press();
@@ -470,8 +474,58 @@ function endShot(): void {
       ball.place(ball.lastSafe.x, ball.lastSafe.z);
     } else game.stroke += 1;
     game.lie = course.surfaceAt(ballPos().x, ballPos().z);
+    // the golfer walks from where he played to his stance at the ball
+    const from = golfer.feet(new THREE.Vector3());
     prepareShot();
+    startWalk(from);
   }
+}
+
+// ---- Walking to the ball ----------------------------------------------------------------
+// After the ball stops the golfer walks along the ground from where he played to his stance
+// at it, the camera behind him; a long walk speeds up so none takes more than
+// flow.walkMaxTime. Space, Enter or a tap skips it.
+const WALK = CONFIG.flow;
+let walk: { from: XZ; to: XZ; yaw: number; dist: number; t: number; dur: number; phase: number } | null = null;
+const walkAt = new THREE.Vector3();
+
+function startWalk(from: XZ): void {
+  const to = golfer.feet(new THREE.Vector3()),
+    dist = Math.hypot(to.x - from.x, to.z - from.z);
+  if (dist < WALK.walkMinDistance) return; // already there: straight to address
+  const speed = Math.max(WALK.walkSpeed, dist / WALK.walkMaxTime);
+  walk = { from: { x: from.x, z: from.z }, to: { x: to.x, z: to.z }, yaw: bearing(from, to), dist, t: 0, dur: dist / speed, phase: 0 };
+  game.state = `walk`;
+  walkStep(0);
+}
+
+/** One frame of the walk: along the line, the stride's phase from the distance covered (its
+ * rate capped, so a hurried walk is quick steps, not a blur), a footstep each step. */
+function walkStep(dt: number): void {
+  const w = walk!;
+  w.t = Math.min(w.dur, w.t + dt);
+  const f = w.t / w.dur,
+    x = w.from.x + (w.to.x - w.from.x) * f,
+    z = w.from.z + (w.to.z - w.from.z) * f,
+    speed = w.dist / w.dur,
+    stride = CONFIG.golfer.walk.stride,
+    before = Math.floor(w.phase / Math.PI);
+  w.phase += dt * Math.min((speed * Math.PI) / (2 * stride), WALK.walkMaxCadence);
+  if (Math.floor(w.phase / Math.PI) > before) sound.footstep(course.surfaceAt(x, z));
+  const y = course.heightAt(x, z);
+  golfer.walk({ x, z }, w.yaw, y, w.phase);
+  rig.setWalk(walkAt.set(x, y, z), w.yaw);
+  if (w.t >= w.dur) endWalk();
+}
+
+/** At the ball (or skipped): the golfer takes his stance and the camera goes behind him. */
+function endWalk(): void {
+  if (game.state !== `walk`) return;
+  walk = null;
+  game.state = `address`;
+  golfer.setSwing(0);
+  placeGolfer();
+  rig.setAddress(ballPos(), game.yaw, putting());
 }
 
 // ---- The tweak panel (dev server only; no build carries it) ------------------------------
@@ -512,6 +566,9 @@ const input = bindInput(canvas, hud, {
     hud.setMuted(sound.muted);
   },
   gesture: () => sound.start(),
+  skip: () => {
+    if (game.state === `walk`) endWalk();
+  },
 });
 hud.setMuted(sound.muted);
 hud.setDifficulty(difficulty);
@@ -591,6 +648,7 @@ function frame(): void {
       rig.yaw = game.yaw;
       updatePreview(time);
     }
+    if (game.state === `walk`) walkStep(dt);
     if (game.state === `downswing`) {
       game.timer += dt;
       const f = Math.min(1, game.timer / FLOW.downswingTime);

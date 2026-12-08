@@ -131,7 +131,11 @@
     "dragThresholdPx": 6,
     "holdDelayMs": 180,
     "maxFrameDt": 0.1,
-    "autoPutterFringe": 2.5
+    "autoPutterFringe": 2.5,
+    "walkSpeed": 1.6,
+    "walkMaxTime": 4,
+    "walkMinDistance": 0.6,
+    "walkMaxCadence": 10
   },
   "aim": {
     "pinReach": 1.15,
@@ -219,6 +223,11 @@
     "topDownMinHeight": 6,
     "topDownBack": 0.15,
     "puttSide": 0.7,
+    "walkBack": 4.5,
+    "walkUp": 2.2,
+    "walkLookAhead": 8,
+    "walkLookUp": 1,
+    "walkDamping": 6,
     "golferFadeNear": 2,
     "golferFadeFar": 3.1,
     "golferFadeMin": 0.3,
@@ -363,6 +372,7 @@
     "putt": 0.6,
     "land": 0.5,
     "tree": 0.4,
+    "footstep": 0.25,
     "cup": 0.6,
     "splash": 0.6,
     "wind": 0.06,

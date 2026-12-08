@@ -18,6 +18,8 @@ export interface Sound {
   /** The ball lands or bounces on a surface at a speed (m/s). */
   land(surface: Surface | undefined, speed: number): void;
   tree(): void;
+  /** A footstep on a surface (walking to the ball). */
+  footstep(surface: Surface): void;
   cup(): void;
   splash(): void;
   /** Each frame: the wind's loudness follows its speed, and the birds sing now and then. */
@@ -155,6 +157,11 @@ export function createSound(): Sound {
       else if (surface === `green`) burst(`lowpass`, 900, 0.8, v * 0.7, 0.07);
       else if (surface === `rough`) burst(`lowpass`, 600, 0.7, v * 0.8, 0.14);
       else burst(`lowpass`, 750, 0.8, v, 0.1); // tee, fairway
+    },
+    footstep(surface) {
+      // a soft scuff: the green and fairway quieter than the rough
+      const v = A.footstep * (surface === `rough` ? 1 : 0.7);
+      burst(`lowpass`, 420 + rnd() * 120, 0.8, v, 0.09);
     },
     tree() {
       tone(`triangle`, 320 + rnd() * 80, A.tree, 0.09);

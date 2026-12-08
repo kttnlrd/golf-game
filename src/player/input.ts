@@ -1,6 +1,6 @@
 // Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), V or the view
 // button (putting camera), Enter or
-// Space for Tee off and Play again, the on-screen aim and club buttons, and on the 3D view a
+// Space for Tee off, Next hole and Play again (and to skip the walk to the ball), the on-screen aim and club buttons, and on the 3D view a
 // drag to aim or a hold to swing. Pointer Events, so mouse, touch and pen share one path;
 // each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
 import { CONFIG } from '../config';
@@ -30,6 +30,8 @@ export interface InputActions {
   setDifficulty(d: Difficulty): void;
   /** Any gesture (key, click, tap): the sound may start. */
   gesture(): void;
+  /** Enter when nothing else takes it: skips what can be skipped (the walk to the ball). */
+  skip(): void;
 }
 
 export interface Input {
@@ -118,6 +120,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
       if (!e.repeat) act.start();
       return;
     }
+    if ((e.code === `Enter` || e.code === `NumpadEnter`) && !e.repeat && !onChooser) act.skip();
     if (e.code === `Space`) {
       e.preventDefault();
       if (!e.repeat) act.press();

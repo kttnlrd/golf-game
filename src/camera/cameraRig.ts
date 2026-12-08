@@ -10,7 +10,7 @@ import type { Course, XYZ, XZ } from '../game/types';
 
 const C = CONFIG.camera;
 
-export type CameraMode = 'address' | 'putt' | 'flyover' | 'flight' | 'hold';
+export type CameraMode = 'address' | 'putt' | 'flyover' | 'flight' | 'hold' | 'walk';
 
 export class CameraRig {
   camera: THREE.PerspectiveCamera;
@@ -33,6 +33,9 @@ export class CameraRig {
   private _b = new THREE.Vector3();
   private _q = new THREE.Quaternion();
   private _q2 = new THREE.Quaternion();
+  /** Walking: the golfer's spot (on the ground) and heading. */
+  walker: XYZ | undefined;
+  walkYaw = 0;
   /** Last ground direction of flight, kept while the ball is too slow to give one. */
   fdx: number | undefined;
   fdz: number | undefined;
@@ -99,6 +102,13 @@ export class CameraRig {
     this.mode = 'hold';
   }
 
+  /** Walking to the ball: behind the golfer at `at` (on the ground), heading `yaw`. */
+  setWalk(at: XYZ, yaw: number): void {
+    this.mode = 'walk';
+    this.walker = at;
+    this.walkYaw = yaw;
+  }
+
   _addressTargets(): void {
     const dx = Math.sin(this.yaw),
       dz = -Math.cos(this.yaw), // yawDir, without the object
@@ -158,6 +168,13 @@ export class CameraRig {
         target = this._target.set(b.x - (this.fdx || 0) * back, b.y + C.chaseUp + rise, b.z - (this.fdz || 0) * back);
       this.pos.lerp(target, 1 - Math.exp(-dt * C.chaseDamping));
       this.look.set(b.x, b.y, b.z);
+    } else if (this.mode === 'walk' && this.walker) {
+      const w = this.walker,
+        dx = Math.sin(this.walkYaw),
+        dz = -Math.cos(this.walkYaw),
+        kw = 1 - Math.exp(-dt * C.walkDamping);
+      this.pos.lerp(this._target.set(w.x - dx * C.walkBack, w.y + C.walkUp, w.z - dz * C.walkBack), kw);
+      this.look.lerp(this._b.set(w.x + dx * C.walkLookAhead, w.y + C.walkLookUp, w.z + dz * C.walkLookAhead), kw);
     } else if (this.mode === 'hold' && this.ball) this.look.lerp(this._target.set(this.ball.x, this.ball.y, this.ball.z), k);
     const floor = this.course.heightAt(this.pos.x, this.pos.z) + C.groundClearance;
     if (this.pos.y < floor) this.pos.y = floor;

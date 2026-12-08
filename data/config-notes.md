@@ -162,6 +162,7 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `flow.dragThresholdPx`: pixels before a press becomes a drag.
 - `flow.holdDelayMs`: hold time before a press starts the swing.
 - `flow.maxFrameDt`: the largest frame delta.
+- `flow.walkSpeed`, `flow.walkMaxTime`, `flow.walkMinDistance`, `flow.walkMaxCadence`: walking to the ball after a shot: metres a second, sped up so no walk takes more than `walkMaxTime` seconds; none under `walkMinDistance` metres; the stride's phase turns at most `walkMaxCadence` radians a second (a hurried walk is quick steps, not a blur).
 - `flow.autoPutterFringe`: off the green by this many metres or less (measured out from the green's edge, on the line from its centre), on the fairway, tee or fringe, the auto club is the putter.
 
 ## aim
@@ -223,6 +224,7 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `camera.addressBack`, `camera.addressUp`, `camera.addressLookAhead`, `camera.addressLookUp`: address view.
 - `camera.puttBack`, `camera.puttUp`, `camera.puttLookAhead`: putting view, lower and closer than the original (2.1 m back, 0.8 m up, looking 5 m ahead; was 2.8, 1.3, 4).
 - `camera.puttSide`: the putting view sits this many metres to the right of the aim line, away from the golfer (who stands on the left), so the golfer does not hide the line (0.45 before course/golf-1).
+- `camera.walkBack`, `camera.walkUp`, `camera.walkLookAhead`, `camera.walkLookUp`, `camera.walkDamping`: walking to the ball: the camera this far behind and above the golfer, looking this far ahead of him and this high, catching up at this rate (1/s).
 - `camera.golferFadeNear`, `camera.golferFadeFar`, `camera.golferFadeMin`: the golfer fades to `golferFadeMin` opacity as the camera comes within `golferFadeFar` to `golferFadeNear` metres of his chest (the putting view), so the line and the hole show through.
 - `camera.topDownMargin`: the top-down putting view (V or the view button) frames the ball and the hole with this many metres to spare round them.
 - `camera.topDownMinHeight`: the top-down view is never lower than this (m), so a short putt still shows the green round it.
@@ -298,6 +300,7 @@ All sounds are synthesised (src/audio/sound.ts); these are their loudness (0 to 
 - `audio.putt`: the putter's tap at full strength.
 - `audio.land`: the ball landing or bouncing at 20 m/s or more; quieter below.
 - `audio.tree`: the ball hitting a tree.
+- `audio.footstep`: a footstep walking to the ball (quieter off the rough).
 - `audio.cup`: the ball dropping into the cup.
 - `audio.splash`: the ball going into the water.
 - `audio.wind`: the wind's hiss at full wind; a quarter of it in still air.
