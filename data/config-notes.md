@@ -155,7 +155,10 @@ For each surface, `speed` and `spin` multiply the ball speed and spin of a shot 
 - `flow.autoClubCarryFactor`: the auto club is the shortest club whose carry is at least the distance times this.
 - `flow.downswingTime`: seconds from release to impact.
 - `flow.settleTime`: seconds the ball rests before the next shot.
-- `flow.scorecardDelayMs`: delay before the scorecard after holing out.
+- `flow.scorecardDelayMs`: delay after holing out (the result's banner) before the replay of the holing shot, then the scorecard.
+- `flow.replaySpeed`: the replay plays the recorded shot this many times faster than it happened.
+- `flow.replayHold`: seconds the replay stays on the cup after the ball drops, before the scorecard.
+- `flow.replayMaxTime`: no replay runs longer than this (seconds); a longer shot plays faster to fit.
 - `flow.aimRate`: aim speed with the arrow keys (rad/s).
 - `flow.puttAimRate`: putting aim speed.
 - `flow.dragAimRate`: aim per pixel of drag.
@@ -234,6 +237,10 @@ The golfer built in code (src/player/golfer.ts), posed with two-bone IK each fra
 - `camera.riseMax`, `camera.risePerSpeed`: the chase camera rises above `chaseUp` by `risePerSpeed` metres per m/s of the ball's ground speed, up to `riseMax`, so long shots are seen from higher and the landing area stays in view.
 - `camera.lineSamples`, `camera.lineClearance`: the line from the ball to the camera is sampled at this many points; where the terrain comes within `lineClearance` metres of it (tapering to none at the ball), the camera is raised until it clears (no hill between the camera and the ball).
 - `camera.frameMargin`: the ball is kept within this fraction of the half field of view (the smaller of horizontal and vertical) from the centre; when the damped look lags further, it is turned toward the ball.
+- `camera.replaySideMin`, `camera.replaySideMax`, `camera.replaySidePerMetre`: the replay camera's distance off to the side of the shot's line: this many metres per metre of shot, between the min (a short putt) and the max (a long approach).
+- `camera.replayBack`: the replay camera also sits back behind the ball by this fraction of its side distance, so the shot runs away from it at an angle rather than straight across.
+- `camera.replayUp`, `camera.replayUpMin`: its height above the ball, as a fraction of the side distance, never below the min (m).
+- `camera.replayDamping`: how quickly it follows the ball (higher is tighter).
 - `camera.titleOrbitRadius`, `camera.titleOrbitHeight`, `camera.titleOrbitSpeed`: title screen orbit round the middle of the first hole's tee and pin.
 
 ## render

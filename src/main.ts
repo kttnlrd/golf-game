@@ -120,7 +120,7 @@ let shotHistory: XZ[] = [],
   flightDots: XZ[] = [];
 
 // ---- Game state -------------------------------------------------------------------------
-type GameState = 'title' | 'loading' | 'flyover' | 'walk' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'card';
+type GameState = 'title' | 'loading' | 'flyover' | 'walk' | 'address' | 'downswing' | 'flight' | 'settle' | 'holed' | 'replay' | 'card';
 const game: {
   state: GameState;
   stroke: number;
@@ -324,6 +324,10 @@ function press(): void {
     endWalk();
     return;
   }
+  if (game.state === `replay`) {
+    endReplay();
+    return;
+  }
   if (game.state !== `address`) return;
   game.holding = meter.state === `idle`;
   const result = meter.press();
@@ -356,6 +360,12 @@ function swing(result: SwingResult): void {
   game.top = golfer.swing;
 }
 
+/** After impact the club eases out to the finish. */
+function followThrough(dt: number): void {
+  const finish = POSE.followThrough * (putting() ? POSE.puttFollowThroughScale : 1);
+  if (golfer.swing > finish + 1e-3) golfer.setSwing(golfer.swing + (finish - golfer.swing) * (1 - Math.exp(-dt * POSE.followThroughRate)));
+}
+
 /** Impact: the ball is launched. */
 function strike(): void {
   const { power, accuracy } = game.pending!,
@@ -370,6 +380,9 @@ function strike(): void {
   flightDots = [];
   game.state = `flight`;
   rig.setFlight(ball.position);
+  record.length = 0;
+  recordT = 0;
+  recordSample();
 }
 
 // ---- The shot preview (carry dots, dispersion markers, landing ring) --------------------
@@ -461,10 +474,7 @@ function endShot(): void {
     const result = resultName(game.stroke, hole.par);
     scores[holeIndex] = game.stroke;
     hud.banner(result, 2.5);
-    setTimeout(() => {
-      game.state = `card`;
-      hud.scorecard(true, scoreCard(HOLES, scores), holeIndex);
-    }, FLOW.scorecardDelayMs);
+    setTimeout(startReplay, FLOW.scorecardDelayMs);
   } else {
     if (phase === `water`) {
       hud.banner(`Water! +1 penalty`, 2);
@@ -482,6 +492,79 @@ function endShot(): void {
     prepareShot();
     startWalk(from);
   }
+}
+
+// ---- The replay of the holing shot ------------------------------------------------------
+// Every shot's ball positions are recorded frame by frame (with the simulation's time); after
+// the ball drops, the shot plays again at flow.replaySpeed from the side, then the scorecard.
+// Space, Enter or a tap skips it; the card's Replay button plays it again.
+interface Sample {
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+  air: boolean;
+}
+const record: Sample[] = [];
+let recordT = 0,
+  replay: { t: number; end: number; rate: number } | null = null;
+const replayPos = new THREE.Vector3();
+
+function recordSample(): void {
+  const p = ball.position;
+  record.push({ t: recordT, x: p.x, y: p.y, z: p.z, air: ball.phase === `flight` });
+}
+
+/** The scorecard after a hole. */
+function showCard(): void {
+  game.state = `card`;
+  hud.show(true);
+  hud.scorecard(true, scoreCard(HOLES, scores), holeIndex);
+}
+
+function startReplay(): void {
+  if (game.state !== `holed` && game.state !== `card`) return;
+  if (record.length < 2) {
+    showCard();
+    return;
+  }
+  const first = record[0],
+    end = record[record.length - 1].t;
+  replay = { t: 0, end, rate: Math.max(FLOW.replaySpeed, end / FLOW.replayMaxTime) };
+  game.state = `replay`;
+  hud.scorecard(false);
+  hud.show(false);
+  hud.replaying(true);
+  tracer.clear();
+  replayPos.set(first.x, first.y, first.z);
+  golfer.setSwing(0); // the golfer strikes again, from impact
+  rig.ball = replayPos;
+  rig.setReplay(first, record[record.length - 1]);
+}
+
+/** One frame of the replay: the ball where the recording had it at the replay's time. */
+function replayStep(dt: number): void {
+  const r = replay!;
+  r.t += dt * r.rate;
+  followThrough(dt * r.rate);
+  const t = Math.min(r.t, r.end);
+  let i = 1;
+  while (i < record.length - 1 && record[i].t < t) i++;
+  const a = record[i - 1],
+    b = record[i],
+    f = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 1;
+  replayPos.set(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f);
+  if (a.air) tracer.add(replayPos.x, replayPos.y, replayPos.z, time);
+  if (r.t >= r.end + FLOW.replayHold * r.rate) endReplay();
+}
+
+/** The replay is over (or skipped): the scorecard. */
+function endReplay(): void {
+  if (game.state !== `replay`) return;
+  replay = null;
+  hud.replaying(false);
+  tracer.clear();
+  showCard();
 }
 
 // ---- Walking to the ball ----------------------------------------------------------------
@@ -571,6 +654,10 @@ const input = bindInput(canvas, hud, {
   gesture: () => sound.start(),
   skip: () => {
     if (game.state === `walk`) endWalk();
+    if (game.state === `replay`) endReplay();
+  },
+  replay: () => {
+    if (game.state === `card`) startReplay();
   },
 });
 hud.setMuted(sound.muted);
@@ -652,6 +739,7 @@ function frame(): void {
       updatePreview(time);
     }
     if (game.state === `walk`) walkStep(dt);
+    if (game.state === `replay`) replayStep(dt);
     if (game.state === `downswing`) {
       game.timer += dt;
       const f = Math.min(1, game.timer / FLOW.downswingTime);
@@ -660,9 +748,12 @@ function frame(): void {
     }
     if (game.state === `flight` || game.state === `settle`) {
       // the follow-through eases out to the finish
-      const finish = POSE.followThrough * (putting() ? POSE.puttFollowThroughScale : 1);
-      if (golfer.swing > finish + 1e-3) golfer.setSwing(golfer.swing + (finish - golfer.swing) * (1 - Math.exp(-dt * POSE.followThroughRate)));
+      followThrough(dt);
       ball.step(dt);
+      if (game.state === `flight`) {
+        recordT += dt;
+        recordSample();
+      }
       const p = ball.position;
       if (ball.phase === `roll` && (!lastPress || Math.hypot(p.x - lastPress.x, p.z - lastPress.z) > 0.3)) {
         grass.press(p.x, p.z, 0.3, 0.8, 0.9);
@@ -692,13 +783,15 @@ function frame(): void {
       }
       updateInfo();
     }
-    const p = ball.position,
+    // in the replay the ball is drawn where the recording has it
+    const replaying = game.state === `replay`,
+      p = replaying ? replayPos : ball.position,
       camDist = camera.position.distanceTo(ballVec.set(p.x, p.y, p.z));
     // the ball drawn render.ballVisualScale times its size (the physics radius is unchanged),
     // grown further with distance so it reads from afar; raised so it sits on the ground
     const shown = BALL_RADIUS * R.ballVisualScale * Math.max(R.ballMinScale, camDist / R.ballScaleDistance);
     ballSprite.position.set(p.x, p.y + Math.max(0, shown - BALL_RADIUS), p.z);
-    ballSprite.visible = ball.phase !== `holed` && ball.phase !== `water`;
+    ballSprite.visible = replaying ? replay!.t < replay!.end : ball.phase !== `holed` && ball.phase !== `water`;
     // the sprite's quad is the ball (inner 40%) and its halo, so the halo scales with it
     ballSprite.scale.setScalar(shown / 0.4);
     drawPreview(time);

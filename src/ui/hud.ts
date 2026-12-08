@@ -59,6 +59,8 @@ export interface Hud {
   /** The card shown while the next hole is built: its number, par and the progress (0 to 1);
    * null hides it. */
   holeLoading(info: { number: number; par: number; progress: number } | null): void;
+  /** The replay's tag (the rest of the HUD is hidden while it plays). */
+  replaying(on: boolean): void;
   title(on: boolean): void;
   /** The title card's facts: holes, total par, total metres. */
   courseFacts(holes: number, par: number, metres: number): void;
@@ -310,6 +312,9 @@ export function createHud(): Hud {
           : `Total ${card.strokes} after ${card.played} ${card.played === 1 ? `hole` : `holes`}, ${toParText(card.toPar)}`,
       );
       setText($(`replay`), final ? `Play again` : `Next hole`);
+    },
+    replaying(on) {
+      $(`replay-tag`).classList.toggle(`hidden`, !on);
     },
     holeLoading(info) {
       $(`hole-load`).classList.toggle(`hidden`, !info);

@@ -1,6 +1,6 @@
 // Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), V or the view
 // button (putting camera), Enter or
-// Space for Tee off, Next hole and Play again (and to skip the walk to the ball), the on-screen aim and club buttons, and on the 3D view a
+// Space for Tee off, Next hole and Play again (and to skip the walk to the ball and the replay), the on-screen aim and club buttons, and on the 3D view a
 // drag to aim or a hold to swing. Pointer Events, so mouse, touch and pen share one path;
 // each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
 import { CONFIG } from '../config';
@@ -32,6 +32,8 @@ export interface InputActions {
   gesture(): void;
   /** Enter when nothing else takes it: skips what can be skipped (the walk to the ball). */
   skip(): void;
+  /** The scorecard's Replay button: the holing shot again. */
+  replay(): void;
 }
 
 export interface Input {
@@ -105,6 +107,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
   for (const d of [`casual`, `real`] as const) document.getElementById(`diff-${d}`)!.addEventListener(`click`, () => act.setDifficulty(d));
   document.getElementById(`replay`)!.addEventListener(`click`, act.start);
+  document.getElementById(`sc-watch`)!.addEventListener(`click`, act.replay);
 
   // a gesture lets the sound start (a touch's pointerdown is not one; its pointerup is)
   window.addEventListener(`pointerup`, () => act.gesture());

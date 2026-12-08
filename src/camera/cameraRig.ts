@@ -10,7 +10,7 @@ import type { Course, XYZ, XZ } from '../game/types';
 
 const C = CONFIG.camera;
 
-export type CameraMode = 'address' | 'putt' | 'flyover' | 'flight' | 'hold' | 'walk';
+export type CameraMode = 'address' | 'putt' | 'flyover' | 'flight' | 'hold' | 'walk' | 'replay';
 
 export class CameraRig {
   camera: THREE.PerspectiveCamera;
@@ -39,6 +39,10 @@ export class CameraRig {
   /** Last ground direction of flight, kept while the ball is too slow to give one. */
   fdx: number | undefined;
   fdz: number | undefined;
+  /** The replay: the shot's ground direction and the camera's distance off its line. */
+  rdx = 0;
+  rdz = -1;
+  replaySide = 0;
 
   constructor(camera: THREE.PerspectiveCamera, course: Course) {
     this.camera = camera;
@@ -109,6 +113,26 @@ export class CameraRig {
     this.walkYaw = yaw;
   }
 
+  /** The shot's replay: from the side of the line `from` to `to` (and a little behind),
+   * further off the longer the shot, tracking the ball (set `ball` each frame). */
+  setReplay(from: XYZ, to: XYZ): void {
+    this.mode = 'replay';
+    const len = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+    this.rdx = (to.x - from.x) / len;
+    this.rdz = (to.z - from.z) / len;
+    this.replaySide = Math.min(C.replaySideMax, Math.max(C.replaySideMin, len * C.replaySidePerMetre));
+    this._replayTarget(from, this.pos);
+    this.look.set(from.x, from.y, from.z);
+  }
+
+  /** Where the replay camera wants to be for the ball at `b`: off to the right of the line,
+   * back by replayBack of the side distance, up by replayUp of it. */
+  _replayTarget(b: XYZ, out: THREE.Vector3): THREE.Vector3 {
+    const side = this.replaySide,
+      back = side * C.replayBack;
+    return out.set(b.x - this.rdz * side - this.rdx * back, b.y + Math.max(C.replayUpMin, side * C.replayUp), b.z + this.rdx * side - this.rdz * back);
+  }
+
   _addressTargets(): void {
     const dx = Math.sin(this.yaw),
       dz = -Math.cos(this.yaw), // yawDir, without the object
@@ -175,12 +199,16 @@ export class CameraRig {
         kw = 1 - Math.exp(-dt * C.walkDamping);
       this.pos.lerp(this._target.set(w.x - dx * C.walkBack, w.y + C.walkUp, w.z - dz * C.walkBack), kw);
       this.look.lerp(this._b.set(w.x + dx * C.walkLookAhead, w.y + C.walkLookUp, w.z + dz * C.walkLookAhead), kw);
+    } else if (this.mode === 'replay' && this.ball) {
+      const kr = 1 - Math.exp(-dt * C.replayDamping);
+      this.pos.lerp(this._replayTarget(this.ball, this._target), kr);
+      this.look.set(this.ball.x, this.ball.y, this.ball.z);
     } else if (this.mode === 'hold' && this.ball) this.look.lerp(this._target.set(this.ball.x, this.ball.y, this.ball.z), k);
     const floor = this.course.heightAt(this.pos.x, this.pos.z) + C.groundClearance;
     if (this.pos.y < floor) this.pos.y = floor;
     // chase and hold: no hill between the camera and the ball, and the ball in frame (the
     // address and putt views keep their framing behind the golfer)
-    if (this.ball && (this.mode === 'flight' || this.mode === 'hold')) {
+    if (this.ball && (this.mode === 'flight' || this.mode === 'hold' || this.mode === 'replay')) {
       this.pos.y = Math.max(this.pos.y, this.clearLine(this.ball, this.pos));
       this.keepInFrame(this.ball);
     }
