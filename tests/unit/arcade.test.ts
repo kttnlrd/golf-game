@@ -43,19 +43,19 @@ describe('run math', () => {
   it('starts with the bank, the starting bag at full durability, no coins', () => {
     const r = createRun(42);
     expect(r).toMatchObject({ seed: 42, act: 0, holeInAct: 0, holeNumber: 1, bank: RUN.bank, coins: 0, status: 'playing', balls: {}, activeBall: null });
-    expect(r.bank).toBe(15);
+    expect(r.bank).toBe(CONFIG['arcade.run'].bank);
     expect(r.bag.map(c => [c.itemId, c.durability])).toEqual([['driver', 100], ['seven-iron', 100], ['wedge', 100], ['putter', 100]]);
   });
 
   it('over par draws from the bank, under par refunds one a stroke; coins for birdie, eagle, chip-in', () => {
     const r = createRun(1);
-    expect(finishHole(r, hole(6)).bank).toBe(13);
-    expect(finishHole(r, hole(4))).toMatchObject({ bank: 15, coins: RUN.coins.par });
-    expect(finishHole(r, hole(3))).toMatchObject({ bank: 16, coins: 3 });
-    expect(finishHole(r, hole(2))).toMatchObject({ bank: 17, coins: 8 });
+    expect(finishHole(r, hole(6)).bank).toBe(RUN.bank - 2);
+    expect(finishHole(r, hole(4))).toMatchObject({ bank: RUN.bank, coins: RUN.coins.par });
+    expect(finishHole(r, hole(3))).toMatchObject({ bank: RUN.bank + 1, coins: 3 });
+    expect(finishHole(r, hole(2))).toMatchObject({ bank: RUN.bank + 2, coins: 8 });
     expect(finishHole(r, hole(3, 4, { chipIn: true }))).toMatchObject({ coins: 3 + 2, style: RUN.style.chipIn });
     const ace = finishHole(r, hole(1, 3, { mishits: 0 }));
-    expect(ace).toMatchObject({ bank: 17, coins: RUN.coins.holeInOne, style: RUN.style.holeInOne + RUN.style.cleanHole });
+    expect(ace).toMatchObject({ bank: RUN.bank + 2, coins: RUN.coins.holeInOne, style: RUN.style.holeInOne + RUN.style.cleanHole });
     expect(finishHole(r, hole(4, 4, { puttLength: 7 })).style).toBe(RUN.style.longPutt);
     expect(ace.history[0]).toMatchObject({ hole: 1, par: 3, strokes: 1, bank: 2 });
   });
@@ -69,8 +69,8 @@ describe('run math', () => {
       w = finishHole(w, hole(3));
       if (n < 9) w = nextHole(w);
     }
-    expect(w).toMatchObject({ status: 'won', holeNumber: 9, act: 2, holeInAct: 2, bank: 24, coins: 27 });
-    expect(runScore(w)).toBe(24 + 27 + w.style);
+    expect(w).toMatchObject({ status: 'won', holeNumber: 9, act: 2, holeInAct: 2, bank: RUN.bank + 9, coins: 27 });
+    expect(runScore(w)).toBe(RUN.bank + 9 + 27 + w.style);
     expect(w.unlocksEarned).toEqual(['act1', 'act2', 'act3']);
   });
 
@@ -431,7 +431,7 @@ describe('a run in the session', () => {
   it('tee off starts a run; hole 1 scored into the bank; the draft after the card; a pick and on to hole 2', () => {
     const s = arcadeSession(4);
     s.start();
-    expect(s.run).toMatchObject({ seed: 4, holeNumber: 1, bank: 15 });
+    expect(s.run).toMatchObject({ seed: 4, holeNumber: 1, bank: RUN.bank });
     expect(s.holes).toHaveLength(9);
     // the run's hole 1 is generated: built behind the loading card (the title showed the course's)
     expect(s.state).toBe('loading');
@@ -444,7 +444,7 @@ describe('a run in the session', () => {
     expect(s.state).toBe('card');
     const strokes = s.scores[0]!;
     expect(s.run!.history[0]).toMatchObject({ hole: 1, par, strokes });
-    expect(s.run!.bank).toBe(Math.max(0, 15 - (strokes - par)));
+    expect(s.run!.bank).toBe(Math.max(0, RUN.bank - (strokes - par)));
     // every swing wore its club
     expect(s.run!.bag.some(c => c.durability < 100)).toBe(true);
     s.start();
@@ -487,7 +487,7 @@ describe('a run in the session', () => {
     expect(s.state).toBe('runOver');
     s.menuAction('confirm');
     expect(s.state).toBe('loading');
-    expect(s.run).toMatchObject({ holeNumber: 1, bank: 15, history: [] });
+    expect(s.run).toMatchObject({ holeNumber: 1, bank: RUN.bank, history: [] });
     expect(s.run!.seed).not.toBe(6);
   }, 30_000);
 

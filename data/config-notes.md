@@ -417,11 +417,11 @@ Arcade's hole generator (`src/game/arcade/generator.ts`, described in `docs/gene
 ## arcade.run
 The Arcade run (`src/game/arcade/run.ts`, `offers.ts`; design/roguelite-scope.md section 3). The run branch owns this section.
 - `arcade.run.holes`, `acts`, `holesPerAct`, `actNames`: 9 holes in 3 acts of 3 (Meadow, Links, Badlands); the pro shop opens after the draft of each act's last hole.
-- `arcade.run.bank`: strokes in the bank at the start (15). Each hole takes its strokes over par from the bank and gives back 1 for each stroke under par; at 0 the run is over.
+- `arcade.run.bank`: strokes in the bank at the start (7; 15 before the R6 balance pass, `production/qa/evidence/balance-1/balance.md`). Each hole takes its strokes over par from the bank and gives back 1 for each stroke under par; at 0 the run is over.
 - `arcade.run.bagSize`: the most clubs the bag holds (5); a club is not offered or sold to a full bag.
 - `arcade.run.coins`: coins for a hole: `par` 1, `birdie` 3, `eagle` 8, `albatross` 12, `holeInOne` 15 (instead of the others), `chipIn` +2 (holed from off the green with a full club).
 - `arcade.run.style`: style points (part of the score): `chipIn` 3, `holeInOne` 10, `longPutt` 2 for a putt holed from `longPuttMetres` (6) or more, `cleanHole` 1 for par or better with no missed tap.
-- `arcade.run.draft.offers`: picks offered after each hole (3). `rerollCost` coins for the first reroll, `rerollStep` more for each after; `bankStrokes`: strokes a bank pick adds (2); `kindWeights`: how often each kind (upgrade, club, ball, repair, bank) is drawn (a kind with nothing to offer is skipped).
+- `arcade.run.draft.offers`: picks offered after each hole (3). `rerollCost` coins for the first reroll, `rerollStep` more for each after; `bankStrokes`: strokes a bank pick adds (1; 2 before R6); `kindWeights`: how often each kind (upgrade, club, ball, repair, bank) is drawn (a kind with nothing to offer is skipped).
 - `arcade.run.shop.slots`: stalls in the pro shop besides `repairs` repair kits; `rerollCost`/`rerollStep` as the draft's; `kindWeights` for the stalls (upgrade, club, ball).
 - `arcade.run.rarityWeights`: by act, the weights of common, rare and cursed items (rarer items get likelier each act).
 - `arcade.run.seedMax`: a new run's random seed is 1 to this (shown on the title card; `?seed=` sets it). A daily run's seed is the day's `dailySeed` (`src/game/arcade/runCourse.ts`), the same for everyone on a UTC day.

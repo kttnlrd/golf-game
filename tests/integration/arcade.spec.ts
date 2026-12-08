@@ -4,6 +4,10 @@
 // Kept short: other branches run browsers at the same time.
 import { expect, test } from '@playwright/test';
 import { openManual, press, state, stepUntil } from './helpers/hook';
+import CONFIG_JSON from '../../data/config.json' with { type: 'json' };
+
+/** The run's starting bank (arcade.run.bank). */
+const BANK = CONFIG_JSON['arcade.run'].bank;
 import { playHole } from './helpers/play';
 
 interface Run {
@@ -30,7 +34,7 @@ test('Arcade: a seeded run, hole 1 by the hook, a draft pick, the bag and state(
   await press(page, 'Enter');
   await stepUntil(page, ['flyover']);
   const r0 = (await run(page))!;
-  expect(r0).toMatchObject({ seed: 5, holeNumber: 1, bank: 15, coins: 0, status: 'playing' });
+  expect(r0).toMatchObject({ seed: 5, holeNumber: 1, bank: BANK, coins: 0, status: 'playing' });
   expect(r0.bag.map(c => c.itemId)).toEqual(['driver', 'seven-iron', 'wedge', 'putter']);
   await expect(page.locator('#run-strip')).toBeVisible();
 
@@ -41,7 +45,7 @@ test('Arcade: a seeded run, hole 1 by the hook, a draft pick, the bag and state(
   // the run's hole 1 is generated: its par comes from the generator's plan
   const par = r1.history[0]!.par;
   expect(r1.history).toEqual([expect.objectContaining({ hole: 1, strokes, bank: par - strokes })]);
-  expect(r1.bank).toBe(15 + par - strokes);
+  expect(r1.bank).toBe(BANK + par - strokes);
   expect(r1.bag.some(c => c.durability < 100)).toBe(true);
 
   // the card's Next hole: the draft, 3 offers, chosen by the action layer (→ then Space)
@@ -115,6 +119,6 @@ test('Arcade: the bank forced to 1, the hole blown: run over, a new run @arcade'
   // New run: a fresh bank on hole 1
   await press(page, 'Enter');
   await stepUntil(page, ['flyover']);
-  expect(await run(page)).toMatchObject({ holeNumber: 1, bank: 15, status: 'playing' });
+  expect(await run(page)).toMatchObject({ holeNumber: 1, bank: BANK, status: 'playing' });
   expect(errors).toEqual([]);
 });

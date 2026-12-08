@@ -3,7 +3,8 @@
 # hook-driven checks in Chromium (WebGL in software: a full seeded round twice, the walk and
 # replay, the action layer), the course engine's resource cycle and the robustness checks. The
 # single build is kept as an artifact. The Arcade generator's full property test (1,000 seeded
-# runs, about 2.5 min; a normal vitest run does 100) runs beside it as its own job. No deploy.
+# runs, about 2.5 min; a normal vitest run does 100) and the balance bot's 30-run band check run
+# beside it as their own jobs. No deploy.
 name: CI
 
 on:
@@ -90,3 +91,25 @@ jobs:
 
       - name: Arcade generator, 1,000 runs
         run: npx vitest run tests/unit/arcadeGenerator.test.ts
+
+  balance:
+    # R6 balance: the bot plays 30 seeded Arcade runs; the win rate must stay in its band
+    # (tests/unit/balance.test.ts, production/qa/evidence/balance-1/balance.md). About 3 min.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: true
+      BALANCE_CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Balance band, 30 runs
+        run: npx vitest run tests/unit/balance.test.ts
