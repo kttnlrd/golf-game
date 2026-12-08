@@ -31,6 +31,9 @@ export interface Hole {
   pin: XZ;
   fairway: { points: XZ[]; halfWidth: number };
   green: Ellipse;
+  /** The green's tilt: rise per metre toward its back (along the approach) and toward the
+   * right of the approach. 0.018 is a 1.8 % back-to-front slope. */
+  greenSlope: { back: number; side: number };
   bunkers: Ellipse[];
   water: Ellipse;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };

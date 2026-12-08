@@ -283,17 +283,20 @@ export function sampleCourse(api: PhysicsApi) {
   const course = api.buildCourse(api.hole),
     b = api.hole.bounds,
     heights: number[] = [],
-    surfaces: string[] = [];
+    surfaces: string[] = [],
+    points: { x: number; z: number }[] = [];
   for (let z = b.minZ - 60; z <= b.maxZ + 60; z += 5)
     for (let x = b.minX - 60; x <= b.maxX + 60; x += 5) {
       heights.push(course.heightAt(x, z));
       surfaces.push(course.surfaceAt(x, z));
+      points.push({ x, z });
     }
   // and fine samples round the green, bunkers and pond edge
   for (let z = -175; z <= -120; z += 0.7)
     for (let x = -20; x <= 40; x += 0.7) {
       heights.push(course.heightAt(x, z));
       surfaces.push(course.surfaceAt(x, z));
+      points.push({ x, z });
     }
-  return { heights, surfaces: surfaces.join('').length, surfaceList: surfaces };
+  return { heights, surfaces: surfaces.join('').length, surfaceList: surfaces, points };
 }

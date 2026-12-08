@@ -241,6 +241,9 @@ After water (scope 3.2), the ball is dropped near where it last crossed into the
 - `terrain.hillStart`, `terrain.hillEnd`, `terrain.hillBase`, `terrain.hillVary`, `terrain.hillFreq`, `terrain.hillOffset`: hills off the fairway.
 - `terrain.teeRaise`, `terrain.teeBlend`: tee box height and blend.
 - `terrain.greenRaise`, `terrain.greenSlopeZ`, `terrain.greenSlopeX`, `terrain.greenBlendStart`, `terrain.greenBlendEnd`: green height, slope and blend.
+- `terrain.greenFlatStart`, `terrain.greenFlatEnd`: the green's plane (the hole's `greenSlope`, laid over the ground last) covers the green and eases back to the ground between these multiples of the green's radii (course/golf-1 item 1).
+- `terrain.greenWaterStart`, `terrain.greenWaterEnd`: near a pond (in multiples of its radii) the plane gives way to the bank; the putting surface ends at `greenWaterEnd`.
+- `terrain.greenBunkerEnd`: round a bunker the plane gives way from `bunkerBlendEnd` to this (multiples of the bunker's radii), and the putting surface ends there, so no bunker lip is on the green.
 - `terrain.bunkerDepth`, `terrain.bunkerBlendStart`, `terrain.bunkerBlendEnd`: bunker depth and blend.
 - `terrain.waterDrop`: water surface below the ground.
 - `terrain.bankHeight`, `terrain.bankRise`, `terrain.bankStart`, `terrain.bankEnd`, `terrain.bankSoftness`, `terrain.bankCutoff`: water banks.

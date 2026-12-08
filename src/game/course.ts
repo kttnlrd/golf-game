@@ -28,7 +28,16 @@ export function buildCourse(hole: Hole): Course {
     // the ellipses' rotations worked out once (the same numbers as ellipseDist)
     greenDist = ellipseDistFn(green),
     bunkerDists = hole.bunkers.map(ellipseDistFn),
-    waterDist = ellipseDistFn(hole.water);
+    waterDist = ellipseDistFn(hole.water),
+    // the putting surface (scope 3.1): a gentle plane tilted up toward the back of the green
+    // (along the approach, from the last fairway point to the pin), laid over the ground last
+    // so the pond's bank no longer tilts it; bunkers and the pond's edge keep their shape
+    approach = hole.fairway.points[hole.fairway.points.length - 1],
+    approachLen = Math.hypot(hole.pin.x - approach.x, hole.pin.z - approach.z) || 1,
+    ux = (hole.pin.x - approach.x) / approachLen,
+    uz = (hole.pin.z - approach.z) / approachLen,
+    greenTop = Math.max(greenHeight, waterY + T.bankHeight + T.bankRise),
+    greenSlope = hole.greenSlope;
 
   function heightAt(x: number, z: number): number {
     let h = baseHeight(x, z);
@@ -49,7 +58,23 @@ export function buildCourse(hole: Hole): Course {
       k = (h - bank) / T.bankSoftness;
     if (k < T.bankCutoff) h = bank + T.bankSoftness * Math.log1p(Math.exp(k));
     h = lerp(h, waterY - T.bedDepth, 1 - smoothstep(T.bedStart, T.bedEnd, waterD));
+    const w = greenWeight(x, z, greenD, waterD);
+    if (w > 0) {
+      const back = (x - green.x) * ux + (z - green.z) * uz,
+        side = (x - green.x) * -uz + (z - green.z) * ux;
+      h = lerp(h, greenTop + greenSlope.back * back + greenSlope.side * side, w);
+    }
     return h;
+  }
+
+  /** How much of the green's plane a point takes: all of it on the green, easing out over the
+   * fringe, none in or round a bunker, none near the pond. */
+  function greenWeight(x: number, z: number, greenD: number, waterD: number): number {
+    let w = 1 - smoothstep(T.greenFlatStart, T.greenFlatEnd, greenD);
+    if (w <= 0) return 0;
+    w *= smoothstep(T.greenWaterStart, T.greenWaterEnd, waterD);
+    for (const bunkerDist of bunkerDists) w *= smoothstep(T.bunkerBlendEnd, T.greenBunkerEnd, bunkerDist(x, z));
+    return w;
   }
 
   function fairwayHalfWidth(x: number, z: number): number {
@@ -61,11 +86,19 @@ export function buildCourse(hole: Hole): Course {
     return waterDist(x, z) < T.waterSurfaceReach && heightAt(x, z) < waterY + T.waterSurfaceMargin;
   }
 
+  /** The putting surface: inside the green's outline, clear of the pond's bank and of any
+   * bunker's lip (where the plane gives way to the ground). */
+  function onGreen(x: number, z: number): boolean {
+    if (greenDist(x, z) >= 1 || waterDist(x, z) < T.greenWaterEnd) return false;
+    for (const bunkerDist of bunkerDists) if (bunkerDist(x, z) < T.greenBunkerEnd) return false;
+    return true;
+  }
+
   function surfaceAt(x: number, z: number): Surface {
     const b = hole.bounds;
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) return 'ob';
     if (waterAt(x, z)) return 'water';
-    if (greenDist(x, z) < 1) return 'green';
+    if (onGreen(x, z)) return 'green';
     for (const bunkerDist of bunkerDists) if (bunkerDist(x, z) < 1) return 'bunker';
     return Math.abs(x - teeBox.x) <= teeBox.w / 2 && Math.abs(z - teeBox.z) <= teeBox.d / 2
       ? 'tee'

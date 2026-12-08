@@ -240,15 +240,27 @@ describe('the putting camera and slope arrows', () => {
     for (const a of arrows) {
       expect(course.surfaceAt(a.x, a.z)).toBe('green');
       expect(Math.hypot(a.dx, a.dz)).toBeCloseTo(1, 9);
-      // half a metre along the arrow is lower than half a metre against it
+      // half a metre along the arrow is lower than half a metre against it (on the green: at
+      // its edge the ground beyond can be a bunker's lip or the pond's bank)
+      const ax = a.x + a.dx * 0.5,
+        az = a.z + a.dz * 0.5,
+        bx = a.x - a.dx * 0.5,
+        bz = a.z - a.dz * 0.5;
+      if (course.surfaceAt(ax, az) !== 'green' || course.surfaceAt(bx, bz) !== 'green') continue;
       expect(course.heightAt(a.x + a.dx * 0.5, a.z + a.dz * 0.5)).toBeLessThan(course.heightAt(a.x - a.dx * 0.5, a.z - a.dz * 0.5));
     }
   });
 
-  it('reads the green: round the pin it falls to the right (+x, toward the pond), about 6 %', () => {
+  it('reads the green: a gentle back-to-front slope (toward the tee, +z) of 1.5 to 2 % (scope 3.1)', () => {
     const pin = slopeAt(course, HOLE_1.pin.x, HOLE_1.pin.z);
-    expect(pin.dx).toBeGreaterThan(0.95);
-    expect(pin.slope).toBeGreaterThan(0.05);
+    expect(pin.dz).toBeGreaterThan(0.95);
+    expect(pin.slope).toBeGreaterThanOrEqual(0.015);
+    expect(pin.slope).toBeLessThanOrEqual(0.02);
+    // nowhere on the green steeper than 2 %
+    const g = HOLE_1.green;
+    for (let z = g.z - g.rz; z <= g.z + g.rz; z += 0.5)
+      for (let x = g.x - g.rx; x <= g.x + g.rx; x += 0.5)
+        if (course.surfaceAt(x, z) === 'green') expect(slopeAt(course, x, z, 0.1).slope).toBeLessThanOrEqual(0.0201);
     // a flat spot draws no arrow
     expect(slopeAt({ heightAt: () => 1 }, 0, 0).slope).toBe(0);
   });
