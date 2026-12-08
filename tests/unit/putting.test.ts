@@ -340,3 +340,49 @@ describe('gimmes', () => {
     expect(sim.phase).toBe('roll');
   });
 });
+
+describe('feel (Casual only): gentler rough, more fairway roll', () => {
+  const casual = playRules('casual'),
+    real = playRules('real');
+
+  /** A full shot on flat ground of one surface, calm: where it landed and rested. */
+  function play(clubId: string, rules: ReturnType<typeof playRules>, surface: 'fairway' | 'rough', lie = 'fairway') {
+    const sim = new BallSim({ heightAt: () => 0, surfaceAt: () => surface, surfaces: rules.surfaces });
+    let land: { x: number; z: number } | null = null;
+    sim.onEvent = (t, d) => {
+      if (t === 'land' && !land) land = { x: d.x, z: d.z };
+    };
+    sim.place(0, 0);
+    sim.launch(shotParams({ clubId, power: 1, lie: lie as 'fairway', lies: rules.lies }));
+    for (let i = 0; i < 60 * 120 && ['flight', 'bounce', 'roll'].includes(sim.phase); i++) sim.step(1 / 60);
+    const l = land as unknown as { x: number; z: number };
+    return { carry: Math.hypot(l.x, l.z), total: Math.hypot(sim.position.x, sim.position.z) };
+  }
+
+  it('fairway carries in calm are unchanged; the ball runs further after landing', () => {
+    for (const club of ['driver', '7i', 'pw']) {
+      const c = play(club, casual, 'fairway'),
+        r = play(club, real, 'fairway');
+      expect(c.carry).toBe(r.carry);
+      expect(c.total).toBeGreaterThan(r.total);
+    }
+  });
+
+  it('from the rough: x0.92 speed, x0.7 spin in Casual (x0.85, x0.45 in Real)', () => {
+    const base = shotParams({ clubId: '7i', power: 1, lie: 'fairway' }),
+      c = shotParams({ clubId: '7i', power: 1, lie: 'rough', lies: casual.lies }),
+      r = shotParams({ clubId: '7i', power: 1, lie: 'rough', lies: real.lies });
+    expect(c.speed / base.speed).toBeCloseTo(0.92, 12);
+    expect(r.speed / base.speed).toBeCloseTo(0.85, 12);
+    expect(r).toEqual(shotParams({ clubId: '7i', power: 1, lie: 'rough' }));
+    // backspin = club spin x lie spin x (0.5 + 0.5 power curve); at full power the curve is 1
+    expect(c.backspinRpm / base.backspinRpm).toBeCloseTo(0.7, 12);
+    expect(play('7i', casual, 'fairway', 'rough').carry).toBeGreaterThan(play('7i', real, 'fairway', 'rough').carry);
+  });
+
+  it('Real: no overrides, the simulator is the original', () => {
+    expect(real.lies).toEqual({});
+    expect(real.surfaces).toEqual({});
+    expect(play('5i', real, 'fairway')).toEqual(play('5i', { ...real, surfaces: {} }, 'fairway'));
+  });
+});

@@ -432,7 +432,12 @@ export interface BallSimOptions {
   waterY?: number;
   /** Whether (x, z) is over the pond (the ground there is under the water surface). */
   waterAt?: (x: number, z: number) => boolean;
+  /** Per-surface physics overrides (a difficulty's feel), merged over SURFACES. */
+  surfaces?: SurfaceOverrides;
 }
+
+/** Overrides for some surfaces' physics, e.g. { fairway: { rollDecel: 1 } }. */
+export type SurfaceOverrides = Partial<Record<keyof typeof SURFACES, Partial<SurfacePhysics>>>;
 
 /** How many substeps of the ball's ground track are kept, to find where it crossed into water. */
 const TRACK = 4096;
@@ -469,8 +474,15 @@ export class BallSim {
   private _track = new Float64Array(TRACK * 2);
   private _trackN = 0;
   private _crossing: XZ | null = null;
+  /** The surfaces' physics this simulator uses: SURFACES with any overrides merged. */
+  private _surfaces: Record<string, SurfacePhysics> = SURFACES;
 
-  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt }: BallSimOptions = {}) {
+  constructor({ heightAt, surfaceAt, cup, wind, obstacles, random, waterY, waterAt, surfaces }: BallSimOptions = {}) {
+    if (surfaces && Object.keys(surfaces).length) {
+      const merged: Record<string, SurfacePhysics> = { ...SURFACES };
+      for (const [k, o] of Object.entries(surfaces)) merged[k] = { ...merged[k], ...o };
+      this._surfaces = merged;
+    }
     this.heightAt = heightAt || (() => 0);
     this.surfaceAt = surfaceAt || (() => 'fairway');
     this.cup = cup ? { x: cup.x, z: cup.z, radius: cup.radius ?? CUP_RADIUS, captureSpeed: cup.captureSpeed } : null;
@@ -644,6 +656,11 @@ export class BallSim {
     return n;
   }
 
+  /** The physics of a surface for this simulator (anything without its own is fairway). */
+  _surf(s: string): SurfacePhysics {
+    return this._surfaces[s] || this._surfaces.fairway;
+  }
+
   _cupDistance(): number {
     return this.cup ? Math.hypot(this.position.x - this.cup.x, this.position.z - this.cup.z) : Infinity;
   }
@@ -738,7 +755,7 @@ export class BallSim {
         return;
       }
     }
-    const surf = surfacePhysics(surface);
+    const surf = this._surf(surface);
     if (bounce(v, this.spin, n, surf).vn < rollThreshold(surf)) {
       startRoll(v, this.spin, n);
       this.phase = 'roll';
@@ -756,7 +773,7 @@ export class BallSim {
     v.x -= vn * n.x;
     v.y -= vn * n.y;
     v.z -= vn * n.z;
-    const stopped = rollStep(v, n, surfacePhysics(surface), dt),
+    const stopped = rollStep(v, n, this._surf(surface), dt),
       x0 = p.x,
       y0 = p.y,
       z0 = p.z;

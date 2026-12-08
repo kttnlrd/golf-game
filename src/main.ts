@@ -182,13 +182,14 @@ function startRound(): void {
     obstacles: course.trees,
     waterY: course.waterY,
     waterAt: course.waterAt,
+    surfaces: rules.surfaces,
   });
   ball.wind = game.wind;
   ball.onEvent = onBallEvent;
   ball.place(hole.tee.x, hole.tee.z);
   if (testPutt) ball.place(hole.pin.x - testPutt * 0.6, hole.pin.z + testPutt * 0.8);
   previewCtl = new PreviewController(
-    createPreview(course, game.wind, { cup: rules.cup, puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
+    createPreview(course, game.wind, { cup: rules.cup, lies: rules.lies, surfaces: rules.surfaces, puttRange: from => puttRange(rules, Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z)) }),
     course.heightAt,
     accuracySpread,
   );
@@ -309,7 +310,7 @@ function swing(result: SwingResult): void {
 /** Impact: the ball is launched. */
 function strike(): void {
   const { power, accuracy } = game.pending!,
-    shot = shotParams({ clubId: club().id, power, accuracy, lie: game.lie, aimYaw: game.yaw, putterRange: puttRange(rules, distToPin()) });
+    shot = shotParams({ clubId: club().id, power, accuracy, lie: game.lie, aimYaw: game.yaw, putterRange: puttRange(rules, distToPin()), lies: rules.lies });
   shotHistory.push({ x: ballPos().x, z: ballPos().z });
   ball.launch(shot);
   sound.strike(power, putting());

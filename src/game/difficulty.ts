@@ -4,6 +4,8 @@
 // behaviour, so the golden tests (which use the modules' defaults) still hold for it.
 // No browser in here.
 import { CONFIG } from '../config';
+import type { SurfaceOverrides } from './ball';
+import type { LieOverrides } from './clubs';
 
 export type Difficulty = 'casual' | 'real';
 export const DIFFICULTIES: readonly Difficulty[] = ['casual', 'real'];
@@ -24,6 +26,10 @@ export interface PlayRules {
   puttAccuracy: boolean;
   /** A ball at rest this close to the cup (m) is holed, the tap-in counted; 0: no gimmes. */
   gimmeRadius: number;
+  /** The feel: launch factors by lie (rough) and surface physics (fairway roll) over the
+   * originals; empty for Real. */
+  lies: LieOverrides;
+  surfaces: SurfaceOverrides;
 }
 
 /** The rules for a difficulty. */
@@ -36,6 +42,8 @@ export function playRules(difficulty: Difficulty): PlayRules {
     puttPowerRate: p.puttPowerRate,
     puttAccuracy: p.puttAccuracy,
     gimmeRadius: p.gimme ? CONFIG.putting.gimmeRadius : 0,
+    lies: p.lies as LieOverrides,
+    surfaces: p.surfaces as SurfaceOverrides,
   };
 }
 

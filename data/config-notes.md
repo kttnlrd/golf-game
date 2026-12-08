@@ -22,6 +22,9 @@ Chosen on the title card, kept in localStorage. Real is the original build's rul
 - `difficulty.casual.puttAccuracy`: false: a putt is one press (hold for strength, release to putt, dead on the aim line); no accuracy tap.
 - `difficulty.casual.gimme`: true: a ball at rest within `putting.gimmeRadius` of the cup is holed (the tap-in counted).
 - `difficulty.real.gimme`: false: every putt is holed out.
+- `difficulty.casual.lies`: launch factors by lie over `lies`: rough x0.92 speed, x0.7 spin (the original x0.85, x0.45 took too much off a shot from the rough).
+- `difficulty.casual.surfaces`: surface physics over `surfaces`: the fairway's roll deceleration 1.0 m/s² (was 1.5), so a ball runs on further after landing. Carries are unchanged.
+- `difficulty.real.lies`, `difficulty.real.surfaces`: empty: the original lies and surfaces.
 - `difficulty.real.puttAccuracy`: true: a putt has the accuracy tap, as in the original.
 - `difficulty.real.scaledPutt`: false: 100 % is `shot.putterMaxDistance` (20 m) as in the original.
 - `difficulty.real.puttPowerRate`: 0.75, the original fill rate (the same as `meter.powerRate`).

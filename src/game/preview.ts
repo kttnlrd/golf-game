@@ -1,8 +1,8 @@
 // The shot preview: a second simulator (no trees) runs the shot ahead to find where it lands
 // and rests, and the path is resampled into evenly spaced dots. No browser in here.
 import { CONFIG } from '../config';
-import { BallSim, CUP_RADIUS } from './ball';
-import { shotParams } from './clubs';
+import { BallSim, CUP_RADIUS, type SurfaceOverrides } from './ball';
+import { shotParams, type LieOverrides } from './clubs';
 import type { Course, HeightFn, Surface, XYZ, XZ } from './types';
 
 const P = CONFIG.preview;
@@ -20,6 +20,9 @@ export interface PreviewOptions {
   cup?: { radius: number; captureSpeed?: number };
   /** A putt's roll at 100 % from a spot; default shot.putterMaxDistance. */
   puttRange?: (from: XZ) => number;
+  /** The round's feel: lie and surface overrides (see game/difficulty.ts). */
+  lies?: LieOverrides;
+  surfaces?: SurfaceOverrides;
 }
 
 export interface ShotPreview {
@@ -37,6 +40,7 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
       wind,
       waterY: course.waterY,
       waterAt: course.waterAt,
+      surfaces: opts.surfaces,
     });
   sim.wind = wind;
   let landed: XYZ | null = null;
@@ -48,7 +52,7 @@ export function createPreview(course: Course, wind: XZ, opts: PreviewOptions = {
     landed = null;
     const putt = clubId === 'putter',
       range = putt ? (opts.puttRange?.(from) ?? CONFIG.shot.putterMaxDistance) : undefined;
-    sim.launch(shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range }));
+    sim.launch(shotParams({ clubId, power: Math.max(P.minPower, power), accuracy, lie, aimYaw, putterRange: range, lies: opts.lies }));
     const path: XYZ[] = [{ x: from.x, y: sim.position.y, z: from.z }],
       dt = putt ? P.puttStepDt : P.stepDt;
     for (let t = 0; t < P.maxTime; t += dt) {

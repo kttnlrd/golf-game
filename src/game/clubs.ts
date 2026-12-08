@@ -52,15 +52,20 @@ export interface ShotInput {
   aimYaw?: number;
   /** A putt's roll (m) at 100 % on flat green; default shot.putterMaxDistance (20 m). */
   putterRange?: number;
+  /** Lie overrides (a difficulty's feel), e.g. { rough: { speed: 0.92, spin: 0.7 } }. */
+  lies?: LieOverrides;
 }
 
+/** Per-lie launch speed and spin factors overriding CONFIG.lies. */
+export type LieOverrides = Partial<Record<string, { speed: number; spin: number }>>;
+
 /** The launch a swing makes: ball speed, angles and spin from club, power, accuracy and lie. */
-export function shotParams({ clubId, power = 1, accuracy = 0, lie = 'fairway', aimYaw = 0, putterRange = SHOT.putterMaxDistance }: ShotInput): Required<Launch> {
+export function shotParams({ clubId, power = 1, accuracy = 0, lie = 'fairway', aimYaw = 0, putterRange = SHOT.putterMaxDistance, lies }: ShotInput): Required<Launch> {
   const club = CLUB_BY_ID[clubId];
   if (!club) throw Error(`Unknown club: ${clubId}`);
   const p = clampShot(power, 0, SHOT.maxPower),
     miss = clampShot(accuracy, -1, 1) * (1 + SHOT.overswingMiss * Math.max(0, p - 1)),
-    lieMod = LIES[lie] || LIES.fairway;
+    lieMod = lies?.[lie] || LIES[lie] || LIES.fairway;
   if (club.id === 'putter')
     return {
       speed: Math.sqrt(2 * SURFACES.green.rollDecel * putterRange) * Math.sqrt(p) * (lie === 'green' ? 1 : lieMod.speed),

@@ -4,8 +4,14 @@
   "difficulty": {
     "default": "casual",
     "storageKey": "golf.difficulty",
-    "casual": { "cupRadius": 0.16, "captureSpeed": 2.4, "scaledPutt": true, "puttPowerRate": 0.45, "puttAccuracy": false, "gimme": true },
-    "real": { "cupRadius": 0.054, "captureSpeed": null, "scaledPutt": false, "puttPowerRate": 0.75, "puttAccuracy": true, "gimme": false }
+    "casual": { "cupRadius": 0.16, "captureSpeed": 2.4, "scaledPutt": true, "puttPowerRate": 0.45, "puttAccuracy": false, "gimme": true,
+      "lies": { "rough": { "speed": 0.92, "spin": 0.7 } },
+      "surfaces": { "fairway": { "rollDecel": 1 } }
+    },
+    "real": { "cupRadius": 0.054, "captureSpeed": null, "scaledPutt": false, "puttPowerRate": 0.75, "puttAccuracy": true, "gimme": false,
+      "lies": {},
+      "surfaces": {}
+    }
   },
   "sim": {
     "substepsPerSecond": 240,
