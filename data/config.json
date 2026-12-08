@@ -500,8 +500,7 @@
       { "common": 60, "rare": 32, "cursed": 8 },
       { "common": 48, "rare": 40, "cursed": 12 }
     ],
-    "seedMax": 999999,
-    "bagStorageKey": "golf.arcadeBag"
+    "seedMax": 999999
   },
   "arcade.items": {
     "durability": 100,

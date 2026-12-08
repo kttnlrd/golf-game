@@ -6,7 +6,7 @@ body[data-difficulty="arcade"] #arcade-title { display: block; }
 #arcade-title button { margin: 4px auto 0; }
 #continue-run { display: block; margin: 8px auto 0; }
 
-#run-strip { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+#run-strip { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 28px); left: 50%; transform: translateX(-50%);
   display: flex; gap: 14px; align-items: center; padding: 6px 14px; font-size: 13px; white-space: nowrap; pointer-events: auto; }
 #run-strip b { font-family: var(--serif); font-size: 18px; font-weight: 400; margin-left: 4px; }
 #run-strip .low b { color: var(--flag); }

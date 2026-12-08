@@ -7,7 +7,8 @@ import { CONFIG } from '../config';
 import { BAGS, CLUB_ITEMS, UPGRADES, BALLS, bagById, bagsFor } from '../game/arcade/items';
 import { mergeUnlocks, recordRunEnd, type RunSave } from '../game/arcade/meta';
 import { wearState } from '../game/arcade/modifiers';
-import type { RunState } from '../game/arcade/run';
+import { runHoles, type RunState } from '../game/arcade/run';
+import { holeLength } from '../game/holes';
 import type { FlowState } from '../game/flow';
 import { withMeta, withRun, type SaveStore } from '../game/save';
 import type { Session } from '../game/session';
@@ -143,8 +144,18 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
     if (f === `draft` || f === `shop`) ui.menu(f, r ?? undefined, session.menuIndex);
     if (f === `runOver` || f === `runWon`) ui.end(f === `runOver` ? `over` : `won`, r ?? undefined, session.menuIndex, r ? unlockWords(r.unlocksEarned, hadUnlocks) : []);
   });
-  // the title's choice: the run line shows with Arcade
-  document.getElementById(`diff-arcade`)?.addEventListener(`click`, showTitle);
+  // the title's choice: the run line and the run's facts (9 holes) show with Arcade
+  const showFacts = () => {
+    if (session.state !== `title`) return;
+    const holes = session.difficulty === `arcade` ? runHoles({ seed: session.arcade.seed }) : session.holes;
+    hud.courseFacts(
+      holes.length,
+      holes.reduce((s, h) => s + h.par, 0),
+      holes.reduce((s, h) => s + holeLength(h), 0),
+    );
+    showTitle();
+  };
+  document.getElementById(`difficulty`)?.addEventListener(`click`, showFacts);
 
   let lastWear = ``;
   return {
@@ -152,7 +163,7 @@ export function createArcadeHost(session: Session, hud: Hud, opts: { seed: numbe
       store = s;
       const meta = s.data.meta;
       session.setArcade({ unlocks: meta.unlocks, bag: bagsFor(meta.unlocks).some(b => b.id === meta.bag) ? meta.bag : `standard` });
-      showTitle();
+      showFacts();
     },
     update() {
       const r = session.run,
