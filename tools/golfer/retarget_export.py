@@ -148,44 +148,6 @@ def build_tref(ST):
         P[n] = M
     return P
 
-def build_tref_old(ST):
-    P = {}
-    def cur(m):
-        if m in P: return P[m]
-        p = PARENT[m]
-        return REST[m] if p is None else cur(p) @ REST[p].inverted() @ REST[m]
-    def tpoint(which, m):
-        M = cur(m)
-        return M.translation.copy() if which == H else M @ Vector((0, LENGTH[m], 0))
-    def spoint(which, m):
-        _, h, t = ST[m]
-        return h if which == H else t
-    for n in ORDER:
-        M = cur(n)
-        sp = spec(n)
-        if sp and n not in FINGERS:
-            head = M.translation.copy()
-            (tw, tb), (sw, sb), sec = sp
-            dt = tpoint(tw, tb) - head
-            ds = spoint(sw, SRC_NAME.get(sb, sb) if sb.endswith('Finger1') else sb) - ST[SRC_NAME[n]][1]
-            if sb.endswith('HandFinger1'):
-                ds = ST[sb.replace('HandFinger1', 'HandIndex1')][1] - ST[SRC_NAME[n]][1]
-            R = None
-            if sec:
-                (aw, ab), (bw, bb) = sec
-                if n == 'Hips':
-                    st, ss = tpoint(aw, ab) - tpoint(bw, bb), spoint(aw, ab) - spoint(bw, bb)
-                else:  # a hand: towards the thumb's tip
-                    st, ss = tpoint(aw, ab) - head, spoint(bw, bb) - ST[SRC_NAME[n]][1]
-                Ft, Fs = frame_from(dt, st), frame_from(ds, ss)
-                if Ft and Fs: R = Fs @ Ft.transposed()
-            if R is None and dt.length > 1e-4 and ds.length > 1e-4:
-                R = rot_between(dt, ds)
-            if R is not None:
-                M = Matrix.Translation(head) @ R.to_4x4() @ Matrix.Translation(-head) @ M
-        P[n] = M
-    return P
-
 def leg_length_rest():
     return REST['Hips'].translation.z - REST['LeftFoot'].translation.z
 
@@ -196,6 +158,10 @@ def _desc(n):
     for b in arm.data.bones[n].children: out += _desc(b.name)
     return out
 TRUNK = [n for n in _desc('LowerBack') if n not in FINGERS]
+# the pelvis and all above it, not the legs (a forward tilt of the pelvis about the hip joints)
+LEGS = set(_desc('LeftUpLeg') + _desc('RightUpLeg'))
+PELVIS = [n for n in _desc('Hips') if n not in FINGERS and n not in LEGS]
+PELVIS_SHARE = 0.7
 def fist_local(side):
     """The middle of the fist (between the wrist and the knuckles, 3/4 of the way), in the hand
     bone's rest frame."""
@@ -207,11 +173,35 @@ def fist(P, side):
 def src_fist(Sf, side):
     return Sf[f'{side}Hand'][1].lerp(Sf[f'{side}HandIndex1'][1], 0.75)
 
+# ---- joints: hinges and limits ---------------------------------------------------------------
+# The knees and elbows of the rig bend about the lower bone's own X axis (flexion is +X for all
+# four). The old IK turned each bone by the shortest arc, so the shin and forearm also twisted
+# and swung off the hinge (knees bent sideways, forearms wrung). Here the upper bone is turned so
+# the hinge axis is square to the limb's plane and the lower bone only turns about it.
+def _offset(a, b):
+    """b's head in a's rest frame."""
+    return REST[a].inverted() @ REST[b].translation
+
+def hinge_of(a, b, c):
+    RL = REST[a].to_3x3().inverted() @ REST[b].to_3x3()       # b's rest rotation in a's frame
+    ob, oc = _offset(a, b), _offset(b, c)
+    return dict(RL=RL, h=(RL @ Vector((1, 0, 0))).normalized(), ob=ob, oc=oc)
+LIMBS = {}
+for L in ('Left', 'Right'):
+    LIMBS[f'{L}Leg'] = (f'{L}UpLeg', f'{L}Leg', f'{L}Foot')
+    LIMBS[f'{L}Arm'] = (f'{L}Arm', f'{L}ForeArm', f'{L}Hand')
+HINGE = {v[1]: hinge_of(*v) for v in LIMBS.values()}
+STATS = {}
+def stat(k, v):
+    STATS[k] = max(STATS.get(k, 0.0), v)
+
 def two_bone(P, a, b, c, target, pole=None):
-    """Moves bone c's head to `target` by turning a and b (the knee or elbow toward its old
-    place); c keeps its world rotation. Returns how far short it stays."""
-    A, B, C = P[a].translation.copy(), P[b].translation.copy(), P[c].translation.copy()
-    l1, l2 = (B - A).length, (C - B).length
+    """Puts bone c's head on `target` (as near as the limb reaches): a turns freely (a ball
+    joint), b only about the hinge; the joint goes toward `pole` (default: where it is). c keeps
+    its world rotation. Returns how far short it stays."""
+    hg = HINGE[b]
+    A, B = P[a].translation.copy(), P[b].translation.copy()
+    l1, l2 = hg['ob'].length, hg['oc'].length
     d = target - A
     raw = max(d.length, 1e-6)
     dist = min(max(raw, abs(l1 - l2) + 1e-4), l1 + l2 - 1e-4)
@@ -222,18 +212,78 @@ def two_bone(P, a, b, c, target, pole=None):
     if pv.length < 1e-6: pv = (B - A) - dn * (B - A).dot(dn)
     pv.normalize()
     cos_a = max(-1, min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)))
-    elbow = A + dn * l1 * cos_a + pv * l1 * math.sqrt(1 - cos_a * cos_a)
+    joint = A + dn * l1 * cos_a + pv * l1 * math.sqrt(1 - cos_a * cos_a)
     end = A + dn * dist
+    # the upper bone: its offset to the joint along A->joint, the hinge along pv x dn
+    n = pv.cross(dn).normalized()
+    hx = P[b].to_3x3() @ Vector((1, 0, 0))
+    stat('hingeFlipFK', math.degrees(hx.angle(n)) if hx.length > 0 else 0)
+    ob = hg['ob'].normalized()
+    hl = hg['h'] - ob * hg['h'].dot(ob)
+    U = frame_from(joint - A, n) @ frame_from(ob, hl).transposed()
+    Lr = U @ hg['RL']
+    y0 = Lr @ hg['oc'].normalized()
+    yl = (end - joint).normalized()
+    ax = (Lr @ Vector((1, 0, 0))).normalized()
+    y0p, ylp = y0 - ax * y0.dot(ax), yl - ax * yl.dot(ax)
+    phi = math.atan2(y0p.cross(ylp).dot(ax), y0p.dot(ylp))
+    Lr = Lr @ Matrix.Rotation(phi, 3, 'X')
     keep_c = P[c].to_3x3()
-    R1 = rot_between(B - A, elbow - A).to_4x4()
-    about = lambda M, piv, R: Matrix.Translation(piv) @ R @ Matrix.Translation(-piv) @ M
-    P[a] = about(P[a], A, R1)
-    P[b] = about(P[b], A, R1)
-    C1 = about(Matrix.Translation(C), A, R1).translation
-    R2 = rot_between(C1 - elbow, end - elbow).to_4x4()
-    P[b] = about(P[b], elbow, R2)
-    P[c] = Matrix.Translation(end) @ keep_c.to_4x4()
+    P[a] = Matrix.Translation(A) @ U.to_4x4()
+    P[b] = Matrix.Translation(A + U @ hg['ob']) @ Lr.to_4x4()
+    P[c] = Matrix.Translation(P[b] @ hg['oc']) @ keep_c.to_4x4()
     return raw - dist
+
+def swing_twist(q, axis):
+    """q = swing @ twist, twist about `axis` (a unit vector in q's frame)."""
+    p = Vector((q.x, q.y, q.z))
+    proj = axis * p.dot(axis)
+    tw = Quaternion((q.w, proj.x, proj.y, proj.z))
+    if tw.magnitude < 1e-9: tw = Quaternion()
+    tw.normalize()
+    sw = q @ tw.inverted()
+    return sw, tw
+
+def clamp_rot(q, axis, max_twist, max_swing):
+    sw, tw = swing_twist(q, axis)
+    a_tw = 2 * math.atan2(Vector((tw.x, tw.y, tw.z)).dot(axis), tw.w)
+    a_tw = (a_tw + math.pi) % (2 * math.pi) - math.pi
+    a_sw = sw.angle if sw.angle <= math.pi else 2 * math.pi - sw.angle
+    tw2 = Quaternion(axis, max(-max_twist, min(max_twist, a_tw)))
+    sw2 = sw
+    if a_sw > max_swing and sw.angle > 1e-6:
+        sw2 = Quaternion(sw.axis, math.copysign(max_swing, sw.angle if sw.angle <= math.pi else sw.angle - 2 * math.pi))
+    return sw2 @ tw2, math.degrees(abs(a_tw)), math.degrees(a_sw)
+
+# wrists: the rig has no forearm twist bones, so a hand turned about the forearm wrings the wrist
+# skin (CMU's hands drift up to 79 degrees from the forearm); ankles likewise
+JOINT_LIMITS = {
+    'LeftHand': ('LeftForeArm', 30, 55), 'RightHand': ('RightForeArm', 30, 55),
+    'LeftFoot': ('LeftLeg', 20, 45), 'RightFoot': ('RightLeg', 20, 45),
+}
+def limit_joint(P, n):
+    """Turns bone n (world) back within its limits from its parent's rest-relative frame."""
+    p, mt, ms = JOINT_LIMITS[n]
+    RL = REST[p].to_3x3().inverted() @ REST[n].to_3x3()
+    rest_w = P[p].to_3x3() @ RL
+    q = (rest_w.inverted() @ P[n].to_3x3()).to_quaternion()
+    q2, tw, sw = clamp_rot(q, Vector((0, 1, 0)), math.radians(mt), math.radians(ms))
+    stat(f'{n[:-4] if n.endswith("Hand") else n}Twist', tw)
+    stat(f'{n[:-4] if n.endswith("Hand") else n}Swing', sw)
+    P[n] = Matrix.Translation(P[n].translation) @ (rest_w @ q2.to_matrix()).to_4x4()
+
+def hinge_fk(P, limb, pole_shift=None):
+    """An FK limb made a hinge: the same end point, the joint where it is (or nudged by
+    pole_shift)."""
+    a, b, c = LIMBS[limb]
+    pole = P[b].translation + (pole_shift if pole_shift is not None else Vector())
+    two_bone(P, a, b, c, P[c].translation.copy(), pole)
+
+def knee_pole(P, L):
+    """In front of the knee, the way the foot points."""
+    f = P[f'{L}Foot'].to_3x3() @ Vector((0, 1, 0))
+    f = Vector((f.x, f.y, 0))
+    return P[f'{L}Leg'].translation + (f.normalized() * 0.3 if f.length > 1e-6 else Vector())
 
 def retarget(S, ST, Tref, frames, map_pos, opts):
     """{frame: (pose matrices, basis)}: the rotations from the source, then the hips placed on
@@ -258,20 +308,23 @@ def retarget(S, ST, Tref, frames, map_pos, opts):
         mid_s = map_pos(sum((Sf[b][1] for b in UPLEG), Vector()) / 2)
         sh = Matrix.Translation(mid_s - mid_t)
         for n in P: P[n] = sh @ P[n]
-        if opts.get('trunk', True):
-            # the trunk turns (at the lower back) so the shoulders lie the way the source's do
-            # from the hips (the rig's trunk is longer than the source's, relative to the legs)
-            O = P['LowerBack'].translation.copy()
-            Ct = (P['LeftArm'].translation + P['RightArm'].translation) / 2
-            Cs = map_pos((Sf['LeftArm'][1] + Sf['RightArm'][1]) / 2)
-            R = (Matrix.Translation(O) @ rot_between(Ct - O, Cs - O).to_4x4() @ Matrix.Translation(-O))
-            for n in TRUNK: P[n] = R @ P[n]
-            shift['trunk'] = max(shift['trunk'], (Cs - O).length - (Ct - O).length)
+        # the trunk's lean (hip joints' middle to the shoulders' middle) against the source's: a
+        # check only (the trunk's bones already turn as the source's do)
+        Ct = (P['LeftArm'].translation + P['RightArm'].translation) / 2
+        Cs = map_pos((Sf['LeftArm'][1] + Sf['RightArm'][1]) / 2)
+        stat('trunkLeanDiff', math.degrees((Ct - mid_s).angle(Cs - mid_s)))
+        if os.environ.get('GOLFER_DIAG') and f == frames[0]:
+            fmt = lambda v: tuple(round(x, 3) for x in v.normalized())
+            print('LEAN', f, 'rig', fmt(Ct - mid_s), 'src', fmt(Cs - mid_s), 'srcHips', fmt(map_pos(Sf['Spine1'][1]) - map_pos(Sf['Hips'][1])), 'rigSpine', fmt(P['Spine1'].translation - P['Hips'].translation))
+            for n in ('Hips', 'LowerBack', 'Spine', 'Spine1'):
+                print('  SEG', n, 'rig y', fmt(P[n].to_3x3() @ Vector((0, 1, 0))), 'restTref y', fmt(Tref[n].to_3x3() @ Vector((0, 1, 0))))
         post = opts.get('posture')
         if post:
-            # CMU's golfer stands tall at the ball: the trunk bends further forward at the hips
-            # (about the pelvis's left-right axis), the hips go back and down (the knees bend:
-            # the feet's IK below), faded out from impact to the finish (he stands up)
+            # CMU's golfer stands tall at the ball: he bends further forward from the hips. The
+            # pelvis tilts forward about the hip joints' line (the legs stay; the hip joints
+            # flex), a little more at the lower back, the hips go back and down (the knees bend:
+            # the feet's IK below), faded out from impact to the finish (he stands up). (Bending
+            # it all at the lower back folded the back at the waist.)
             theta, back, down, f0, f1 = post
             u = 0.0 if f <= f0 else (1.0 if f >= f1 else (f - f0) / (f1 - f0))
             w = 1 - u * u * (3 - 2 * u)
@@ -279,8 +332,11 @@ def retarget(S, ST, Tref, frames, map_pos, opts):
             lat.z = 0
             lat.normalize()
             fwd = lat.cross(Vector((0, 0, 1)))
+            O = sum((P[b].translation for b in UPLEG), Vector()) / 2
+            R = Matrix.Translation(O) @ Matrix.Rotation(math.radians(theta) * w * PELVIS_SHARE, 4, lat) @ Matrix.Translation(-O)
+            for n in PELVIS: P[n] = R @ P[n]
             O = P['LowerBack'].translation.copy()
-            R = Matrix.Translation(O) @ Matrix.Rotation(math.radians(theta) * w, 4, lat) @ Matrix.Translation(-O)
+            R = Matrix.Translation(O) @ Matrix.Rotation(math.radians(theta) * w * (1 - PELVIS_SHARE), 4, lat) @ Matrix.Translation(-O)
             for n in TRUNK: P[n] = R @ P[n]
             sh = Matrix.Translation((-fwd * back + Vector((0, 0, -down))) * w)
             for n in P: P[n] = sh @ P[n]
@@ -288,33 +344,42 @@ def retarget(S, ST, Tref, frames, map_pos, opts):
         Cs = (Sf['LeftArm'][1] + Sf['RightArm'][1]) / 2
         Ct = (P['LeftArm'].translation + P['RightArm'].translation) / 2
         hand_at = lambda side: Ct + (src_fist(Sf, side) - Cs) * K_ARM
-        if opts.get('feet', True):
-            for L in ('Left', 'Right'):
-                short['feet'] = max(short['feet'], two_bone(P, f'{L}UpLeg', f'{L}Leg', f'{L}Foot', map_pos(Sf[f'{L}Foot'][1])))
+        # legs: hinge knees, the feet on the source's (or where they are), the knee toward the toes
+        for L in ('Left', 'Right'):
+            target = map_pos(Sf[f'{L}Foot'][1]) if opts.get('feet', True) else P[f'{L}Foot'].translation.copy()
+            short['feet'] = max(short['feet'], two_bone(P, f'{L}UpLeg', f'{L}Leg', f'{L}Foot', target, knee_pole(P, L)))
+            limit_joint(P, f'{L}Foot')
+        # arms: hinge elbows (FK: the hand where it is), the wrists within their limits
+        for L in ('Left', 'Right'):
+            limit_joint(P, f'{L}Hand')
+            hinge_fk(P, f'{L}Arm')
+            limit_joint(P, f'{L}Hand')
+        def reach(L, at):
+            """The fist on `at`: the arm's IK and the wrist's limits, twice (the limit moves the fist)."""
+            for _ in range(3):
+                wv = at - P[f'{L}Hand'].to_3x3() @ FIST[L]
+                miss = two_bone(P, f'{L}Arm', f'{L}ForeArm', f'{L}Hand', wv)
+                limit_joint(P, f'{L}Hand')
+            short['hands'] = max(short['hands'], miss)
         club = opts.get('club')
         if club:
             # the lead fist where the source's is (from the shoulders); the club from it along
             # this frame's line; the trail fist a hand's width down the grip
-            wl = hand_at('Left') - P['LeftHand'].to_3x3() @ FIST['Left']
-            short['hands'] = max(short['hands'], two_bone(P, 'LeftArm', 'LeftForeArm', 'LeftHand', wl))
+            reach('Left', hand_at('Left'))
             d = club['dir'](f, P)
-            want_r = fist(P, 'Left') + d * club['spacing']
-            wr = want_r - P['RightHand'].to_3x3() @ FIST['Right']
-            short['hands'] = max(short['hands'], two_bone(P, 'RightArm', 'RightForeArm', 'RightHand', wr))
+            reach('Right', fist(P, 'Left') + d * club['spacing'])
             G = fist(P, 'Left') - d * GRIP_END
             x = club['normalOf'](P).cross(d).normalized()
             z = x.cross(d).normalized()
             P['ClubR'] = Matrix.Translation(G) @ Matrix((x, d, z)).transposed().to_4x4()
+            stat('trailFistOffGrip', (fist(P, 'Right') - (fist(P, 'Left') + d * club['spacing'])).length)
         elif opts.get('leftOnly'):
-            wl = hand_at('Left') - P['LeftHand'].to_3x3() @ FIST['Left']
-            short['hands'] = max(short['hands'], two_bone(P, 'LeftArm', 'LeftForeArm', 'LeftHand', wl))
+            reach('Left', hand_at('Left'))
         elif opts.get('rightOnly'):
-            w = hand_at('Right') - P['RightHand'].to_3x3() @ FIST['Right']
-            short['hands'] = max(short['hands'], two_bone(P, 'RightArm', 'RightForeArm', 'RightHand', w))
+            reach('Right', hand_at('Right'))
         elif opts.get('hands'):
             for L in ('Left', 'Right'):
-                w = hand_at(L) - P[f'{L}Hand'].to_3x3() @ FIST[L]
-                short['hands'] = max(short['hands'], two_bone(P, f'{L}Arm', f'{L}ForeArm', f'{L}Hand', w))
+                reach(L, hand_at(L))
         for side, cb in (('Left', 'ClubL'), ('Right', 'ClubR')):
             if cb not in P:
                 R = P[f'{side}Hand'].to_3x3()
@@ -401,24 +466,50 @@ def make_action(name, keyed, fps, grip):
     arm.animation_data.action = None
     return act
 
+def palm_frame(side):
+    """The hand's mesh (LOD0) in the rest pose: the fingers' direction (the longest spread) and
+    the palm's normal (the thinnest), turned toward the body's middle (the rig's palms face the
+    thighs)."""
+    me = bpy.data.objects['LOD0']
+    names = [f'{side}Hand', f'{side}FingerBase', f'{side}HandFinger1']
+    gi = {me.vertex_groups[n].index for n in names if n in me.vertex_groups}
+    pts = [me.matrix_world @ v.co for v in me.data.vertices if sum(g.weight for g in v.groups if g.group in gi) > 0.6]
+    c = sum(pts, Vector()) / len(pts)
+    C = Matrix(((0, 0, 0), (0, 0, 0), (0, 0, 0)))
+    for p in pts:
+        d = p - c
+        for i in range(3):
+            for j in range(3): C[i][j] += d[i] * d[j]
+    # power iteration for the largest axis, then the smallest from the rest
+    def top(M, guess):
+        v = guess.normalized()
+        for _ in range(60): v = (M @ v).normalized()
+        return v
+    tipdir = (REST[f'{side}HandFinger1'].translation - REST[f'{side}Hand'].translation).normalized()
+    f = top(C, tipdir)
+    if f.dot(tipdir) < 0: f = -f
+    P = Matrix.Identity(3) - Matrix([[f[i] * f[j] for j in range(3)] for i in range(3)])
+    k = top(P @ C @ P, f.orthogonal())          # the knuckle line
+    n = f.cross(k).normalized()
+    if n.x * (1 if side == 'Left' else -1) < 0: n = -n  # away from x = 0 (checked on renders: the palm side)
+    return f, n
+
 def curls():
-    """Finger rotations for a grip (fist) and relaxed: about each finger bone's X axis, the sign
-    that moves its tip toward the palm (the body's middle in the rig's A pose)."""
+    """Finger rotations for a grip (fist) and relaxed, about the knuckles' line: the axis that
+    turns the fingers' direction toward the palm (f x n). The rig has one chain for all four
+    fingers (FingerBase from mid-palm, a short HandFinger1 tip) and a thumb; turning them about
+    each bone's own X (32 degrees off the knuckle line) curled the fingers sideways into
+    spikes."""
     grip, relax = {}, {}
-    for n in FINGERS:
-        side = -1 if n.startswith(('Left', 'LThumb')) else 1  # tips move toward x = 0
-        thumb = 'Thumb' in n
-        best = None
-        for s in (1, -1):
-            q = Quaternion((1, 0, 0), s * 0.6)
-            tip = (REST[n] @ q.to_matrix().to_4x4() @ Vector((0, LENGTH[n], 0)))
-            score = tip.x * side
-            if best is None or score > best[0]: best = (score, s)
-        s = best[1]
-        a_grip = 0.35 if thumb else (1.15 if 'FingerBase' not in n else 0.35)
-        a_relax = 0.1 if thumb else (0.35 if 'FingerBase' not in n else 0.12)
-        grip[n] = Quaternion((1, 0, 0), s * a_grip)
-        relax[n] = Quaternion((1, 0, 0), s * a_relax)
+    for side, S in (('Left', 'L'), ('Right', 'R')):
+        f, n = palm_frame(side)
+        axis = f.cross(n).normalized()
+        th = (REST[f'{S}Thumb'].to_3x3() @ Vector((0, 1, 0))).normalized()
+        th_axis = th.cross(n).normalized()
+        for b, ax, a_grip, a_relax in ((f'{side}FingerBase', axis, 0.95, 0.2), (f'{side}HandFinger1', axis, 1.1, 0.25), (f'{S}Thumb', th_axis, 0.5, 0.1)):
+            local = (REST[b].to_3x3().inverted() @ ax).normalized()
+            grip[b] = Quaternion(local, a_grip)
+            relax[b] = Quaternion(local, a_relax)
     return grip, relax
 
 GRIP_CURL, RELAX_CURL = curls()
@@ -492,10 +583,17 @@ for cb in CLUB_BONES:
     b = arm.data.bones[cb]
     REST[cb] = b.matrix_local.copy(); PARENT[cb] = b.parent.name; LENGTH[cb] = b.length
     ORDER.append(cb)
-# carried: down the leg, a little forward, in the rest pose's hand frame
+# carried: down the leg, a little forward and out, in the hand's frame with the arm hanging
+# straight down (the rest pose's A pose, with its elbow bent forward, put the club across the legs)
 for side in ('Left', 'Right'):
-    R = REST[f'{side}Hand'].to_3x3()
-    CARRY[side] = R.inverted() @ Vector((0.0, -0.25, -1)).normalized()
+    ua = (REST[f'{side}ForeArm'].translation - REST[f'{side}Arm'].translation).normalized()
+    fa = (REST[f'{side}Hand'].translation - REST[f'{side}ForeArm'].translation).normalized()
+    down = Vector((0, 0, -1))
+    R1 = rot_between(ua, down)
+    R2 = rot_between(R1 @ fa, down)
+    R = R2 @ R1 @ REST[f'{side}Hand'].to_3x3()
+    out = 1 if side == 'Left' else -1
+    CARRY[side] = R.inverted() @ Vector((0.12 * out, -0.3, -1)).normalized()
 
 # ---- the clips ------------------------------------------------------------------------------------
 meta = {'clips': {}, 'rig': {}, 'club': {}}
@@ -599,7 +697,7 @@ for clip in CLIPS:
     pc = (parent['clip'] if parent else clip)
     if grip in GRIP_CLIPS:
         ev = pc['events']
-        th, back, down = (26, 0.07, 0.035) if grip == 'club' else (30, 0.06, 0.04)
+        th, back, down = (16, 0.05, 0.03) if grip == 'club' else (22, 0.05, 0.035)
         if grip == 'club':
             opts['posture'] = (th, back, down, ev['impact'], ev['finish'] + 20)
         else:
@@ -610,6 +708,7 @@ for clip in CLIPS:
         else:
             club = fit_club(S, STa, Tref, frames, map_pos, clip, opts['curl'], opts.get('posture'))
         opts['club'] = club
+    STATS.clear()
     keyed, short = retarget(S, STa, Tref, frames, map_pos, opts)
     entry = {'fps': fps, 'frames': len(frames), 'duration': round((len(frames) - 1) / fps, 4), 'loop': bool(clip.get('loop')),
              'source': clip['file'], 'bvhFrames': [frames[0], frames[-1]]}
@@ -645,8 +744,9 @@ for clip in CLIPS:
         entry['handLow'] = [round(hand.x, 4), round(hand.y, 4), round(hand.z, 4)]
     drift = max((P['LeftFoot'].translation - P0['LeftFoot'].translation).length for P, _ in keyed.values())
     low = min(min(P['LeftFoot'].translation.z, P['RightFoot'].translation.z) for P, _ in keyed.values())
-    entry['check'] = {'leadFootDrift': round(drift, 3), 'ikShortFeet': round(short['feet'], 3), 'ikShortHands': round(short['hands'], 3), 'trunkMove': round(short['trunk'], 3),
+    entry['check'] = {'leadFootDrift': round(drift, 3), 'ikShortFeet': round(short['feet'], 3), 'ikShortHands': round(short['hands'], 3),
                       'lowestAnkleAboveRest': round(low - TGT_ANKLE, 3)}
+    entry['check'].update({k: round(v, 3) for k, v in sorted(STATS.items())})
     make_action(name, keyed, fps, grip)
     meta['clips'][name] = entry
     print('CLIP', name, json.dumps(entry))

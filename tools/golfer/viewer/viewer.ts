@@ -37,6 +37,27 @@ async function load(url: string) {
     const l = new GLTFLoader();
     l.setMeshoptDecoder(MeshoptDecoder);
     const g = await l.loadAsync(url);
+    // as the game draws it (golferModel.ts): both sides, alpha cut out
+    g.scene.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+        mat.side = THREE.DoubleSide;
+        if (mat.transparent || mat.alphaTest > 0) {
+          mat.alphaTest = 0.5;
+          mat.transparent = false;
+        }
+      }
+    });
+    // a stand-in club on each club bone: the shaft along the bone's +y from the grip's end
+    for (const [name, len] of [[`ClubR`, 0.85], [`ClubL`, 0.85]] as const) {
+      const b = g.scene.getObjectByName(name);
+      if (!b) continue;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, len, 6), new THREE.MeshStandardMaterial({ color: name === `ClubR` ? `#222` : `#844` }));
+      shaft.position.y = len / 2;
+      shaft.name = `stand-in ${name}`;
+      b.add(shaft);
+    }
     cache.set(url, { scene: g.scene, clips: g.animations });
   }
   return cache.get(url)!;
@@ -59,6 +80,9 @@ const VIEWS: Record<string, [number, number, number]> = {
   current = g.scene;
   scene.add(current);
   const lods = [current.getObjectByName(`LOD0`), current.getObjectByName(`LOD1`)];
+  const atBall = [`swing`, `address`, `putt`, `putt_address`].includes(o.clip);
+  current.getObjectByName(`stand-in ClubR`)!.visible = atBall;
+  current.getObjectByName(`stand-in ClubL`)!.visible = !atBall && o.clip !== `rest`;
   lods.forEach((m, i) => m && (m.visible = i === (o.lod ?? 0)));
   const mixer = new THREE.AnimationMixer(current);
   const rest = o.clip === `rest`;
@@ -110,7 +134,7 @@ const VIEWS: Record<string, [number, number, number]> = {
     });
     let c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
-    let rad = Math.max(size.y, size.x, size.z) * 0.62;
+    let rad = Math.max(1.05, size.y * 0.62);
     if (o.focus) {
       c = current.getObjectByName(o.focus)!.getWorldPosition(new THREE.Vector3());
       rad = o.radius ?? 0.3;

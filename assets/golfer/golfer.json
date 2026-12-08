@@ -17,15 +17,25 @@
     "finish": 1.7583
    },
    "feet": [
-    -0.7545,
-    -0.1033
+    -0.7416,
+    -0.1264
    ],
    "check": {
-    "leadFootDrift": 0.051,
+    "leadFootDrift": 0.052,
     "ikShortFeet": 0.0,
-    "ikShortHands": 0.148,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.008
+    "ikShortHands": 0.149,
+    "lowestAnkleAboveRest": -0.008,
+    "LeftFootSwing": 43.214,
+    "LeftFootTwist": 7.673,
+    "LeftSwing": 67.594,
+    "LeftTwist": 92.118,
+    "RightFootSwing": 41.483,
+    "RightFootTwist": 42.871,
+    "RightSwing": 51.751,
+    "RightTwist": 67.7,
+    "hingeFlipFK": 85.443,
+    "trailFistOffGrip": 0.151,
+    "trunkLeanDiff": 15.745
    }
   },
   "address": {
@@ -39,15 +49,25 @@
     116.0
    ],
    "feet": [
-    -0.7547,
-    -0.103
+    -0.7418,
+    -0.1261
    ],
    "check": {
     "leadFootDrift": 0.006,
     "ikShortFeet": 0.0,
-    "ikShortHands": 0.037,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.002
+    "ikShortHands": 0.055,
+    "lowestAnkleAboveRest": -0.002,
+    "LeftFootSwing": 19.26,
+    "LeftFootTwist": 4.886,
+    "LeftSwing": 44.655,
+    "LeftTwist": 45.224,
+    "RightFootSwing": 14.924,
+    "RightFootTwist": 6.99,
+    "RightSwing": 18.593,
+    "RightTwist": 55.546,
+    "hingeFlipFK": 53.749,
+    "trailFistOffGrip": 0.058,
+    "trunkLeanDiff": 15.739
    }
   },
   "putt": {
@@ -67,15 +87,25 @@
     "finish": 2.4
    },
    "feet": [
-    -0.522,
-    -0.0566
+    -0.5385,
+    -0.0617
    ],
    "check": {
     "leadFootDrift": 0.012,
     "ikShortFeet": 0.0,
-    "ikShortHands": 0.018,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.003
+    "ikShortHands": 0.029,
+    "lowestAnkleAboveRest": -0.003,
+    "LeftFootSwing": 20.186,
+    "LeftFootTwist": 6.327,
+    "LeftSwing": 30.58,
+    "LeftTwist": 50.988,
+    "RightFootSwing": 15.51,
+    "RightFootTwist": 7.417,
+    "RightSwing": 8.991,
+    "RightTwist": 43.853,
+    "hingeFlipFK": 30.386,
+    "trailFistOffGrip": 0.034,
+    "trunkLeanDiff": 15.636
    }
   },
   "putt_address": {
@@ -89,15 +119,25 @@
     108.0
    ],
    "feet": [
-    -0.5219,
-    -0.0561
+    -0.5383,
+    -0.0612
    ],
    "check": {
     "leadFootDrift": 0.002,
     "ikShortFeet": 0.0,
-    "ikShortHands": 0.018,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.001
+    "ikShortHands": 0.028,
+    "lowestAnkleAboveRest": -0.001,
+    "LeftFootSwing": 18.962,
+    "LeftFootTwist": 4.639,
+    "LeftSwing": 28.984,
+    "LeftTwist": 49.734,
+    "RightFootSwing": 13.256,
+    "RightFootTwist": 5.163,
+    "RightSwing": 8.665,
+    "RightTwist": 42.183,
+    "hingeFlipFK": 30.386,
+    "trailFistOffGrip": 0.034,
+    "trunkLeanDiff": 15.642
    }
   },
   "idle": {
@@ -111,15 +151,24 @@
     700.0
    ],
    "feet": [
-    -0.0,
-    -0.0
+    -0.0009,
+    0.0001
    ],
    "check": {
     "leadFootDrift": 0.023,
     "ikShortFeet": 0.0,
     "ikShortHands": 0.0,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.008
+    "lowestAnkleAboveRest": -0.007,
+    "LeftFootSwing": 24.079,
+    "LeftFootTwist": 4.369,
+    "LeftSwing": 8.765,
+    "LeftTwist": 27.24,
+    "RightFootSwing": 25.111,
+    "RightFootTwist": 3.72,
+    "RightSwing": 8.012,
+    "RightTwist": 23.752,
+    "hingeFlipFK": 31.513,
+    "trunkLeanDiff": 17.556
    }
   },
   "walk": {
@@ -134,15 +183,24 @@
    ],
    "speed": 1.5302,
    "feet": [
-    -0.028,
-    -0.0062
+    -0.0283,
+    -0.0056
    ],
    "check": {
     "leadFootDrift": 0.486,
     "ikShortFeet": 0.0,
     "ikShortHands": 0.0,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": 0.0
+    "lowestAnkleAboveRest": -0.0,
+    "LeftFootSwing": 24.786,
+    "LeftFootTwist": 24.93,
+    "LeftSwing": 14.924,
+    "LeftTwist": 59.413,
+    "RightFootSwing": 49.542,
+    "RightFootTwist": 63.906,
+    "RightSwing": 12.018,
+    "RightTwist": 45.324,
+    "hingeFlipFK": 77.263,
+    "trunkLeanDiff": 9.699
    }
   },
   "walk_slow": {
@@ -157,15 +215,24 @@
    ],
    "speed": 1.0636,
    "feet": [
-    -0.0483,
-    0.0168
+    -0.0486,
+    0.0167
    ],
    "check": {
     "leadFootDrift": 0.739,
     "ikShortFeet": 0.0,
     "ikShortHands": 0.0,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.0
+    "lowestAnkleAboveRest": -0.0,
+    "LeftFootSwing": 22.991,
+    "LeftFootTwist": 23.327,
+    "LeftSwing": 10.274,
+    "LeftTwist": 35.637,
+    "RightFootSwing": 33.91,
+    "RightFootTwist": 17.974,
+    "RightSwing": 7.063,
+    "RightTwist": 31.546,
+    "hingeFlipFK": 31.339,
+    "trunkLeanDiff": 9.789
    }
   },
   "place_tee": {
@@ -182,20 +249,29 @@
     "low": 2.7
    },
    "feet": [
-    -0.0,
-    0.0
+    -0.0005,
+    -0.0002
    ],
    "handLow": [
-    0.838,
-    0.0116,
-    0.2097
+    0.7436,
+    0.0313,
+    0.1515
    ],
    "check": {
     "leadFootDrift": 0.039,
     "ikShortFeet": 0.0,
     "ikShortHands": 0.0,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.016
+    "lowestAnkleAboveRest": -0.016,
+    "LeftFootSwing": 24.707,
+    "LeftFootTwist": 4.151,
+    "LeftSwing": 34.119,
+    "LeftTwist": 60.15,
+    "RightFootSwing": 15.965,
+    "RightFootTwist": 7.373,
+    "RightSwing": 32.564,
+    "RightTwist": 50.324,
+    "hingeFlipFK": 43.061,
+    "trunkLeanDiff": 18.841
    }
   },
   "place_ball": {
@@ -212,20 +288,29 @@
     "low": 1.9167
    },
    "feet": [
-    -0.0,
-    0.0
+    -0.0003,
+    -0.0001
    ],
    "handLow": [
-    0.9114,
-    -0.0418,
-    0.266
+    0.8025,
+    -0.0381,
+    0.1906
    ],
    "check": {
     "leadFootDrift": 0.051,
     "ikShortFeet": 0.0,
     "ikShortHands": 0.0,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.012
+    "lowestAnkleAboveRest": -0.012,
+    "LeftFootSwing": 29.597,
+    "LeftFootTwist": 4.342,
+    "LeftSwing": 45.356,
+    "LeftTwist": 99.877,
+    "RightFootSwing": 15.109,
+    "RightFootTwist": 7.269,
+    "RightSwing": 33.51,
+    "RightTwist": 61.526,
+    "hingeFlipFK": 66.126,
+    "trunkLeanDiff": 17.98
    }
   },
   "pick_up": {
@@ -242,20 +327,29 @@
     "low": 1.4667
    },
    "feet": [
-    -0.0,
-    0.0
+    -0.0004,
+    -0.0001
    ],
    "handLow": [
-    0.6967,
-    -0.0275,
-    0.2541
+    0.5792,
+    -0.0118,
+    0.184
    ],
    "check": {
-    "leadFootDrift": 0.544,
+    "leadFootDrift": 0.546,
     "ikShortFeet": 0.0,
     "ikShortHands": 0.0,
-    "trunkMove": 0.0,
-    "lowestAnkleAboveRest": -0.011
+    "lowestAnkleAboveRest": -0.011,
+    "LeftFootSwing": 44.602,
+    "LeftFootTwist": 38.878,
+    "LeftSwing": 39.534,
+    "LeftTwist": 72.774,
+    "RightFootSwing": 15.335,
+    "RightFootTwist": 7.735,
+    "RightSwing": 33.486,
+    "RightTwist": 53.149,
+    "hingeFlipFK": 52.295,
+    "trunkLeanDiff": 17.878
    }
   }
  },
@@ -265,16 +359,16 @@
  },
  "club": {
   "club": {
-   "length": 1.0295,
+   "length": 0.9065,
    "gripEnd": 0.06,
    "spacing": 0.09,
-   "fitError": 0.0742
+   "fitError": 0.0665
   },
   "putter": {
-   "length": 0.9234,
+   "length": 0.7985,
    "gripEnd": 0.06,
    "spacing": 0.09,
-   "fitError": 0.006
+   "fitError": 0.0064
   }
  }
 }
