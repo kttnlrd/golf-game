@@ -1,6 +1,6 @@
 # Brought in: golf
 
-- From: `/c/Users/HarrisonDell/code/golf-game/index.html` (file, named index.html), 2026-12-08
+- From: `./index.html` (file, named index.html), 2026-12-08
 - Baseline: the tag `baseline/golf`, holding only the game's files as they came in
 - The original was not changed. Its history, if it had one, stays with it.
 

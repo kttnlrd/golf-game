@@ -165,4 +165,4 @@ text	hookless	html	591,304,595,323	42.0	10.71	inside	·
 text	hookless	html	39,327,601,342	30.0	1.65	inside	Hold Space to power, release, tap Space for accuracy  ·  ← →
 screen	600	hookless	e0ebd57f	drawn
 uncaught	0
-shot	/c/Users/HarrisonDell/code/golf-game/production/qa/evidence/grow-golf/typescript.png	203779
+shot	./production/qa/evidence/grow-golf/typescript.png	203779

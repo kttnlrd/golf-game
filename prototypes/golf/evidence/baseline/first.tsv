@@ -29,4 +29,4 @@ text	hookless	html	670,406,716,420	13.5	5.06	inside	Metres
 text	hookless	html	612,450,668,473	25.5	10.71	inside	Tee off
 screen	60	hookless	6a6886f7	drawn
 uncaught	0
-shot	/c/Users/HarrisonDell/code/golf-game/prototypes/golf/evidence/baseline/first.png	777182
+shot	./prototypes/golf/evidence/baseline/first.png	777182

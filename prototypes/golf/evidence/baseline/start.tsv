@@ -45,4 +45,4 @@ text	hookless	html	1205,653,1243,676	25.5	10.71	inside	Hold
 text	hookless	html	359,687,921,702	15.0	1.65	inside	Hold Space to power, release, tap Space for accuracy  ·  ← →
 screen	124	hookless	5ffbdf8b	drawn
 uncaught	0
-shot	/c/Users/HarrisonDell/code/golf-game/prototypes/golf/evidence/baseline/start.png	550646
+shot	./prototypes/golf/evidence/baseline/start.png	550646
