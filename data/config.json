@@ -500,7 +500,8 @@
       "sprinkler": { "radius": 7, "strength": 7, "period": 6, "onTime": 3.5, "spin": 1.1, "spread": 0.3, "maxHeight": 1.5 },
       "car_road": { "speed": 7, "cars": 2, "halfLength": 2.1, "halfWidth": 0.95, "height": 1.45, "accel": 4, "brake": 12, "stopDistance": 5, "clearance": 1.2,
         "roofRestitution": 0.35, "roofKeep": 0.85, "sideRestitution": 0.6, "sideKeep": 0.5, "sidePop": 0.25, "carrySpeed": 1.2, "carryMax": 4, "releaseUp": 2.5, "edgeFade": 4 },
-      "gust_zone": { "radius": 12, "strength": 12, "period": 9, "duration": 3, "warn": 1.2, "edge": 0.3 }
+      "gust_zone": { "radius": 12, "strength": 12, "period": 9, "duration": 3, "warn": 1.2, "edge": 0.3 },
+      "sounds": { "falloffM": 25, "explosion": 0.9, "trampoline": 0.35, "car": 0.6, "horn": 0.12, "sprinkler": 0.12, "tick": 0.05, "tickSeconds": 0.14, "gust": 0.3, "knock": 0.5 }
     },
     "greens": {
       "cupFlatStart": 0.6,

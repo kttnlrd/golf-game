@@ -75,6 +75,14 @@ export interface Sound {
   update(wind: XZ): void;
   /** The audio buffers held: decoded recordings and the shared noise (made once, never per hole). */
   bufferCount(): number;
+  /** The building blocks on the sfx bus, for sounds made elsewhere (Arcade's hazards:
+   * src/view/entities/sounds.ts): a decaying tone, a decaying burst of filtered noise, a
+   * recording's variant (false when none is decoded). */
+  readonly sfx: {
+    tone(type: OscillatorType, hz: number, vol: number, dur: number, at?: number, glideTo?: number): void;
+    burst(type: BiquadFilterType, hz: number, q: number, vol: number, dur: number, at?: number, sweepTo?: number): void;
+    sample(group: 'woodLight' | 'woodMedium' | 'grass' | 'green' | 'metal' | 'tin' | 'putter' | 'step', vol: number, rate?: number): boolean;
+  };
 }
 
 declare global {
@@ -228,6 +236,11 @@ export function createSound(opts: SoundOptions = {}): Sound {
 
   const self: Sound = {
     start,
+    sfx: {
+      tone: (type, hz, vol, dur, at, glideTo) => tone(type, hz, vol, dur, at, glideTo),
+      burst: (type, hz, q, vol, dur, at, sweepTo) => burst(type, hz, q, vol, dur, at, sweepTo),
+      sample: (group, vol, rate) => sample(group, vol, rate),
+    },
     bufferCount: () => Object.values(samples).reduce((n, list) => n + (list?.length ?? 0), 0) + (noise ? 1 : 0),
     mixer,
     get muted() {

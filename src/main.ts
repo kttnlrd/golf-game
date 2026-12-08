@@ -22,6 +22,7 @@ import { bindHud, bindSounds } from './view/hud';
 import { createPlayView } from './view/play';
 import { createStage } from './view/scene';
 import { createWorld } from './view/world';
+import { createEntityView } from './view/entities';
 
 // ---- The game ---------------------------------------------------------------------------
 // Seeded (?seed= or ?manual=1): every random draw comes from the seed, a stream per use;
@@ -66,6 +67,7 @@ const loop = createLoop({
     }
     session.update(dt, aimTurn(input));
     play.update(dt);
+    hazards.update(dt);
     hudView.update();
     world.update(session.time, session.wind, stage.camera);
     soundStep();
@@ -76,6 +78,8 @@ const loop = createLoop({
 });
 const world = createWorld(stage, session, hud, { nextFrame: loop.nextFrame, allAtOnce: manual, booted: () => loop.start() }),
   play = createPlayView(stage, session, world),
+  // Arcade: the hole's hazards and silly green
+  hazards = createEntityView(stage, session, world, sound, play.golfer),
   input = bindControls(stage.canvas, hud, hudView, session, sound, world);
 
 // ---- The tweak panel (dev server only; no build carries it) ------------------------------
