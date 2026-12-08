@@ -329,8 +329,13 @@ export function createHud(): Hud {
     setDifficulty(d) {
       $(`diff-casual`).setAttribute(`aria-pressed`, String(d === `casual`));
       $(`diff-real`).setAttribute(`aria-pressed`, String(d === `real`));
-      setText($(`diff-note`), d === `casual` ? `Big cup, gimmes, one-press putts` : `Real cup, no gimmes, accuracy tap on putts`);
-      lastCasual = d === `casual`;
+      document.getElementById(`diff-arcade`)?.setAttribute(`aria-pressed`, String(d === `arcade`));
+      setText(
+        $(`diff-note`),
+        d === `casual` ? `Big cup, gimmes, one-press putts` : d === `real` ? `Real cup, no gimmes, accuracy tap on putts` : `A 9-hole run: a stroke bank, drafted upgrades, clubs that wear out`,
+      );
+      document.body.dataset.difficulty = d;
+      lastCasual = d !== `real`;
       keyLines();
     },
     courseFacts(holes, par, metres) {

@@ -1111,6 +1111,13 @@ export class Session {
       return true;
     }
     const at = save.at;
+    // saved at a hole's end (the card): on to its draft
+    if (!at && r.history.some(h => h.hole === r.holeNumber)) {
+      this.holeIndex = index;
+      this.setRun(openDraft(this.run!));
+      this.flow.go(`draft`);
+      return true;
+    }
     if (at)
       return this.resume({ difficulty: `arcade`, hole: index, stroke: at.stroke, scores: [...this.scores], ball: at.ball, lie: at.lie, wind: at.wind, history: at.history });
     this.buildHole(index);

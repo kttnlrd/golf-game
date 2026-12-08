@@ -68,6 +68,8 @@ export interface RobustHost {
    * the hole built again in place, from anywhere (Restart hole). False when it cannot be
    * done now. */
   resumeRound(r: RoundSave): boolean;
+  /** The save store, once made (Arcade keeps its run and meta in the same save). */
+  saveStore?(store: SaveStore): void;
 }
 
 /** The test and dev hook (window.__robust). */
@@ -104,6 +106,7 @@ export function installRobust(host: RobustHost): void {
 
   // ---- Save data ------------------------------------------------------------------------
   const store = new SaveStore(localSaveStorage(RB.saveKey), host.holes.length);
+  host.saveStore?.(store);
 
   /** Restart hole: the last saved round, its hole from the tee (scores kept), rebuilt in
    * place. A graphics context lost for good (or no saved round) needs the page again: then

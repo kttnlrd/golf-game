@@ -9,6 +9,7 @@ import { installGameHook } from './app/gameHook';
 import { installRobust } from './app/robust';
 import { robustHost } from './app/robustHost';
 import { createLoop } from './app/loop';
+import { createArcadeHost } from './app/arcadeHost';
 import { createSound } from './audio/sound';
 import { CONFIG } from './config';
 import { HOLES } from './game/holes';
@@ -44,7 +45,9 @@ const stage = createStage(),
   // the sounds' variety (which recording, its pitch) from the seed too, when seeded
   sound = createSound({ seed: streams ? Math.floor(streams(`sound`)() * 2 ** 32) : undefined }),
   soundStep = bindSounds(session, sound),
-  hudView = bindHud(hud, session);
+  hudView = bindHud(hud, session),
+  // Arcade: the run's views and save; its seed from ?seed= (or the hook's), else a new one
+  arcade = createArcadeHost(session, hud, { seed: seeded ? seedFrom(1) : 1 + Math.floor(Math.random() * CONFIG[`arcade.run`].seedMax) });
 
 // ---- The loop ---------------------------------------------------------------------------
 const loop = createLoop({
@@ -61,6 +64,7 @@ const loop = createLoop({
     session.update(dt, aimTurn(input));
     play.update(dt);
     hudView.update();
+    arcade.update();
     world.update(session.time, session.wind, stage.camera);
     soundStep();
   },
@@ -94,7 +98,7 @@ void import('./courseEngine').then(m =>
 );
 
 // errors, save data and Continue round, quality tiers, context loss (app/robust.ts)
-installRobust(robustHost(stage, session, world, loop, manual));
+installRobust(robustHost(stage, session, world, loop, manual, store => arcade.setStore(store)));
 announceBuild();
 world.boot();
 installGameHook(session, loop);

@@ -30,6 +30,8 @@ export function snapshot(s: Session): Record<string, unknown> {
     rules: s.rules.difficulty,
     ready: s.ready,
     time: r(s.time),
+    // Arcade: the run (design/arcade-contracts.md RunState), null outside a run
+    run: s.runSnapshot(),
   };
 }
 
