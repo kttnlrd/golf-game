@@ -21,10 +21,12 @@ export interface Ellipse extends XZ {
   rot?: number;
 }
 
-/** A hole as data. */
+/** A hole as data (data/holes/hole<n>.json; every field in docs/course-format.md). */
 export interface Hole {
   number: number;
   par: number;
+  /** A line about the hole for people reading the file; the game does not read it. */
+  notes?: string;
   seed: number;
   tee: XZ;
   teeBox: XZ & { w: number; d: number };
@@ -40,8 +42,16 @@ export interface Hole {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** The woods, when not forest.* from the config: how many trees are scattered, whether
    * the hole-1 thinning right of and behind the green applies, and clumps placed on purpose
-   * (a dogleg's corner): n trees within r metres of (x, z), kept off the fairway. */
-  forest?: { count?: number; thinRight?: boolean; clusters?: (XZ & { r: number; n: number })[] };
+   * (a dogleg's corner): n trees within r metres of (x, z), kept off the fairway. `trees` are
+   * single trees placed by hand (planted after the rest); `remove` takes out every scattered
+   * or clumped tree within r metres of a point (the editor's "remove tree"). */
+  forest?: {
+    count?: number;
+    thinRight?: boolean;
+    clusters?: (XZ & { r: number; n: number })[];
+    trees?: XZ[];
+    remove?: (XZ & { r: number })[];
+  };
 }
 
 export type TreeKind = 'pine' | 'round';

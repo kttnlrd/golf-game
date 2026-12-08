@@ -401,5 +401,21 @@
     "treeFullSpeed": 25,
     "treeMediumAt": 0.5,
     "canopyKnock": 0.4
+  },
+  "validate": {
+    "par3MaxM": 250,
+    "par4MaxM": 470,
+    "pinGreenMax": 0.85,
+    "teeHazardClear": 1.5,
+    "fairwayInsetShare": 0.5,
+    "greenWaterMax": 0.12,
+    "minPuttingShare": 0.6,
+    "bunkerWaterMax": 0,
+    "treeCentreClear": 3,
+    "carryFractions": [1, 0.8, 0.6, 0.4],
+    "searchFanDeg": 70,
+    "searchDirections": 29,
+    "searchCell": 6,
+    "searchBeam": 60
   }
 }

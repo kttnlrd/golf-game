@@ -115,3 +115,26 @@ describe('the stance', () => {
         }
   });
 });
+
+describe('a hole jump (window.courseEngine, Restart hole)', () => {
+  it('from any point of a hole: loading, the new hole built, then its tee; the card kept', () => {
+    const s = seededSession(5);
+    s.start();
+    for (let i = 0; i < 400 && s.state !== 'address'; i++) s.update(STEP);
+    s.pressSwing();
+    s.update(STEP);
+    expect(s.state).toBe('swing');
+    const events: string[] = [];
+    s.on(e => events.push(e.type));
+    expect(s.goToHole(2)).toBe(true);
+    expect(s.state).toBe('loading');
+    expect(s.goToHole(1)).toBe(false); // already loading
+    expect(events).toContain('course');
+    expect(s.hole.number).toBe(3);
+    s.worldReady();
+    expect(s.state).toBe('flyover');
+    expect(s.stroke).toBe(1);
+    expect(s.meter.state).toBe('idle');
+    expect(s.ballPos.x).toBeCloseTo(s.hole.tee.x, 6);
+  });
+});

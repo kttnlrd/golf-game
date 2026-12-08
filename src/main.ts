@@ -78,5 +78,17 @@ addEventListener(`tune`, () => {
   session.preview?.invalidate(); // none before the first round
 });
 
+// window.courseEngine (resource counts, hole jumps) and, on the dev server, the course editor
+void import('./courseEngine').then(m =>
+  m.wireCourseEngine({
+    renderer: stage.renderer,
+    scene: stage.scene,
+    audioBuffers: () => sound.bufferCount(),
+    holeIndex: () => session.holeIndex,
+    loading: () => session.state === `loading` || !session.ready,
+    goToHole: i => session.goToHole(i),
+  }),
+);
+
 world.boot();
 installGameHook(session, loop);

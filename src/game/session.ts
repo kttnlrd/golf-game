@@ -337,6 +337,24 @@ export class Session {
     this.emit({ type: `course` });
   }
 
+  /** Builds hole `index` behind the loading card and tees off there, from any state but
+   * loading (window.courseEngine's hole jump; Restart hole with the same index). The card's
+   * scores and the round's rules stay. False while a hole is loading or before the first is
+   * built. */
+  goToHole(index: number): boolean {
+    if (this.flow.state === `loading` || !this.ready || index < 0 || index >= this.holes.length) return false;
+    this.walk = null;
+    this.replay = null;
+    this.holding = false;
+    this.pending = null;
+    this.meter.reset();
+    this.flow.go(`loading`);
+    this.holeIndex = index;
+    this.course = buildCourse(this.holes[index]);
+    this.emit({ type: `course` });
+    return true;
+  }
+
   /** A new wind each hole: 0 to max km/h, any direction, stored in m/s. */
   private rollWind(): void {
     const rand = this.random.wind(),

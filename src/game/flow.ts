@@ -8,6 +8,7 @@
 //   settle ──▶ holed ──▶ replay ──▶ card | finished
 //   card ──Next hole──▶ loading ──▶ flyover;  finished ──Play again──▶ loading
 //   card | finished ──Replay──▶ replay
+//   any state but loading ──a hole jump (window.courseEngine) or Restart hole──▶ loading
 
 /** Every state of the round. */
 export type FlowState =
@@ -57,8 +58,8 @@ export const FLOW_STATES: readonly FlowState[] = [
   'loading',
 ];
 
-/** The transitions allowed out of each state. */
-export const TRANSITIONS: Readonly<Record<FlowState, readonly FlowState[]>> = {
+/** The transitions the round makes, before the hole jumps are added. */
+const ROUND: Readonly<Record<FlowState, readonly FlowState[]>> = {
   title: ['flyover'],
   flyover: ['address'],
   // the meter starts
@@ -79,6 +80,12 @@ export const TRANSITIONS: Readonly<Record<FlowState, readonly FlowState[]>> = {
   finished: ['replay', 'loading'],
   loading: ['flyover'],
 };
+
+/** The transitions allowed out of each state: the round's, and from any state but loading a
+ * jump to loading (window.courseEngine's hole jump, Restart hole: the hole rebuilt in place). */
+export const TRANSITIONS: Readonly<Record<FlowState, readonly FlowState[]>> = Object.fromEntries(
+  FLOW_STATES.map(s => [s, s === 'loading' || ROUND[s].includes('loading') ? ROUND[s] : [...ROUND[s], 'loading']]),
+) as Record<FlowState, readonly FlowState[]>;
 
 /** Whether the flow may go from one state to another. */
 export function canGo(from: FlowState, to: FlowState): boolean {

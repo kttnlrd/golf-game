@@ -5,6 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { createNoise3D, type NoiseFunction3D } from 'simplex-noise';
 import { CONFIG } from '../config';
 import { mulberry32, type Rng } from '../game/rng';
+import { trackRenderTarget } from '../render/resources';
 import type { Course, Tree, XZ } from '../game/types';
 
 const F = CONFIG.forest;
@@ -167,6 +168,7 @@ uniform vec2 uWindDir;`,
         (k.bill.mesh.material as THREE.Material).dispose();
         k.bill.mesh.dispose();
         k.bill.target.dispose();
+        trackRenderTarget(-1);
       }
       material.dispose();
     },
@@ -218,6 +220,7 @@ function createBillboards(
     h = box.max.y * 1.03,
     target = new THREE.WebGLRenderTarget(256, Math.round((256 * h) / w), { type: THREE.HalfFloatType }),
     scene = new THREE.Scene();
+  trackRenderTarget(1);
   scene.add(new THREE.HemisphereLight(`#dff2ff`, `#4b6b3a`, 1.6));
   const sun = new THREE.DirectionalLight(`#fff4e0`, 2.6);
   sun.position.set(0.4, 0.8, 1);
