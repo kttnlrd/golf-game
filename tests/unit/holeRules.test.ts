@@ -191,6 +191,18 @@ describe('lost ball (Rule 18.2: stroke and distance)', () => {
   it('a ball whose position is not a number is lost', () => {
     expect(isLostBall(course1, { x: NaN, z: 0 })).toBe(true);
   });
+  it('the simulator marks a lost ball out of play for stroke and distance from where it was played', () => {
+    const sim = new BallSim({ heightAt: () => 0, surfaceAt: () => 'rough' });
+    sim.place(2, 3);
+    sim.launch({ speed: 30, launchAngle: 0.3 });
+    for (let i = 0; i < 6000 && ['flight', 'bounce', 'roll'].includes(sim.phase); i++) sim.step(1 / 60);
+    sim.declareLost();
+    expect(sim.phase).toBe('ob');
+    expect(sim.lost).toBe(true);
+    expect(sim.lastSafe).toEqual({ x: 2, z: 3 });
+    sim.place(2, 3);
+    expect(sim.lost).toBe(false);
+  });
 });
 
 describe('maximum score: double par, then pick up', () => {
