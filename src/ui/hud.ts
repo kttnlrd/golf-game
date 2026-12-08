@@ -1,6 +1,7 @@
 // The HUD: the HTML overlay over the canvas (yardage card, wind dial, club card, swing
 // panel, banner, scorecard, title). Markup and styles are in index.html and styles.css.
-import { titleHints } from './hints';
+import { skipHints, titleHints } from './hints';
+import { onLabelsChange } from '../input/hub';
 import { CONFIG } from '../config';
 import type { SwingMeter } from '../game/meter';
 import type { Club } from '../game/clubs';
@@ -99,7 +100,18 @@ export function createHud(): Hud {
     lastDist = NaN,
     lastHolding: boolean | null = null,
     lastViewShown: boolean | null = null,
-    lastTopDown: boolean | null = null;
+    lastTopDown: boolean | null = null,
+    lastCasual = true;
+  // the key names in the title, replay and scorecard lines follow the bindings (and a pad)
+  const keyLines = () => {
+    setText($(`title-keys`), titleHints(lastCasual));
+    const s = skipHints();
+    const replay = document.querySelector<HTMLElement>(`#replay-skip .kbd-only`);
+    if (replay) setText(replay, s.replay);
+    setText($(`sc-keys`), s.card);
+  };
+  onLabelsChange(keyLines);
+  keyLines();
   const steps = [...document.querySelectorAll(`#steps li`)],
     card = $(`swing-card`),
     button = $(`swing-btn`),
@@ -335,7 +347,8 @@ export function createHud(): Hud {
       $(`diff-casual`).setAttribute(`aria-pressed`, String(d === `casual`));
       $(`diff-real`).setAttribute(`aria-pressed`, String(d === `real`));
       setText($(`diff-note`), d === `casual` ? `Big cup, gimmes, one-press putts` : `Real cup, no gimmes, accuracy tap on putts`);
-      setText($(`title-keys`), titleHints(d === `casual`));
+      lastCasual = d === `casual`;
+      keyLines();
     },
     courseFacts(holes, par, metres) {
       setText($(`t-holes`), String(holes));

@@ -1,11 +1,15 @@
-// Input: Space or the Swing button (hold, release, tap), the arrows (aim, club), V or the view
-// button (putting camera), Enter or
-// Space for Tee off, Next hole and Play again (and to skip the walk to the ball and the replay), the on-screen aim and club buttons, and on the 3D view a
-// drag to aim or a hold to swing. Pointer Events, so mouse, touch and pen share one path;
-// each pointer is tracked by its id, and a cancelled pointer lets go like a lifted one.
+// Input: the game reads actions (src/input/): swing (hold, release, tap), aim, club, confirm
+// (Tee off, Next hole, Play again; skips the walk and the replay), skip, the putting view and
+// sound, from the keyboard, a gamepad, or the on-screen buttons. Keys and pad buttons are the
+// player's bindings (the controls panel rebinds them). On the 3D view a drag aims or a hold
+// swings. Pointer Events, so mouse, touch and pen share one path; each pointer is tracked by
+// its id, and a cancelled pointer lets go like a lifted one.
 import { CONFIG } from '../config';
 import type { Hud } from '../ui/hud';
 import type { Difficulty } from '../game/difficulty';
+import { bindings, openPanel, setPadReader } from '../input/hub';
+import { createPadReader } from '../input/gamepad';
+import { createRouter } from '../input/router';
 
 const FLOW = CONFIG.flow;
 
@@ -37,14 +41,42 @@ export interface InputActions {
 }
 
 export interface Input {
-  /** Keys held, by event.code. */
+  /** No longer filled: aim comes through aimHold, whichever key or button holds it. */
   keys: Record<string, boolean>;
-  /** The on-screen aim button held: -1, 0 or 1. */
-  aimHold: number;
+  /** The aim held now, -1 (left) to 1 (right): the aim actions (keys, D-pad), the pad's stick
+   *  (as far as it is pushed) and the on-screen aim buttons. */
+  readonly aimHold: number;
 }
 
 export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions): Input {
-  const input: Input = { keys: {}, aimHold: 0 };
+  const router = createRouter(act);
+  let touchAim = 0;
+  const pad = createPadReader({
+    getPads: () => (typeof navigator !== `undefined` && navigator.getGamepads ? navigator.getGamepads() : []),
+    bindings,
+    config: CONFIG.input,
+    handlers: {
+      down: a => {
+        if (!openPanel()) router.down(a, { source: `pad` });
+      },
+      up: a => router.up(a, `pad`),
+      any: () => act.gesture(),
+    },
+  });
+  setPadReader(pad);
+  // the pads are read each frame (the Gamepad API has no button events)
+  const pollPads = () => {
+    pad.poll();
+    requestAnimationFrame(pollPads);
+  };
+  requestAnimationFrame(pollPads);
+  const input: Input = {
+    keys: {},
+    get aimHold() {
+      if (openPanel()) return 0;
+      return Math.max(-1, Math.min(1, touchAim + router.aim() + pad.aim));
+    },
+  };
 
   // The Swing button: held by one pointer at a time; it lets go when that pointer lifts, is
   // cancelled (a system gesture) or loses its capture.
@@ -73,7 +105,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   const aimNow = () => {
     let sum = 0;
     for (const d of aimFingers.values()) sum += d;
-    input.aimHold = Math.max(-1, Math.min(1, sum));
+    touchAim = Math.max(-1, Math.min(1, sum));
   };
   for (const [id, dir] of [
     [`aim-left`, -1],
@@ -102,7 +134,8 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   window.addEventListener(`blur`, () => {
     aimFingers.clear();
     aimNow();
-    for (const k of Object.keys(input.keys)) input.keys[k] = false;
+    router.releaseAll();
+    pad.releaseAll();
   });
   document.getElementById(`play`)!.addEventListener(`click`, act.start);
   for (const d of [`casual`, `real`] as const) document.getElementById(`diff-${d}`)!.addEventListener(`click`, () => act.setDifficulty(d));
@@ -113,25 +146,13 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
   window.addEventListener(`pointerup`, () => act.gesture());
   window.addEventListener(`keydown`, e => {
     act.gesture();
-    if (e.code === `KeyM` && !e.repeat) act.toggleMute();
-    if (e.code === `KeyV` && !e.repeat) act.toggleView();
-    // Enter or Space on the title or the scorecard: Tee off / Play again
-    // (on a focused difficulty button Enter and Space choose it: the button's own click)
-    const onChooser = (e.target as HTMLElement | null)?.classList?.contains(`seg`);
-    if ((e.code === `Enter` || e.code === `NumpadEnter` || e.code === `Space`) && act.canStart() && !onChooser) {
-      e.preventDefault();
-      if (!e.repeat) act.start();
-      return;
-    }
-    if ((e.code === `Enter` || e.code === `NumpadEnter`) && !e.repeat && !onChooser) act.skip();
-    if (e.code === `Space`) {
-      e.preventDefault();
-      if (!e.repeat) act.press();
-    }
-    // one club a press: a held key's repeats do not run through the bag
-    if (e.code === `ArrowUp` && !e.repeat) act.changeClub(-1);
-    if (e.code === `ArrowDown` && !e.repeat) act.changeClub(1);
-    input.keys[e.code] = true;
+    // a settings panel is open (it takes its own keys), or a key typed into a field
+    if (openPanel() || (e.target as HTMLElement | null)?.closest?.(`input, select, textarea`)) return;
+    // on a focused difficulty button Enter and Space choose it (the button's own click)
+    const onChooser = !!(e.target as HTMLElement | null)?.classList?.contains(`seg`);
+    let prevent = false;
+    for (const a of bindings.actionsFor(`key`, e.code)) prevent = router.down(a, { repeat: e.repeat, onChooser, source: e.code }) || prevent;
+    if (prevent) e.preventDefault();
   });
   // the sound button; it lets go of the focus so Space after it swings, not clicks it again
   document.getElementById(`mute`)?.addEventListener(`click`, e => {
@@ -144,8 +165,7 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     (e.currentTarget as HTMLElement).blur();
   });
   window.addEventListener(`keyup`, e => {
-    input.keys[e.code] = false;
-    if (e.code === `Space`) act.release();
+    for (const a of bindings.actionsFor(`key`, e.code)) router.up(a, e.code);
   });
 
   // On the view: one pointer at a time drags to aim, or holds still 180 ms to swing; other
