@@ -41,7 +41,8 @@ const canvas = document.getElementById(`game`) as HTMLCanvasElement,
   maxPixelRatio = Math.min(window.devicePixelRatio, R.maxPixelRatio);
 renderer.setPixelRatio(maxPixelRatio);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = 2; // PCFSoftShadowMap
+// PCF: three 0.187 dropped PCFSoftShadowMap and drew PCF in its place with a warning
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = 4; // ACESFilmicToneMapping
 renderer.toneMappingExposure = R.exposure;
 const scene = new THREE.Scene();
@@ -407,12 +408,18 @@ function adaptResolution(dt: number): void {
 }
 
 // ---- The loop ---------------------------------------------------------------------------
-const clock = new THREE.Clock(),
-  cameraPos = new THREE.Vector3();
+// THREE.Timer (Clock is deprecated): update() once a frame, then getDelta(). Not connected
+// to page visibility: that stops time in a page reported hidden (as automated browsers can
+// be), and flow.maxFrameDt already caps the step after a hidden tab.
+const timer = new THREE.Timer(),
+  cameraPos = new THREE.Vector3(),
+  ballVec = new THREE.Vector3();
 let time = 0;
+const SHOT_OVER = new Set([`rest`, `holed`, `water`, `ob`]);
 
 function frame(): void {
-  const dt = Math.min(clock.getDelta(), FLOW.maxFrameDt);
+  timer.update();
+  const dt = Math.min(timer.getDelta(), FLOW.maxFrameDt);
   time += dt;
   adaptResolution(dt);
   if (ball) {
@@ -446,14 +453,17 @@ function frame(): void {
         lastPress = { x: p.x, z: p.z };
       }
       if (tracerCount < R.tracerPoints && ball.phase === `flight`) {
-        (tracerGeo.attributes.position.array as Float32Array).set([p.x, p.y, p.z], tracerCount * 3);
+        const arr = tracerGeo.attributes.position.array as Float32Array;
+        arr[tracerCount * 3] = p.x;
+        arr[tracerCount * 3 + 1] = p.y;
+        arr[tracerCount * 3 + 2] = p.z;
         tracerCount++;
         tracerGeo.setDrawRange(0, tracerCount);
         tracerGeo.attributes.position.needsUpdate = true;
       }
       const last = flightDots[flightDots.length - 1];
       if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 5) flightDots.push({ x: p.x, z: p.z });
-      if ([`rest`, `holed`, `water`, `ob`].includes(ball.phase) && game.state === `flight`) {
+      if (SHOT_OVER.has(ball.phase) && game.state === `flight`) {
         game.state = `settle`;
         game.timer = 0;
         rig.setHold();
@@ -468,7 +478,7 @@ function frame(): void {
       updateInfo();
     }
     const p = ball.position,
-      camDist = camera.position.distanceTo(new THREE.Vector3(p.x, p.y, p.z));
+      camDist = camera.position.distanceTo(ballVec.set(p.x, p.y, p.z));
     ballSprite.position.set(p.x, p.y, p.z);
     ballSprite.visible = ball.phase !== `holed` && ball.phase !== `water`;
     ballSprite.scale.setScalar((BALL_RADIUS / 0.4) * Math.max(1.6, camDist / 7));
@@ -483,6 +493,7 @@ function frame(): void {
       ghost: aiming ? pv.ghost : null,
       spread: aiming ? pv.spread : null,
       land: aiming ? pv.land : null,
+      version: aiming ? previewCtl.version : -1,
     });
     rig.ball = p;
     rig.update(dt, ball.velocity);

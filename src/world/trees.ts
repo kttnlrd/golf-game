@@ -151,7 +151,8 @@ uniform vec2 uWindDir;`,
       mesh.frustumCulled = false;
       const bill = createBillboards(renderer, geo, material, sway, list.length);
       group.add(mesh, bill.mesh);
-      return { list, matrices, mesh, bill };
+      // which trees are near (1) or far (0) at the last upload; 2 before the first
+      return { list, matrices, mesh, bill, near: new Uint8Array(list.length).fill(2) };
     }),
     cam = new THREE.Vector2();
   return {
@@ -161,13 +162,23 @@ uniform vec2 uWindDir;`,
       const speed = Math.hypot(wind.x, wind.z);
       if ((speed > 0.01 && sway.uWindDir.value.set(wind.x / speed, wind.z / speed), (sway.uWindStr.value = 0.15 + speed / 6), camera)) {
         cam.set(camera.position.x, camera.position.z);
-        // near trees as meshes, far ones as billboards
+        // near trees as meshes, far ones as billboards; the matrices go to the GPU again only
+        // when a tree crosses between the two
         for (const k of kinds) {
+          let changed = false;
+          for (let i = 0; i < k.list.length; i++) {
+            const tree = k.list[i],
+              n = Math.hypot(tree.x - cam.x, tree.z - cam.y) < F.nearDistance ? 1 : 0;
+            if (n !== k.near[i]) {
+              k.near[i] = n;
+              changed = true;
+            }
+          }
+          if (!changed) continue;
           let near = 0,
             far = 0;
           for (let i = 0; i < k.list.length; i++) {
-            const tree = k.list[i];
-            if (Math.hypot(tree.x - cam.x, tree.z - cam.y) < F.nearDistance) k.mesh.setMatrixAt(near++, k.matrices[i]);
+            if (k.near[i]) k.mesh.setMatrixAt(near++, k.matrices[i]);
             else k.bill.mesh.setMatrixAt(far++, k.matrices[i]);
           }
           k.mesh.count = near;

@@ -21,6 +21,8 @@ export interface MinimapFrame {
   ghost: XZ[] | null;
   spread: XZ[] | null;
   land: XZ | null;
+  /** Changes whenever path, ghost, spread or land change (the preview's version). */
+  version: number;
 }
 
 export interface Minimap {
@@ -78,8 +80,21 @@ export function createMinimap(course: Course, canvas: HTMLCanvasElement, grid?: 
         n = Math.max(1, Math.floor(d / every));
       for (let i = 1; i < n; i++) dot(a.x + ((c.x - a.x) * i) / n, a.z + ((c.z - a.z) * i) / n, r, fill);
     };
+  // the last frame drawn: the canvas is redrawn only when one of these changes
+  let lastX = NaN,
+    lastZ = NaN,
+    lastHistory = -1,
+    lastFlight = -2,
+    lastVersion = NaN;
   return {
-    draw({ ball, history, flight, path, ghost, spread, land }) {
+    draw({ ball, history, flight, path, ghost, spread, land, version }) {
+      const nFlight = flight ? flight.length : -1;
+      if (ball.x === lastX && ball.z === lastZ && history.length === lastHistory && nFlight === lastFlight && version === lastVersion) return;
+      lastX = ball.x;
+      lastZ = ball.z;
+      lastHistory = history.length;
+      lastFlight = nFlight;
+      lastVersion = version;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(base, 0, 0);
       // the flag

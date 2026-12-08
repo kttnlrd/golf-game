@@ -3,7 +3,6 @@
 // Damped moves, never below the ground.
 import * as THREE from 'three';
 import { CONFIG } from '../config';
-import { yawDir } from '../game/math';
 import type { Course, XYZ, XZ } from '../game/types';
 
 const C = CONFIG.camera;
@@ -21,8 +20,10 @@ export class CameraRig {
   fly!: { from: THREE.Vector3; to: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3 };
   ball: XYZ | undefined;
   yaw = 0;
-  tPos!: THREE.Vector3;
-  tLook!: THREE.Vector3;
+  tPos = new THREE.Vector3();
+  tLook = new THREE.Vector3();
+  /** Scratch for the chase and hold targets: no allocation a frame. */
+  private _target = new THREE.Vector3();
   /** Last ground direction of flight, kept while the ball is too slow to give one. */
   fdx: number | undefined;
   fdz: number | undefined;
@@ -71,14 +72,15 @@ export class CameraRig {
   }
 
   _addressTargets(): void {
-    const d = yawDir(this.yaw),
+    const dx = Math.sin(this.yaw),
+      dz = -Math.cos(this.yaw), // yawDir, without the object
       b = this.ball!,
       putt = this.mode === 'putt',
       back = putt ? C.puttBack : C.addressBack,
       up = putt ? C.puttUp : C.addressUp,
       ahead = putt ? C.puttLookAhead : C.addressLookAhead;
-    this.tPos = new THREE.Vector3(b.x - d.x * back, b.y + up, b.z - d.z * back);
-    this.tLook = new THREE.Vector3(b.x + d.x * ahead, b.y + (putt ? 0 : C.addressLookUp), b.z + d.z * ahead);
+    this.tPos.set(b.x - dx * back, b.y + up, b.z - dz * back);
+    this.tLook.set(b.x + dx * ahead, b.y + (putt ? 0 : C.addressLookUp), b.z + dz * ahead);
   }
 
   update(dt: number, ballVel: XYZ): void {
@@ -101,10 +103,10 @@ export class CameraRig {
         this.fdz = ballVel.z / speed;
       }
       const back = C.chaseBack + Math.min(speed * C.chaseBackPerSpeed, C.chaseBackExtraMax),
-        target = new THREE.Vector3(b.x - (this.fdx || 0) * back, b.y + C.chaseUp, b.z - (this.fdz || 0) * back);
+        target = this._target.set(b.x - (this.fdx || 0) * back, b.y + C.chaseUp, b.z - (this.fdz || 0) * back);
       this.pos.lerp(target, 1 - Math.exp(-dt * C.chaseDamping));
       this.look.set(b.x, b.y, b.z);
-    } else if (this.mode === 'hold' && this.ball) this.look.lerp(new THREE.Vector3(this.ball.x, this.ball.y, this.ball.z), k);
+    } else if (this.mode === 'hold' && this.ball) this.look.lerp(this._target.set(this.ball.x, this.ball.y, this.ball.z), k);
     const floor = this.course.heightAt(this.pos.x, this.pos.z) + C.groundClearance;
     if (this.pos.y < floor) this.pos.y = floor;
     this.camera.position.copy(this.pos);

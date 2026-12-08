@@ -37,12 +37,22 @@ test('keyboard only: Enter tees off, Space swings a shot', async ({ page }) => {
   // hold Space for power, release, then tap Space for accuracy
   await page.keyboard.down('Space');
   await expect(page.locator('#swing-label')).toHaveText('Release', { timeout: 30_000 });
-  await page.waitForTimeout(600);
+  // hold until the meter reads some power (game time, not wall time: a loaded machine draws
+  // few frames, and a release with almost no power puts the meter back to Hold)
+  await expect.poll(async () => Number(await page.locator('#p-value').textContent()), { timeout: 30_000 }).toBeGreaterThanOrEqual(30);
   await page.keyboard.up('Space');
   await expect(page.locator('#swing-label')).toHaveText('Tap', { timeout: 30_000 });
   await page.keyboard.press('Space');
-  // the swing is done and the ball is away
-  await expect(page.locator('#swing-card')).toHaveClass(/done/, { timeout: 30_000 });
+  // the swing is done and the ball is away (on a slow machine the shot may already be over
+  // by the next look, so a stroke count of 2 says the same)
+  await expect
+    .poll(
+      async () =>
+        /done/.test((await page.locator('#swing-card').getAttribute('class')) ?? '') ||
+        (await page.locator('#h-stroke').textContent()) === '2',
+      { timeout: 30_000 },
+    )
+    .toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -58,7 +68,7 @@ test('Up and Down change one club a press, however long the key is held', async 
   const second = await page.locator('#club-name').textContent();
   expect(second).not.toBe(first);
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('#club-name')).toHaveText(first!);
+  await expect(page.locator('#club-name')).toHaveText(first!, { timeout: 30_000 });
   expect(errors).toEqual([]);
 });
 
