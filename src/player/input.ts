@@ -197,6 +197,13 @@ export function bindInput(canvas: HTMLCanvasElement, hud: Hud, act: InputActions
     for (const a of bindings.actionsFor(`key`, e.code)) prevent = router.down(a, { repeat: e.repeat, onChooser, source: e.code }) || prevent;
     if (prevent) e.preventDefault();
   });
+  // a difficulty or run button chosen by pointer lets go of the focus, so Enter after it tees
+  // off as the title says (chosen by keyboard, detail 0, it keeps the focus to move on)
+  document.addEventListener(`click`, e => {
+    const t = e.target as HTMLElement | null,
+      seg = t?.closest?.(`.seg`) as HTMLElement | null;
+    if (seg && e.detail > 0) seg.blur();
+  });
   // the sound button; it lets go of the focus so Space after it swings, not clicks it again
   document.getElementById(`mute`)?.addEventListener(`click`, e => {
     router.tap(`mute`, { source: `mute-btn` });
